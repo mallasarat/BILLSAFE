@@ -1,0 +1,319 @@
+package `in`.billsafe.app.ui.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import `in`.billsafe.app.ui.theme.BillSafeColors
+import kotlin.math.pow
+
+/**
+ * Minimalist Swiss landing animation — calm alabaster canvas, whisper-thin drafting
+ * rules, flat carbon-black Pocket Vault mark, single Swiss Red accent dot, and a razor
+ * 2.dp progress hairline.
+ */
+@Composable
+fun SwissSplashOverlay(
+    onSkip: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val progress = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        progress.snapTo(0f)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 1550, easing = LinearEasing)
+        )
+    }
+
+    val p = progress.value
+    val guideT = segmentEaseOut(p, 0.00f, 0.34f)
+    val indexAlpha = segmentEaseOut(p, 0.10f, 0.38f)
+    val markScale = segmentEaseOut(p, 0.08f, 0.42f)
+    val billT = segmentEaseOut(p, 0.22f, 0.54f)
+    val pocketT = segmentEaseOut(p, 0.28f, 0.56f)
+    val checkT = segmentEaseOut(p, 0.48f, 0.78f)
+    val ruleT = segmentEaseOut(p, 0.44f, 0.72f)
+    val titleT = segmentEaseOut(p, 0.50f, 0.80f)
+    val dotT = segmentEaseOut(p, 0.68f, 0.88f)
+    val tagT = segmentEaseOut(p, 0.68f, 0.94f)
+    val barT = segmentEaseOut(p, 0.06f, 0.96f)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(BillSafeColors.Canvas)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onSkip
+            )
+    ) {
+        // Subtle architectural margin hairlines (no heavy border box)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val inset = 24.dp.toPx()
+            val halfSpan = (h * 0.46f) * guideT
+            val lineColor = BillSafeColors.LineSoft.copy(alpha = 0.85f * guideT)
+
+            drawLine(lineColor, Offset(inset, h / 2f - halfSpan), Offset(inset, h / 2f + halfSpan), 1.dp.toPx())
+            drawLine(lineColor, Offset(w - inset, h / 2f - halfSpan), Offset(w - inset, h / 2f + halfSpan), 1.dp.toPx())
+        }
+
+        // Top quiet Swiss index row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 36.dp, vertical = 22.dp)
+                .graphicsLayer { alpha = indexAlpha },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .background(BillSafeColors.SignalRed, RectangleShape)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "BILLSAFE / IN",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.2.sp,
+                    color = BillSafeColors.InkMuted
+                )
+            }
+            Text(
+                text = "WARRANTY VAULT",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.1.sp,
+                color = BillSafeColors.InkSubtle
+            )
+        }
+
+        // Center Minimalist Swiss Lockup
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .size(88.dp)
+                    .graphicsLayer {
+                        val s = 0.88f + 0.12f * markScale
+                        scaleX = s
+                        scaleY = s
+                        alpha = markScale
+                    }
+            ) {
+                val u = size.minDimension / 100f
+                val strokeW = 5.2f * u
+
+                // Flat carbon black tile
+                drawRoundRect(
+                    color = BillSafeColors.Ink,
+                    topLeft = Offset.Zero,
+                    size = Size(100f * u, 100f * u),
+                    cornerRadius = CornerRadius(14f * u, 14f * u)
+                )
+
+                // Stone bill sheet sliding subtly into place
+                if (billT > 0.02f) {
+                    val sy = (1f - billT) * (-10f * u)
+                    drawRoundRect(
+                        color = Color(0xFFE5E5DF),
+                        topLeft = Offset(24f * u, 18f * u + sy),
+                        size = Size(52f * u, 32f * u),
+                        cornerRadius = CornerRadius(3f * u, 3f * u)
+                    )
+                    drawRect(
+                        color = BillSafeColors.SignalRed,
+                        topLeft = Offset(61f * u, 24f * u + sy),
+                        size = Size(9f * u, 9f * u)
+                    )
+                }
+
+                // Crisp white pocket rising slightly
+                if (pocketT > 0.02f) {
+                    val py = (1f - pocketT) * (8f * u)
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(18f * u, 38f * u + py),
+                        size = Size(64f * u, 44f * u),
+                        cornerRadius = CornerRadius(4f * u, 4f * u)
+                    )
+                }
+
+                // Calm emerald checkmark stroke draw-on
+                if (checkT > 0.02f) {
+                    val checkPath = Path().apply {
+                        moveTo(39f * u, 60f * u)
+                        lineTo(46.8f * u, 67.8f * u)
+                        lineTo(61.5f * u, 52.5f * u)
+                    }
+                    val measure = PathMeasure().apply { setPath(checkPath, forceClosed = false) }
+                    val partial = Path()
+                    measure.getSegment(0f, measure.length * checkT, partial, true)
+                    drawPath(
+                        path = partial,
+                        color = BillSafeColors.Emerald,
+                        style = Stroke(
+                            width = strokeW * 1.15f,
+                            cap = StrokeCap.Square,
+                            join = StrokeJoin.Miter
+                        )
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(22.dp))
+
+            // Hairline horizontal Swiss divider
+            Box(
+                modifier = Modifier
+                    .width(160.dp * ruleT)
+                    .height(1.dp)
+                    .background(BillSafeColors.LineStrong)
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            // Clean clipped wordmark reveal
+            Box(modifier = Modifier.clipToBounds()) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    modifier = Modifier.graphicsLayer {
+                        translationY = (1f - titleT) * 28.dp.toPx()
+                        alpha = (titleT * 1.25f).coerceIn(0f, 1f)
+                    }
+                ) {
+                    Text(
+                        text = "BILLSAFE",
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 30.sp,
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 2.6.sp,
+                        color = BillSafeColors.Ink
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 5.dp)
+                            .size(6.dp)
+                            .graphicsLayer {
+                                scaleX = dotT
+                                scaleY = dotT
+                            }
+                            .background(BillSafeColors.SignalRed, RectangleShape)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = "EVERY BILL · ALWAYS SAFE",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.6.sp,
+                color = BillSafeColors.InkMuted,
+                modifier = Modifier.graphicsLayer {
+                    alpha = tagT
+                    translationY = (1f - tagT) * 6.dp.toPx()
+                }
+            )
+        }
+
+        // Ultra-clean 2.dp hairline progress bar at bottom
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 36.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(BillSafeColors.LineSoft)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(barT)
+                        .height(2.dp)
+                        .background(BillSafeColors.Ink)
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = "TAP TO SKIP",
+                fontFamily = FontFamily.Monospace,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 1.4.sp,
+                color = BillSafeColors.InkSubtle.copy(alpha = indexAlpha)
+            )
+        }
+    }
+}
+
+private fun segmentLinear(p: Float, start: Float, end: Float): Float {
+    if (end <= start) return if (p >= end) 1f else 0f
+    return ((p - start) / (end - start)).coerceIn(0f, 1f)
+}
+
+private fun segmentEaseOut(p: Float, start: Float, end: Float): Float {
+    val t = segmentLinear(p, start, end)
+    return 1f - (1f - t).pow(3)
+}

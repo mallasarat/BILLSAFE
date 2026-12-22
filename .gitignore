@@ -1,0 +1,28 @@
+# Node / Web
+node_modules
+dist
+build
+.env
+.env.local
+.env.*.local
+.wrangler
+.dev.vars
+*.log
+.DS_Store
+Thumbs.db
+coverage
+
+# IDE
+.idea/
+*.iml
+
+# Android / Gradle
+.gradle/
+.kotlin/
+**/build/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+apps/android/app/google-services.json

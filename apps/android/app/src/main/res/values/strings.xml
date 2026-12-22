@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BillSafe</string>
+    <string name="notif_channel_deadlines">Warranty &amp; Maintenance Alerts</string>
+    <string name="notif_channel_deadlines_desc">Reminders for expiring warranties, Day-300 cutoffs, and recurring service schedules.</string>
+</resources>

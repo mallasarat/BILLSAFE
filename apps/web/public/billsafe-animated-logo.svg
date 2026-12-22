@@ -1,0 +1,267 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 432 112" fill="none" role="img" aria-label="BillSafe Product Analyzer animated logo">
+  <style>
+    .bs-bg-tile { fill: #0B1A18; stroke: #34D399; stroke-opacity: 0.34; stroke-width: 1.4; }
+    .bs-word-bill { fill: #0B1A18; }
+    .bs-word-safe { fill: #059669; }
+    .bs-pill-bg { fill: #0B1A18; stroke: #0B1A18; stroke-width: 1.4; }
+    .bs-pill-text { fill: #D4FF5E; }
+    .bs-bracket { stroke: #059669; }
+    .bs-ring { stroke: #10B981; }
+    .bs-dot-bg { fill: #0B1A18; }
+    .bs-spark-outer { fill: #D4FF5E; stroke: #0B1A18; stroke-width: 1.2; stroke-linejoin: round; }
+
+    @media (prefers-color-scheme: dark) {
+      .bs-word-bill { fill: #FFFFFF; }
+      .bs-word-safe { fill: #34D399; }
+      .bs-pill-bg { fill: #122926; stroke: #34D399; stroke-opacity: 0.45; }
+      .bs-bracket { stroke: #34D399; }
+    }
+
+    /* 4.2s coordinated scan -> verify -> hold loop */
+    .anim-ring {
+      transform-origin: 56px 56px;
+      animation: bs-ring-pulse 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .anim-brackets {
+      transform-origin: 56px 56px;
+      animation: bs-bracket-lock 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .anim-shield {
+      transform-origin: 56px 56px;
+      animation: bs-shield-breathe 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .anim-beam {
+      animation: bs-scan-sweep 4.2s cubic-bezier(0.45, 0.05, 0.25, 1) infinite;
+    }
+    .anim-data-1 { animation: bs-data-glow 4.2s ease-out infinite 0.00s; }
+    .anim-data-2 { animation: bs-data-glow 4.2s ease-out infinite 0.14s; }
+    .anim-data-3 { animation: bs-data-glow 4.2s ease-out infinite 0.28s; }
+    .anim-check {
+      stroke-dasharray: 100;
+      stroke-dashoffset: 0;
+      animation: bs-check-draw 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .anim-sheen {
+      animation: bs-sheen-pass 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .anim-spark {
+      transform-origin: 83px 28px;
+      animation: bs-spark-pop 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .anim-dot {
+      transform-origin: 295px 46px;
+      animation: bs-orange-bounce 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .anim-live-dot {
+      animation: bs-live-pulse 1.6s ease-in-out infinite;
+    }
+    .anim-bar-1 { transform-origin: 149.3px 77px; animation: bs-eq 1.4s ease-in-out infinite 0s; }
+    .anim-bar-2 { transform-origin: 153.8px 77px; animation: bs-eq 1.4s ease-in-out infinite 0.22s; }
+    .anim-bar-3 { transform-origin: 158.3px 77px; animation: bs-eq 1.4s ease-in-out infinite 0.44s; }
+    .anim-pill-sheen {
+      animation: bs-pill-sweep 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    @keyframes bs-ring-pulse {
+      0%, 54% { transform: scale(0.92); opacity: 0; }
+      62% { opacity: 0.65; }
+      88%, 100% { transform: scale(1.26); opacity: 0; }
+    }
+
+    @keyframes bs-bracket-lock {
+      0%, 6% { transform: scale(1.06); opacity: 0.45; }
+      16%, 54% { transform: scale(0.97); opacity: 1; }
+      68%, 100% { transform: scale(1.01); opacity: 0.65; }
+    }
+
+    @keyframes bs-shield-breathe {
+      0%, 50%, 100% { transform: scale(1); }
+      58% { transform: scale(1.045); }
+      66% { transform: scale(0.99); }
+    }
+
+    @keyframes bs-scan-sweep {
+      0%, 8% { transform: translateY(-22px); opacity: 0; }
+      14% { opacity: 1; }
+      48% { transform: translateY(48px); opacity: 1; }
+      54%, 100% { transform: translateY(56px); opacity: 0; }
+    }
+
+    @keyframes bs-data-glow {
+      0%, 14% { opacity: 0; }
+      26% { opacity: 0.55; }
+      42% { opacity: 0.12; }
+      54%, 100% { opacity: 0; }
+    }
+
+    @keyframes bs-check-draw {
+      0%, 34% { stroke-dashoffset: 100; opacity: 0; }
+      38% { opacity: 1; }
+      58% { stroke-dashoffset: 0; opacity: 1; }
+      90% { stroke-dashoffset: 0; opacity: 1; }
+      97%, 100% { stroke-dashoffset: 0; opacity: 0; }
+    }
+
+    @keyframes bs-sheen-pass {
+      0%, 56% { transform: translateX(-60px) skewX(-22deg); opacity: 0; }
+      61% { opacity: 0.55; }
+      74%, 100% { transform: translateX(76px) skewX(-22deg); opacity: 0; }
+    }
+
+    @keyframes bs-spark-pop {
+      0%, 46% { transform: scale(0.55) rotate(0deg); opacity: 0.55; }
+      57% { transform: scale(1.22) rotate(45deg); opacity: 1; }
+      68%, 88% { transform: scale(0.98) rotate(90deg); opacity: 0.95; }
+      100% { transform: scale(0.55) rotate(90deg); opacity: 0.55; }
+    }
+
+    @keyframes bs-orange-bounce {
+      0%, 52%, 72%, 100% { transform: scale(1) translateY(0); }
+      58% { transform: scale(1.38) translateY(-3px); }
+      64% { transform: scale(0.92) translateY(1px); }
+    }
+
+    @keyframes bs-live-pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    @keyframes bs-eq {
+      0%, 100% { transform: scaleY(0.45); }
+      50% { transform: scaleY(1); }
+    }
+
+    @keyframes bs-pill-sweep {
+      0%, 60% { transform: translateX(-160px) skewX(-20deg); opacity: 0; }
+      64% { opacity: 0.35; }
+      80%, 100% { transform: translateX(260px) skewX(-20deg); opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .anim-ring, .anim-brackets, .anim-shield, .anim-beam,
+      .anim-data-1, .anim-data-2, .anim-data-3, .anim-check,
+      .anim-sheen, .anim-spark, .anim-dot, .anim-live-dot,
+      .anim-bar-1, .anim-bar-2, .anim-bar-3, .anim-pill-sheen {
+        animation: none !important;
+      }
+      .anim-beam, .anim-sheen, .anim-pill-sheen, .anim-ring,
+      .anim-data-1, .anim-data-2, .anim-data-3 { opacity: 0; }
+      .anim-check { stroke-dashoffset: 0; opacity: 1; }
+    }
+  </style>
+
+  <defs>
+    <linearGradient id="bsa-shield-grad" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="55%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+
+    <radialGradient id="bsa-ambient" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="bsa-beam-trail" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D4FF5E" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#D4FF5E" stop-opacity="0.72"/>
+    </linearGradient>
+
+    <linearGradient id="bsa-sheen-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <clipPath id="bsa-shield-clip">
+      <path d="M21.5 12H36L48 24V32C48 43 40.5 49 32 52.5C23.5 49 16 43 16 32V17.5C16 14.46 18.46 12 21.5 12Z"/>
+    </clipPath>
+
+    <clipPath id="bsa-pill-clip">
+      <rect x="128" y="65" width="188" height="24" rx="12"/>
+    </clipPath>
+  </defs>
+
+  <!-- Subtle pulse aura behind tile -->
+  <rect class="anim-ring bs-ring" x="20" y="20" width="72" height="72" rx="22" stroke-width="2.2" fill="none"/>
+
+  <!-- Optical Product Analyzer corner viewfinder brackets -->
+  <g class="anim-brackets bs-bracket" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M12 26V17.5C12 14.46 14.46 12 17.5 12H26"/>
+    <path d="M86 12H94.5C97.54 12 100 14.46 100 17.5V26"/>
+    <path d="M12 86V94.5C12 97.54 14.46 100 17.5 100H26"/>
+    <path d="M86 100H94.5C97.54 100 100 97.54 100 94.5V86"/>
+  </g>
+
+  <!-- Core rounded tile container -->
+  <rect class="bs-bg-tile" x="20" y="20" width="72" height="72" rx="20"/>
+  <circle cx="56" cy="56" r="28" fill="url(#bsa-ambient)"/>
+
+  <!-- Animated Bill-Shield + Analyzer Beam + Checkmark -->
+  <g class="anim-shield">
+    <g transform="translate(24, 24)">
+      <!-- Shield silhouette -->
+      <path d="M21.5 12H36L48 24V32C48 43 40.5 49 32 52.5C23.5 49 16 43 16 32V17.5C16 14.46 18.46 12 21.5 12Z" fill="url(#bsa-shield-grad)"/>
+
+      <!-- Clipped internal analyzer effects -->
+      <g clip-path="url(#bsa-shield-clip)">
+        <!-- Faint bill/spec lines that illuminate as beam sweeps -->
+        <rect class="anim-data-1" x="21" y="22" width="12" height="2.4" rx="1.2" fill="#0B1A18"/>
+        <rect class="anim-data-2" x="21" y="28" width="21" height="2.4" rx="1.2" fill="#0B1A18"/>
+        <rect class="anim-data-3" x="21" y="34" width="16" height="2.4" rx="1.2" fill="#0B1A18"/>
+
+        <!-- Luminous horizontal product-analyzer scan beam -->
+        <g class="anim-beam">
+          <rect x="12" y="10" width="40" height="14" fill="url(#bsa-beam-trail)"/>
+          <rect x="12" y="23" width="40" height="2.8" rx="1.4" fill="#D4FF5E"/>
+          <rect x="16" y="23.5" width="32" height="1.6" rx="0.8" fill="#FFFFFF" opacity="0.85"/>
+        </g>
+
+        <!-- Glass diagonal sheen sweep -->
+        <rect class="anim-sheen" x="18" y="8" width="14" height="48" fill="url(#bsa-sheen-grad)"/>
+      </g>
+
+      <!-- Folded receipt corner ear -->
+      <path d="M36 12V20C36 22.21 37.79 24 40 24H48L36 12Z" fill="#B8F5DA"/>
+
+      <!-- Verified checkmark drawn dynamically -->
+      <path
+        class="anim-check"
+        pathLength="100"
+        d="M24.2 33.4L29.6 38.8L40.4 27.8"
+        stroke="#0B1A18"
+        stroke-width="5.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </g>
+  </g>
+
+  <!-- Floating AI Product Analyzer Sparkle -->
+  <g class="anim-spark">
+    <path class="bs-spark-outer" d="M83 18C83.8 23.2 86.2 25.8 92 26.8C86.2 27.8 83.8 30.4 83 35.6C82.2 30.4 79.8 27.8 74 26.8C79.8 25.8 82.2 23.2 83 18Z"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="126" y="53" font-family="'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="44" font-weight="800" letter-spacing="-1.8">
+    <tspan class="bs-word-bill">Bill</tspan><tspan class="bs-word-safe">Safe</tspan>
+  </text>
+  <!-- Bouncy Pop-Orange Period -->
+  <circle class="anim-dot" cx="295" cy="46" r="5" fill="#FF6B35"/>
+
+  <!-- Product Analyzer Pill Badge -->
+  <g>
+    <rect class="bs-pill-bg" x="128" y="65" width="188" height="24" rx="12"/>
+    <g clip-path="url(#bsa-pill-clip)">
+      <rect class="anim-pill-sheen" x="128" y="65" width="38" height="24" fill="url(#bsa-sheen-grad)"/>
+    </g>
+    <!-- Live pulsing dot -->
+    <circle class="anim-live-dot" cx="141" cy="77" r="3" fill="#34D399"/>
+    <!-- Mini 3-bar analyzer wave -->
+    <rect class="anim-bar-1" x="148" y="73" width="2.6" height="8" rx="1.3" fill="#D4FF5E"/>
+    <rect class="anim-bar-2" x="152.5" y="71.5" width="2.6" height="11" rx="1.3" fill="#34D399"/>
+    <rect class="anim-bar-3" x="157" y="73" width="2.6" height="8" rx="1.3" fill="#D4FF5E"/>
+    <!-- Tracked uppercase badge label -->
+    <text class="bs-pill-text" x="167" y="81" font-family="'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="11.2" font-weight="800" letter-spacing="1.45">PRODUCT ANALYZER</text>
+  </g>
+</svg>

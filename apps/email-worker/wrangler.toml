@@ -1,0 +1,13 @@
+name = "billsafe-email-worker"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+
+# Configure Email Routing in Cloudflare Dashboard:
+# Route catch-all *@in.billsafe.in -> billsafe-email-worker
+# Optional secrets (`wrangler secret put <NAME>`):
+#   INGEST_WEBHOOK_URL
+#   INGEST_WEBHOOK_SECRET
+
+[vars]
+INBOUND_DOMAIN = "in.billsafe.in"
+MAX_ATTACHMENT_BYTES = "10485760"

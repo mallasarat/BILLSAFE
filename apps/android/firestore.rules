@@ -1,0 +1,111 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: vault_states (BillSafe Android)
+// Document ID: {userId} (must match Firebase Auth request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - stateJson: string (required, 2..950000 chars, serialized Android VaultState JSON)
+//   - updatedAt: timestamp (required, server timestamp == request.time)
+//   - schemaVersion: int (required, must be 1)
+//
+// Collection: web_vault_states (BillSafe Web)
+// Document ID: {userId} (must match Firebase Auth request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - stateJson: string (required, 2..950000 chars, serialized Web vault JSON)
+//   - updatedAt: timestamp (required, server timestamp == request.time)
+//   - schemaVersion: int (required, must be 1)
+//
+// Collection: feedback (signed-in submissions from Web/Android)
+// Fields:
+//   - uid: string (required, must equal request.auth.uid)
+//   - category: string (required, in ['bug', 'idea', 'data_fix'])
+//   - pagePath: string (required, 1..200 chars)
+//   - message: string (required, 3..2000 chars)
+//   - createdAt: timestamp (required, server timestamp == request.time)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function uidNotModified() {
+      return request.resource.data.uid == resource.data.uid;
+    }
+
+    function isValidVaultState(userId) {
+      return hasRequiredFields(['uid', 'stateJson', 'updatedAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(['uid', 'stateJson', 'updatedAt', 'schemaVersion']) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == userId &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.stateJson is string &&
+        request.resource.data.stateJson.size() >= 2 &&
+        request.resource.data.stateJson.size() <= 950000 &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.schemaVersion is int &&
+        request.resource.data.schemaVersion == 1;
+    }
+
+    function isValidFeedback() {
+      return hasRequiredFields(['uid', 'category', 'pagePath', 'message', 'createdAt']) &&
+        hasOnlyAllowedFields(['uid', 'category', 'pagePath', 'message', 'createdAt']) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.category in ['bug', 'idea', 'data_fix'] &&
+        request.resource.data.pagePath is string &&
+        request.resource.data.pagePath.size() >= 1 &&
+        request.resource.data.pagePath.size() <= 200 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() >= 3 &&
+        request.resource.data.message.size() <= 2000 &&
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.createdAt == request.time;
+    }
+
+    match /vault_states/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidVaultState(userId);
+      allow update: if isOwner(userId) && isValidVaultState(userId) && uidNotModified();
+      allow delete: if isOwner(userId);
+    }
+
+    match /web_vault_states/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidVaultState(userId);
+      allow update: if isOwner(userId) && isValidVaultState(userId) && uidNotModified();
+      allow delete: if isOwner(userId);
+    }
+
+    match /feedback/{feedbackId} {
+      allow create: if isAuthenticated() && isValidFeedback();
+      allow read, update, delete: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,60 @@
+import { ShieldCheck } from 'lucide-react';
+import { SUPPORT_EMAIL } from '../lib/config';
+
+const SECTIONS = [
+  {
+    title: '1. What We Collect & Why',
+    body: 'When you create a vault account, we store your email address, uploaded or forwarded invoices, extracted warranty metadata, maintenance schedules, and claim logs strictly to deliver warranty tracking, deadline alerts, and complaint document generation.',
+  },
+  {
+    title: '2. Zero Ads, Zero Tracking SDKs',
+    body: 'BillSafe does not include third-party advertising networks, behavioral trackers, or loan/credit cross-selling. Public tools (GSTIN check, Repair vs. Replace, Complaint PDF builder) run client-side in your browser with zero login required.',
+  },
+  {
+    title: '3. Storage Security & Access Control',
+    body: 'Your account is authenticated with Firebase Auth and your vault data is isolated per user ID in Cloud Firestore (`vault_states` for Android and `web_vault_states` for Web) with strict owner-only security rules. Local demo mode stays inside your browser storage.',
+  },
+  {
+    title: '4. Your Rights: Export & Self-Serve Deletion',
+    body: 'You can export your complete vault (JSON + CSV ZIP) or permanently delete your account and all attached files directly from Settings at any time.',
+  },
+];
+
+export function PrivacyPage() {
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+      <div className="inline-flex items-center gap-1.5 rounded-full bg-tint-mint border border-brand-200 px-3 py-1 text-xs font-bold text-brand-800">
+        <ShieldCheck className="h-3.5 w-3.5 text-brand-600" />
+        DPDP Act, 2023 Aligned
+      </div>
+      <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-ink">
+        Privacy Notice
+      </h1>
+      <p className="mt-2 text-sm text-ink-muted">
+        Plain-language summary of how BillSafe keeps your household bills private.
+      </p>
+
+      <div className="mt-6 space-y-3">
+        {SECTIONS.map((s) => (
+          <section key={s.title} className="bento-card p-5 sm:p-6">
+            <h2 className="font-display text-base font-extrabold text-ink">{s.title}</h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">{s.body}</p>
+          </section>
+        ))}
+
+        <section className="bento-card-dark p-5 sm:p-6">
+          <h2 className="font-display text-base font-extrabold text-white">
+            5. Grievance &amp; Data Fiduciary Contact
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-white/75">
+            Email us at{' '}
+            <a className="font-bold text-mint hover:underline" href={`mailto:${SUPPORT_EMAIL}`}>
+              {SUPPORT_EMAIL}
+            </a>
+            . Target response window: 2–3 business days (priority handling for DPDP erasure requests).
+          </p>
+        </section>
+      </div>
+    </div>
+  );
+}
