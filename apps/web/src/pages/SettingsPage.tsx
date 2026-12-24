@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Copy, Download, LogOut, Mail, RefreshCw, Send, Trash2 } from 'lucide-react';
+import { Copy, Download, Globe, Lock, LogOut, Mail, RefreshCw, Send, Trash2, Upload, Users } from 'lucide-react';
 import { REAUTH_REQUIRED_CODE, useBillSafe } from '../lib/store';
 import { INBOUND_EMAIL_DOMAIN } from '../lib/config';
 import { buildVaultExportZip } from '../lib/zipExport';
+import { buildVaultJsonBackup, parseVaultJsonBackup } from '../lib/vaultBackup';
+import { disableAppLock, enableAppLock, isAppLockEnabled } from '../lib/appLock';
+import { LOCALE_LABELS, useI18n, type AppLocale } from '../lib/i18n';
+import { requestWebNotificationPermission } from '../lib/notifications';
 import { downloadBlob } from '../components/Badges';
 import { Modal } from '../components/ui/Modal';
 import {
@@ -24,6 +28,8 @@ const FB_ITEMS: ReadonlyArray<{ value: FbCategory; label: string }> = [
 export function SettingsPage() {
   const navigate = useNavigate();
   const { showToast } = useToast();
+  const { locale, setLocale, t } = useI18n();
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
   const {
     profile,
     assets,
@@ -32,6 +38,7 @@ export function SettingsPage() {
     claims,
     updateProfile,
     rotateInboundToken,
+    restoreBackup,
     submitFeedback,
     signOut,
     deleteAccountAndData,
@@ -47,6 +54,9 @@ export function SettingsPage() {
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [lockEnabled, setLockEnabled] = useState(() => isAppLockEnabled());
+  const [newPin, setNewPin] = useState('');
+  const [householdEmail, setHouseholdEmail] = useState('');
 
   const inboundAddress = `${profile?.inbound_email_token ?? 'bs-demo'}@${INBOUND_EMAIL_DOMAIN}`;
 
@@ -272,14 +282,129 @@ export function SettingsPage() {
 
         <div className="border-t border-line pt-4">
           <ToggleRow
-            title="Web Push alerts"
-            subtitle="Optional browser/PWA notifications (VAPID key required in production)."
+            title="Web Push alerts (IST)"
+            subtitle="Deduplicated browser alerts when the tab is open. Background delivery needs server push setup."
             checked={profile?.push_reminders ?? false}
             onChange={(val) => {
-              updateProfile({ push_reminders: val });
+              if (val) {
+                void requestWebNotificationPermission().then((perm) => {
+                  if (perm === 'denied') {
+                    showToast({ message: 'Browser blocked notifications', tone: 'error' });
+                  }
+                });
+              }
+              void updateProfile({ push_reminders: val });
               showToast(val ? 'Push alerts enabled' : 'Push alerts paused');
             }}
           />
+        </div>
+      </section>
+
+      {/* Language, App Lock & Household Sharing */}
+      <section className="bento-card p-5 sm:p-6 space-y-5">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 text-sm font-bold text-ink">
+            <Globe className="h-4 w-4 text-ink-muted" /> {t('settings.language')}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(['en', 'hi', 'te'] as AppLocale[]).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => {
+                  setLocale(code);
+                  showToast(`Language set to ${LOCALE_LABELS[code]}`);
+                }}
+                className={locale === code ? 'bs-btn-primary !text-xs !py-2' : 'bs-btn-secondary !text-xs !py-2'}
+              >
+                {LOCALE_LABELS[code]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="border-t border-line pt-4 space-y-2.5">
+          <div className="flex items-center gap-2 text-sm font-bold text-ink">
+            <Lock className="h-4 w-4 text-ink-muted" /> {t('settings.appLock')}
+          </div>
+          <p className="text-xs text-ink-muted">
+            Stores only a salted SHA-256 hash on this device to protect casual access alongside Firebase Auth.
+          </p>
+          {lockEnabled ? (
+            <button
+              type="button"
+              onClick={() => {
+                disableAppLock();
+                setLockEnabled(false);
+                showToast({ message: 'PIN App Lock disabled', tone: 'info' });
+              }}
+              className="bs-btn-secondary !text-xs"
+            >
+              Disable PIN Lock
+            </button>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="password"
+                inputMode="numeric"
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value)}
+                placeholder="Set 4–8 digit PIN"
+                className="bs-input max-w-[180px]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  void enableAppLock(newPin)
+                    .then(() => {
+                      setLockEnabled(true);
+                      setNewPin('');
+                      showToast('PIN App Lock enabled');
+                    })
+                    .catch((err) => showToast({ message: err instanceof Error ? err.message : 'Invalid PIN', tone: 'error' }));
+                }}
+                className="bs-btn-primary !text-xs"
+              >
+                Enable Lock
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="border-t border-line pt-4 space-y-2.5">
+          <div className="flex items-center gap-2 text-sm font-bold text-ink">
+            <Users className="h-4 w-4 text-ink-muted" /> {t('settings.household')}
+          </div>
+          <p className="text-xs text-ink-muted">
+            Prepare a family summary pack or share a read-only JSON export. Multi-user live cloud sync requires deploying household Firestore rules (not yet enabled).
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="email"
+              value={householdEmail}
+              onChange={(e) => setHouseholdEmail(e.target.value)}
+              placeholder="Family member email"
+              className="bs-input max-w-xs"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const email = householdEmail.trim();
+                if (!email.includes('@')) {
+                  showToast({ message: 'Enter a valid email address', tone: 'error' });
+                  return;
+                }
+                const subject = encodeURIComponent('BillSafe household vault snapshot');
+                const body = encodeURIComponent(
+                  `I'm sharing our household bill tracker (${assets.length} item(s)) from BillSafe. Live shared cloud sync will be enabled once household rules are deployed; I can send our JSON backup file directly.`
+                );
+                window.location.href = `mailto:${email}?subject=${subject}&body=${body}`;
+              }}
+              className="bs-btn-secondary !text-xs"
+            >
+              Draft Invite Email
+            </button>
+          </div>
         </div>
       </section>
 
@@ -331,6 +456,44 @@ export function SettingsPage() {
             onClick={handleExportZip}
             className="bs-btn-secondary !text-xs sm:!text-sm"
           />
+          <button
+            type="button"
+            onClick={() => {
+              const jsonBlob = buildVaultJsonBackup({ profile, assets, attachments, lifecycles, claims });
+              downloadBlob(jsonBlob, `BillSafe_Backup_${new Date().toISOString().slice(0, 10)}.json`);
+              showToast('JSON backup downloaded');
+            }}
+            className="bs-btn-secondary !text-xs sm:!text-sm"
+          >
+            <Download className="h-4 w-4" /> Export JSON
+          </button>
+          <input
+            ref={restoreInputRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              void file.text().then(async (text) => {
+                try {
+                  const backup = parseVaultJsonBackup(text);
+                  const res = await restoreBackup(backup);
+                  showToast(`Restored ${res.addedAssets} item(s), ${res.addedLifecycles} reminder(s), ${res.addedClaims} claim(s)`);
+                } catch (err) {
+                  showToast({ message: err instanceof Error ? err.message : 'Restore failed', tone: 'error' });
+                }
+              });
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => restoreInputRef.current?.click()}
+            className="bs-btn-secondary !text-xs sm:!text-sm"
+          >
+            <Upload className="h-4 w-4" /> Restore JSON
+          </button>
           <button
             type="button"
             onClick={async () => {

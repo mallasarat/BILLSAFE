@@ -92,9 +92,14 @@ export function HomePage() {
             Money-saving alerts, warranty cutoffs &amp; claim readiness at a glance.
           </p>
         </div>
-        <Link to="/app/add" className="bs-btn-primary !rounded-2xl shrink-0">
-          <Plus className="h-4 w-4" strokeWidth={2.75} /> Add Bill
-        </Link>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <Link to="/app/something-broke" className="bs-btn-secondary !rounded-2xl">
+            Something broke
+          </Link>
+          <Link to="/app/add" className="bs-btn-primary !rounded-2xl">
+            <Plus className="h-4 w-4" strokeWidth={2.75} /> Add Bill
+          </Link>
+        </div>
       </div>
 
       {/* High-contrast Dark Bento Forwarding Inbox */}
@@ -110,8 +115,8 @@ export function HomePage() {
                   <h2 className="font-display text-sm sm:text-base font-extrabold text-white">
                     Auto-Forward Invoice Inbox
                   </h2>
-                  <span className="rounded-full bg-pop-lime px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-ink">
-                    Live
+                  <span className="rounded-full bg-amber-300 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-ink">
+                    Setup Needed
                   </span>
                 </div>
                 <p className="mt-1 text-xs text-white/65 leading-relaxed">

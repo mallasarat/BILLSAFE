@@ -195,7 +195,10 @@ export function ComplaintToolPage() {
                 Open e-Jagriti Portal <ExternalLink className="h-3 w-3" />
               </a>
             </div>
-            <p className="mt-3 text-[11px] text-white/50">Last verified: {jurisdiction.lastVerified}</p>
+            <p className="mt-3 text-[11px] text-white/70">
+              Source: {jurisdiction.sourceLabel} · Last recorded: {jurisdiction.lastVerified}
+            </p>
+            <p className="mt-1 text-[11px] text-amber-200">{jurisdiction.feeVerificationNote}</p>
           </div>
 
           <div className="bento-card p-5 sm:p-6">

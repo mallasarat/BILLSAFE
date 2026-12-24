@@ -125,13 +125,21 @@ export function AssetDetailPage() {
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Vault
         </Link>
-        <button
-          type="button"
-          onClick={() => setConfirmDelete(true)}
-          className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-tint-coral px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors active:scale-95"
-        >
-          <Trash2 className="h-3.5 w-3.5" /> Delete
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={`/app/something-broke?assetId=${encodeURIComponent(asset.id)}`}
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-ink hover:bg-canvas transition-colors"
+          >
+            Something broke?
+          </Link>
+          <button
+            type="button"
+            onClick={() => setConfirmDelete(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-tint-coral px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors active:scale-95"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Delete
+          </button>
+        </div>
       </div>
 
       {params.get('dup') === '1' && (

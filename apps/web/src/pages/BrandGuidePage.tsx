@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, ExternalLink, FileText, Flag } from 'lucide-react';
-import { ESCALATION_LADDER, getBrandGuideBySlug } from '@billsafe/core';
+import { ESCALATION_LADDER, getBrandContactSourceMeta, getBrandGuideBySlug } from '@billsafe/core';
 import { useBillSafe } from '../lib/store';
 import { useToast } from '../components/ui/Toast';
 
@@ -55,9 +55,12 @@ export function BrandGuidePage() {
             </p>
           </div>
           <span className="inline-flex items-center self-start rounded-full border border-line bg-canvas px-3 py-1 text-[11px] font-bold text-ink-muted tabular-nums">
-            Verified {guide.lastVerified}
+            Last recorded {guide.lastVerified}
           </span>
         </div>
+        <p className="text-xs text-amber-800">
+          {getBrandContactSourceMeta(guide).verificationNote}
+        </p>
 
         <div className="grid gap-3.5 sm:grid-cols-2">
           <div className="rounded-2xl border border-line bg-canvas/70 p-4 text-sm">

@@ -63,6 +63,8 @@ import {
   getFirebaseStorage,
   sanitizeStorageFileName,
 } from './firebase';
+import type { VaultJsonBackup } from './vaultBackup';
+import { dispatchDueWebNotifications } from './notifications';
 import type {
   AssetRecord,
   AttachmentRecord,
@@ -310,6 +312,7 @@ interface BillSafeContextValue {
   updateClaimStage: (id: string, stage: ClaimRecord['stage'], note?: string) => Promise<void>;
   updateProfile: (patch: Partial<Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days'>>) => Promise<void>;
   rotateInboundToken: () => Promise<{ serverEnforced: boolean }>;
+  restoreBackup: (backup: VaultJsonBackup) => Promise<{ addedAssets: number; addedLifecycles: number; addedClaims: number }>;
   submitFeedback: (entry: FeedbackEntry) => Promise<void>;
   resetAndDeleteDemo: () => void;
 }
@@ -1023,6 +1026,44 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     return { serverEnforced };
   }, [usingFirebase, fbUser, fbVault?.profile.inbound_email_token, updateVault]);
 
+  const restoreBackup = useCallback(
+    async (backup: VaultJsonBackup) => {
+      let addedAssets = 0;
+      let addedLifecycles = 0;
+      let addedClaims = 0;
+      await updateVault((prev) => {
+        const assetIds = new Set(prev.assets.map((a) => a.id));
+        const attIds = new Set(prev.attachments.map((a) => a.id));
+        const lcIds = new Set(prev.lifecycles.map((l) => l.id));
+        const claimIds = new Set(prev.claims.map((c) => c.id));
+
+        const newAssets = backup.assets.filter((a) => !assetIds.has(a.id));
+        const newAtts = backup.attachments.filter((a) => !attIds.has(a.id));
+        const newLcs = backup.lifecycles.filter((l) => !lcIds.has(l.id));
+        const newClaims = backup.claims.filter((c) => !claimIds.has(c.id));
+
+        addedAssets = newAssets.length;
+        addedLifecycles = newLcs.length;
+        addedClaims = newClaims.length;
+
+        return {
+          ...prev,
+          assets: [...prev.assets, ...newAssets],
+          attachments: [...prev.attachments, ...newAtts],
+          lifecycles: [...prev.lifecycles, ...newLcs],
+          claims: [...prev.claims, ...newClaims],
+        };
+      });
+      return { addedAssets, addedLifecycles, addedClaims };
+    },
+    [updateVault]
+  );
+
+  useEffect(() => {
+    if (!vaultLoaded || !activeVault.profile.push_reminders) return;
+    dispatchDueWebNotifications(activeVault.profile, activeVault.lifecycles);
+  }, [vaultLoaded, activeVault.profile, activeVault.lifecycles]);
+
   const submitFeedback = useCallback(
     async (entry: FeedbackEntry) => {
       if (usingFirebase && fbUser) {
@@ -1079,6 +1120,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       updateClaimStage,
       updateProfile,
       rotateInboundToken,
+      restoreBackup,
       submitFeedback,
       resetAndDeleteDemo,
     }),
@@ -1105,6 +1147,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       updateClaimStage,
       updateProfile,
       rotateInboundToken,
+      restoreBackup,
       submitFeedback,
       resetAndDeleteDemo,
     ]
