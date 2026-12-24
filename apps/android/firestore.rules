@@ -20,6 +20,17 @@ rules_version = '2';
 //   - updatedAt: timestamp (required, server timestamp == request.time)
 //   - schemaVersion: int (required, must be 1)
 //
+// Collection: users/{userId} (canonical v2 synced vault profile & subcollections)
+// Subcollections: assets, attachments, lifecycles, claims, analyzed_products
+// Common v2 record fields:
+//   - id: string (must match document ID)
+//   - uid: string (required, immutable, must equal userId and request.auth.uid)
+//   - schemaVersion: int (required, must be 2)
+//   - updatedAtMs: int (required, >= 0)
+//   - updatedAt: timestamp (required, server timestamp == request.time)
+//   - deletedAtMs: int or null (tombstone for cross-device deletion)
+//   - version: int (required, >= 1, non-decreasing on update)
+//
 // Collection: inbound_tokens (server-enforced unique inbound email tokens)
 // Document ID: {token} (must match ^bs-[0-9a-f]{32}$)
 // Fields:
@@ -112,6 +123,66 @@ service cloud.firestore {
       allow create: if isOwner(userId) && isValidVaultState(userId);
       allow update: if isOwner(userId) && isValidVaultState(userId) && uidNotModified();
       allow delete: if isOwner(userId);
+    }
+
+    function isValidV2Profile(userId) {
+      return hasRequiredFields(['uid', 'schemaVersion', 'updatedAtMs', 'updatedAt', 'version']) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == userId &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.schemaVersion is int &&
+        request.resource.data.schemaVersion == 2 &&
+        request.resource.data.updatedAtMs is int &&
+        request.resource.data.updatedAtMs >= 0 &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.version is int &&
+        request.resource.data.version >= 1;
+    }
+
+    function isValidV2Record(userId, recordId) {
+      return hasRequiredFields(['id', 'uid', 'schemaVersion', 'updatedAtMs', 'updatedAt', 'deletedAtMs', 'version']) &&
+        request.resource.data.id is string &&
+        request.resource.data.id == recordId &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == userId &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.schemaVersion is int &&
+        request.resource.data.schemaVersion == 2 &&
+        request.resource.data.updatedAtMs is int &&
+        request.resource.data.updatedAtMs >= 0 &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.updatedAt == request.time &&
+        (request.resource.data.deletedAtMs == null || request.resource.data.deletedAtMs is int) &&
+        request.resource.data.version is int &&
+        request.resource.data.version >= 1;
+    }
+
+    function isAllowedV2Subcollection(sub) {
+      return sub in ['assets', 'attachments', 'lifecycles', 'claims', 'analyzed_products'];
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidV2Profile(userId);
+      allow update: if isOwner(userId) &&
+        isValidV2Profile(userId) &&
+        uidNotModified() &&
+        request.resource.data.version >= resource.data.version;
+      allow delete: if isOwner(userId);
+
+      match /{subcollection}/{recordId} {
+        allow read: if isOwner(userId) && isAllowedV2Subcollection(subcollection);
+        allow create: if isOwner(userId) &&
+          isAllowedV2Subcollection(subcollection) &&
+          isValidV2Record(userId, recordId);
+        allow update: if isOwner(userId) &&
+          isAllowedV2Subcollection(subcollection) &&
+          isValidV2Record(userId, recordId) &&
+          uidNotModified() &&
+          request.resource.data.version >= resource.data.version;
+        allow delete: if isOwner(userId) && isAllowedV2Subcollection(subcollection);
+      }
     }
 
     match /inbound_tokens/{token} {
