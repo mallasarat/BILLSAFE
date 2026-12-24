@@ -9,6 +9,9 @@ export interface CpaJurisdictionResult {
   filingFeeLabel: string;
   portalUrl: string;
   portalName: string;
+  sourceLabel: string;
+  sourceUrl: string;
+  feeVerificationNote: string;
   limitationYears: number;
   notes: string[];
   lastVerified: string;
@@ -149,6 +152,10 @@ export function calculateCpaJurisdiction(considerationPaidPaise: number): CpaJur
     filingFeeLabel,
     portalUrl: 'https://e-jagriti.gov.in',
     portalName: 'e-Jagriti Portal',
+    sourceLabel: 'Consumer Protection Act, 2019 & e-Jagriti Portal',
+    sourceUrl: 'https://e-jagriti.gov.in',
+    feeVerificationNote:
+      'Filing fee slabs are based on the repository reference rules (last recorded 2026-12-01) and were not re-verified against live Gazette notifications. Confirm current fees on e-jagriti.gov.in before paying.',
     limitationYears: 2,
     notes: [
       'Jurisdiction is determined by the actual consideration paid for the goods/service, not the compensation claimed.',

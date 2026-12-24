@@ -342,3 +342,32 @@ export const BRAND_GUIDES: BrandWarrantyGuide[] = [
 export function getBrandGuideBySlug(slug: string): BrandWarrantyGuide | undefined {
   return BRAND_GUIDES.find((g) => g.slug === slug.toLowerCase());
 }
+
+/** Matches an asset's free-text brand field (e.g. "Voltas", "LG Electronics") to a brand guide. */
+export function findBrandGuideByName(brandName: string | null | undefined): BrandWarrantyGuide | undefined {
+  if (!brandName || !brandName.trim()) return undefined;
+  const q = brandName.trim().toLowerCase();
+  return BRAND_GUIDES.find(
+    (g) =>
+      g.slug === q ||
+      g.brand.toLowerCase() === q ||
+      g.brand.toLowerCase().includes(q) ||
+      q.includes(g.slug)
+  );
+}
+
+/** Honest verification metadata shown next to brand contacts (never invents URLs or dates). */
+export function getBrandContactSourceMeta(guide: BrandWarrantyGuide): {
+  sourceLabel: string;
+  sourceUrl: string;
+  lastVerified: string;
+  verificationNote: string;
+} {
+  return {
+    sourceLabel: `${guide.brand} official support portal`,
+    sourceUrl: guide.officialPortal,
+    lastVerified: guide.lastVerified,
+    verificationNote:
+      'Phone and email entries are compiled from the repo directory and were not re-verified live. Confirm on the official portal before sending formal notices.',
+  };
+}
