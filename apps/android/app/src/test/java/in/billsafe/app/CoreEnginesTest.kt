@@ -12,12 +12,14 @@ import `in`.billsafe.app.core.InvoiceParser
 import `in`.billsafe.app.core.LifespanEngine
 import `in`.billsafe.app.core.ReadinessStatus
 import `in`.billsafe.app.core.RepairVerdict
+import `in`.billsafe.app.core.TombstoneEntry
 import `in`.billsafe.app.core.UsagePatternProfile
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.core.WarrantyStatus
 import `in`.billsafe.app.data.FirebaseSyncClient
 import `in`.billsafe.app.data.GeminiAnalyzerService
 import `in`.billsafe.app.data.VaultFileStorage
+import `in`.billsafe.app.data.VaultV2SyncLogic
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -373,5 +375,40 @@ class CoreEnginesTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun v2SyncLogicPreventsCrossUserUploadAndDeletedItemResurrection() {
+        // Owner guard
+        assertFalse(VaultV2SyncLogic.checkOwnerGuard("user-a", "user-b", 2).canUploadLocal)
+        assertFalse(VaultV2SyncLogic.checkOwnerGuard(null, "user-b", 1).canUploadLocal)
+        assertTrue(VaultV2SyncLogic.checkOwnerGuard("user-a", "user-b", 0).canUploadLocal)
+        assertTrue(VaultV2SyncLogic.checkOwnerGuard("user-b", "user-b", 4).canUploadLocal)
+
+        // Tombstone dominance & LWW merge
+        val tombstone = TombstoneEntry(
+            collection = VaultV2SyncLogic.SUB_ASSETS,
+            id = "asset-1",
+            updatedAtMs = 2000L,
+            deletedAtMs = 2000L,
+            version = 2L
+        )
+        val (activeIds, winningTombs, localWins) = VaultV2SyncLogic.mergeByMeta(
+            collection = VaultV2SyncLogic.SUB_ASSETS,
+            localActive = emptyMap(),
+            localTombstones = listOf(tombstone),
+            remoteDocs = mapOf(
+                "asset-1" to Triple(1000L, 1L, null), // stale remote active copy
+                "asset-2" to Triple(1500L, 1L, null)  // remote-only item
+            )
+        )
+        assertEquals(setOf("asset-2"), activeIds)
+        assertEquals(1, winningTombs.size)
+        assertEquals("asset-1", winningTombs.first().id)
+        assertEquals(setOf("asset-1"), localWins)
+
+        // CSPRNG token matches Firestore rule regex
+        val token = VaultV2SyncLogic.generateInboundToken()
+        assertTrue(Regex("^bs-[0-9a-f]{32}$").matches(token))
     }
 }

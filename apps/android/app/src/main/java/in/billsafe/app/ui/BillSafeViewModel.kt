@@ -24,6 +24,8 @@ import `in`.billsafe.app.data.ComplaintLetterInput
 import `in`.billsafe.app.data.ComplaintPdfGenerator
 import `in`.billsafe.app.data.FirebaseSyncClient
 import `in`.billsafe.app.data.SavedAttachmentDraft
+import `in`.billsafe.app.data.V2SyncResult
+import `in`.billsafe.app.data.VaultV2SyncEngine
 import `in`.billsafe.app.data.ZipExporter
 import `in`.billsafe.app.notifications.DeadlineReminderWorker
 import kotlinx.coroutines.Dispatchers
@@ -514,17 +516,42 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch {
             _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Syncing database…")
+            // Cross-user upload guard: isolate local data before syncing if account changed.
+            val isolated = repo.isolateForAccount(currentUser.uid)
+            if (isolated) {
+                showMessage("Previous account's local vault was backed up separately and not uploaded.")
+            }
             // Retry any pending Cloud Storage deletions first.
             val deleteFailures = flushPendingRemoteDeletes()
-            val sync = FirebaseSyncClient.syncVault(repo.getCurrentState())
-                .getOrElse { err ->
-                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = err.message ?: "Sync failed")
-                    if (!silent) showMessage(err.message ?: "Cloud sync failed")
+
+            var usedV2 = false
+            val directionLabel: String
+            val syncedAtIso: String
+            when (val v2Res = VaultV2SyncEngine.syncVault(repo.getCurrentState())) {
+                is V2SyncResult.Success -> {
+                    usedV2 = true
+                    repo.replaceAllState(v2Res.mergedState)
+                    directionLabel = v2Res.directionLabel
+                    syncedAtIso = v2Res.syncedAtIso
+                }
+                is V2SyncResult.RulesPendingFallback -> {
+                    val legacy = FirebaseSyncClient.syncVault(repo.getCurrentState())
+                        .getOrElse { err ->
+                            _cloudSettings.value = cloudStore.readState(syncStatusMessage = err.message ?: "Sync failed")
+                            if (!silent) showMessage(err.message ?: "Cloud sync failed")
+                            return@launch
+                        }
+                    if (legacy.directionLabel.startsWith("Pulled")) {
+                        repo.replaceAllState(legacy.mergedState.copy(ownerUid = currentUser.uid))
+                    }
+                    directionLabel = legacy.directionLabel
+                    syncedAtIso = legacy.syncedAtIso
+                }
+                is V2SyncResult.Failure -> {
+                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = v2Res.message)
+                    if (!silent) showMessage(v2Res.message)
                     return@launch
                 }
-
-            if (sync.directionLabel.startsWith("Pulled")) {
-                repo.replaceAllState(sync.mergedState)
             }
 
             // Storage sync: upload local bill files lacking storagePath, download remote files missing locally
@@ -562,10 +589,17 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 }
 
             // 2. Push updated state if any new storagePath was recorded
-            var finalSyncIso = sync.syncedAtIso
+            var finalSyncIso = syncedAtIso
             if (uploadedCount > 0) {
-                FirebaseSyncClient.pushVaultState(repo.getCurrentState())
-                    .onSuccess { iso -> finalSyncIso = iso }
+                if (usedV2) {
+                    val pushRes = VaultV2SyncEngine.syncVault(repo.getCurrentState())
+                    if (pushRes is V2SyncResult.Success) {
+                        finalSyncIso = pushRes.syncedAtIso
+                    }
+                } else {
+                    FirebaseSyncClient.pushVaultState(repo.getCurrentState())
+                        .onSuccess { iso -> finalSyncIso = iso }
+                }
             }
 
             // 3. Download remote Firebase Storage -> local vault_files/
@@ -595,7 +629,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 }
 
             cloudStore.saveLastSyncIso(finalSyncIso)
-            val statusParts = mutableListOf(sync.directionLabel)
+            val statusParts = mutableListOf(directionLabel)
             if (uploadedCount > 0) statusParts += "$uploadedCount uploaded"
             if (downloadedCount > 0) statusParts += "$downloadedCount downloaded"
             if (deleteFailures > 0) statusParts += "$deleteFailures pending delete(s)"

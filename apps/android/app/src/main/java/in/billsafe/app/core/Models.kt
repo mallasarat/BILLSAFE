@@ -27,7 +27,7 @@ enum class AssetCategory(val wireName: String) {
 }
 
 @Serializable
-enum class IngestSource { EMAIL, SHARE, UPLOAD }
+enum class IngestSource { EMAIL, SHARE, UPLOAD, CAMERA }
 
 @Serializable
 enum class AttachmentKind { INVOICE, WARRANTY, SERVICE_BILL, PHOTO }
@@ -55,7 +55,9 @@ data class AssetRecord(
     val ingestSource: IngestSource = IngestSource.UPLOAD,
     val notes: String? = null,
     val createdAtIso: String,
-    val lastLifecycleAlertPercent: Int = 0 // 0, 75, 85, 95 alert milestone dedupe
+    val lastLifecycleAlertPercent: Int = 0, // 0, 75, 85, 95 alert milestone dedupe
+    val updatedAtMs: Long = 0L,
+    val version: Long = 1L
 )
 
 @Serializable
@@ -68,7 +70,9 @@ data class AttachmentRecord(
     val kind: AttachmentKind = AttachmentKind.INVOICE,
     val localPath: String? = null,
     val storagePath: String? = null, // Firebase Storage path: billsafe-vault/{uid}/{assetId}/{file}
-    val createdAtIso: String
+    val createdAtIso: String,
+    val updatedAtMs: Long = 0L,
+    val version: Long = 1L
 )
 
 @Serializable
@@ -82,7 +86,9 @@ data class LifecycleRecord(
     val lastCompletedAtIso: String? = null,
     val remindDays: List<Int> = listOf(60, 30, 14, 7, 1),
     val doneAtIso: String? = null,
-    val lastNotifiedDate: String? = null // YYYY-MM-DD dedupe guard
+    val lastNotifiedDate: String? = null, // YYYY-MM-DD dedupe guard
+    val updatedAtMs: Long = 0L,
+    val version: Long = 1L
 )
 
 // ==================== Standalone Daily-Use Product Analyzer ====================
@@ -138,7 +144,45 @@ data class AnalyzedProductRecord(
     val lastAnalyzedIso: String,
     val lastLifecycleAlertPercent: Int = 0, // 0, 75, 85, 95
     val lastDailyNudgeDate: String? = null,
-    val lastCheckInDate: String? = null
+    val lastCheckInDate: String? = null,
+    val updatedAtMs: Long = 0L,
+    val version: Long = 1L
+)
+
+@Serializable
+enum class ClaimStage { SELLER, BRAND, NCH, EJAGRITI, RESOLVED }
+
+@Serializable
+enum class ClaimRemedy { REPAIR, REPLACEMENT, REFUND }
+
+@Serializable
+data class ClaimTimelineEntry(
+    val date: String,
+    val note: String
+)
+
+@Serializable
+data class ClaimRecord(
+    val id: String,
+    val assetId: String,
+    val stage: ClaimStage = ClaimStage.SELLER,
+    val tier: String = "free",
+    val defectSummary: String = "",
+    val priorTicketId: String? = null,
+    val requestedRemedy: ClaimRemedy = ClaimRemedy.REPAIR,
+    val timeline: List<ClaimTimelineEntry> = emptyList(),
+    val createdAtIso: String,
+    val updatedAtMs: Long = 0L,
+    val version: Long = 1L
+)
+
+@Serializable
+data class TombstoneEntry(
+    val collection: String,
+    val id: String,
+    val updatedAtMs: Long,
+    val deletedAtMs: Long,
+    val version: Long
 )
 
 @Serializable
@@ -146,6 +190,9 @@ data class UserProfile(
     val name: String = "",
     val phone: String = "",
     val email: String = "",
+    val inboundEmailToken: String? = null,
+    val emailReminders: Boolean = true,
+    val pushReminders: Boolean = false,
     val localPushReminders: Boolean = true,
     val defaultRemindDays: List<Int> = listOf(60, 30, 14, 7, 1),
     val timezone: String = "Asia/Kolkata"
@@ -153,11 +200,15 @@ data class UserProfile(
 
 @Serializable
 data class VaultState(
+    val schemaVersion: Int = 2,
+    val ownerUid: String? = null,
     val profile: UserProfile = UserProfile(),
     val assets: List<AssetRecord> = emptyList(),
     val attachments: List<AttachmentRecord> = emptyList(),
     val lifecycles: List<LifecycleRecord> = emptyList(),
+    val claims: List<ClaimRecord> = emptyList(),
     val analyzedProducts: List<AnalyzedProductRecord> = emptyList(),
+    val tombstones: List<TombstoneEntry> = emptyList(),
     val usageProfile: UsagePatternProfile = UsagePatternProfile(),
     val lastUpdatedIso: String? = null
 )

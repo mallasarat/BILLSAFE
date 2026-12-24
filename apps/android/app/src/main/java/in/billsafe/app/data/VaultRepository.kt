@@ -20,6 +20,7 @@ import `in`.billsafe.app.core.LifespanEngine
 import `in`.billsafe.app.core.LifecycleKind
 import `in`.billsafe.app.core.LifecycleRecord
 import `in`.billsafe.app.core.MaintenancePreset
+import `in`.billsafe.app.core.TombstoneEntry
 import `in`.billsafe.app.core.UsagePatternProfile
 import `in`.billsafe.app.core.UserProfile
 import `in`.billsafe.app.core.VaultState
@@ -236,10 +237,17 @@ class VaultRepository(private val context: Context) {
 
     suspend fun updateAttachmentStoragePath(attachmentId: String, storagePath: String) = withContext(Dispatchers.IO) {
         val current = _state.value
+        val nowMs = System.currentTimeMillis()
         persist(
             current.copy(
                 attachments = current.attachments.map { att ->
-                    if (att.id == attachmentId) att.copy(storagePath = storagePath) else att
+                    if (att.id == attachmentId) {
+                        att.copy(
+                            storagePath = storagePath,
+                            updatedAtMs = maxOf(nowMs, att.updatedAtMs + 1L),
+                            version = att.version + 1L
+                        )
+                    } else att
                 }
             )
         )
@@ -424,7 +432,9 @@ class VaultRepository(private val context: Context) {
             warrantyExpiresOn = warrantyExpiry,
             expectedLifespanMonths = bm.expectedLifespanMonths,
             serialNumber = serialNumber?.trim()?.ifEmpty { null }?.uppercase(),
-            notes = notes?.trim()?.ifEmpty { null }
+            notes = notes?.trim()?.ifEmpty { null },
+            updatedAtMs = maxOf(System.currentTimeMillis(), existing.updatedAtMs + 1L),
+            version = existing.version + 1L
         )
 
         val updatedAttachments = current.attachments.toMutableList()
@@ -495,21 +505,60 @@ class VaultRepository(private val context: Context) {
         target.localPath?.let { path ->
             try { File(path).delete() } catch (_: Exception) { }
         }
-        persist(current.copy(attachments = current.attachments.filterNot { it.id == attachmentId }))
+        val nowMs = maxOf(System.currentTimeMillis(), target.updatedAtMs + 1L)
+        val tomb = TombstoneEntry(
+            collection = VaultV2SyncLogic.SUB_ATTACHMENTS,
+            id = target.id,
+            updatedAtMs = nowMs,
+            deletedAtMs = nowMs,
+            version = target.version + 1L
+        )
+        persist(
+            current.copy(
+                attachments = current.attachments.filterNot { it.id == attachmentId },
+                tombstones = (current.tombstones.filterNot { it.collection == tomb.collection && it.id == tomb.id }) + tomb
+            )
+        )
     }
 
     suspend fun deleteAsset(assetId: String) = withContext(Dispatchers.IO) {
         val current = _state.value
-        current.attachments.filter { it.assetId == assetId }.forEach { att ->
+        val asset = current.assets.firstOrNull { it.id == assetId }
+        val removedAtts = current.attachments.filter { it.assetId == assetId }
+        val removedLcs = current.lifecycles.filter { it.assetId == assetId }
+        val removedClaims = current.claims.filter { it.assetId == assetId }
+        removedAtts.forEach { att ->
             att.localPath?.let { path ->
                 try { File(path).delete() } catch (_: Exception) { }
             }
         }
+        val nowMs = System.currentTimeMillis()
+        val newTombs = buildList {
+            if (asset != null) {
+                val ts = maxOf(nowMs, asset.updatedAtMs + 1L)
+                add(TombstoneEntry(VaultV2SyncLogic.SUB_ASSETS, asset.id, ts, ts, asset.version + 1L))
+            }
+            removedAtts.forEach { att ->
+                val ts = maxOf(nowMs, att.updatedAtMs + 1L)
+                add(TombstoneEntry(VaultV2SyncLogic.SUB_ATTACHMENTS, att.id, ts, ts, att.version + 1L))
+            }
+            removedLcs.forEach { lc ->
+                val ts = maxOf(nowMs, lc.updatedAtMs + 1L)
+                add(TombstoneEntry(VaultV2SyncLogic.SUB_LIFECYCLES, lc.id, ts, ts, lc.version + 1L))
+            }
+            removedClaims.forEach { c ->
+                val ts = maxOf(nowMs, c.updatedAtMs + 1L)
+                add(TombstoneEntry(VaultV2SyncLogic.SUB_CLAIMS, c.id, ts, ts, c.version + 1L))
+            }
+        }
+        val replacedKeys = newTombs.map { it.collection to it.id }.toSet()
         persist(
             current.copy(
                 assets = current.assets.filterNot { it.id == assetId },
                 attachments = current.attachments.filterNot { it.assetId == assetId },
-                lifecycles = current.lifecycles.filterNot { it.assetId == assetId }
+                lifecycles = current.lifecycles.filterNot { it.assetId == assetId },
+                claims = current.claims.filterNot { it.assetId == assetId },
+                tombstones = current.tombstones.filterNot { (it.collection to it.id) in replacedKeys } + newTombs
             )
         )
     }
@@ -587,7 +636,19 @@ class VaultRepository(private val context: Context) {
 
     suspend fun deleteAnalyzedProduct(productId: String) = withContext(Dispatchers.IO) {
         val current = _state.value
-        persist(current.copy(analyzedProducts = current.analyzedProducts.filterNot { it.id == productId }))
+        val target = current.analyzedProducts.firstOrNull { it.id == productId }
+        val newTombs = if (target != null) {
+            val ts = maxOf(System.currentTimeMillis(), target.updatedAtMs + 1L)
+            current.tombstones.filterNot {
+                it.collection == VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS && it.id == productId
+            } + TombstoneEntry(VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, target.id, ts, ts, target.version + 1L)
+        } else current.tombstones
+        persist(
+            current.copy(
+                analyzedProducts = current.analyzedProducts.filterNot { it.id == productId },
+                tombstones = newTombs
+            )
+        )
     }
 
     suspend fun toggleAnalyzerTaskToday(productId: String, taskId: String): Boolean = withContext(Dispatchers.IO) {
@@ -688,6 +749,33 @@ class VaultRepository(private val context: Context) {
 
     suspend fun replaceAllState(next: VaultState) = withContext(Dispatchers.IO) {
         persist(next)
+    }
+
+    /**
+     * Cross-user upload guard: when signing into a different account on this phone,
+     * preserve the previous user's local vault as a separate backup file and reset
+     * active state to an empty vault bound to `newUid`.
+     */
+    suspend fun isolateForAccount(newUid: String): Boolean = withContext(Dispatchers.IO) {
+        val current = _state.value
+        val guard = VaultV2SyncLogic.checkOwnerGuard(
+            localOwnerUid = current.ownerUid,
+            activeUid = newUid,
+            localRecordCount = VaultV2SyncLogic.totalRecordCount(current)
+        )
+        if (guard.canUploadLocal) {
+            if (current.ownerUid != newUid) {
+                persist(current.copy(ownerUid = newUid))
+            }
+            return@withContext false
+        }
+        val oldLabel = current.ownerUid?.takeIf { it.isNotBlank() } ?: "unowned"
+        val userBackup = File(context.filesDir, "billsafe_vault.user-$oldLabel.json.bak")
+        runCatching {
+            if (vaultFile.exists()) vaultFile.copyTo(userBackup, overwrite = true)
+        }
+        persist(VaultState(schemaVersion = 2, ownerUid = newUid))
+        true
     }
 
     suspend fun wipeAllData() = withContext(Dispatchers.IO) {
