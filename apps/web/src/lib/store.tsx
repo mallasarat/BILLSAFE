@@ -16,6 +16,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -29,8 +30,28 @@ import {
   type FirebaseStorage,
   type StorageReference,
 } from 'firebase/storage';
-import { addDays, buildDuplicateInvoiceKey, getTodayIstIso, validateGstin } from '@billsafe/core';
+import {
+  USERS_COLLECTION,
+  VAULT_SUBCOLLECTIONS,
+  addDays,
+  buildDuplicateInvoiceKey,
+  createDefaultProfileDoc,
+  getTodayIstIso,
+  validateGstin,
+  type VaultV2Snapshot,
+} from '@billsafe/core';
 import { buildDemoSeed } from './demoData';
+import {
+  applyWebViewToV2,
+  clearLocalV2Cache,
+  diffV2Snapshots,
+  enqueueOutboxMutations,
+  flushOutbox,
+  loadOrMigrateV2Vault,
+  saveLocalV2Cache,
+  v2ToWebView,
+  writeV2Mutations,
+} from './vaultV2Sync';
 import {
   FIREBASE_ANDROID_VAULT_COLLECTION,
   FIREBASE_FEEDBACK_COLLECTION,
@@ -264,6 +285,7 @@ export interface AddAssetInput {
 
 interface BillSafeContextValue {
   mode: 'firebase' | 'demo';
+  syncProtocol: 'v2' | 'legacy_fallback' | 'demo';
   loading: boolean;
   vaultLoaded: boolean;
   vaultLoadError: string | null;
@@ -298,11 +320,51 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [vaultLoaded, setVaultLoaded] = useState(false);
   const [vaultLoadError, setVaultLoadError] = useState<string | null>(null);
+  const [syncProtocol, setSyncProtocol] = useState<'v2' | 'legacy_fallback'>('v2');
   const [demoState, setDemoState] = useState<DemoState>(() => loadDemoState());
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
   const [fbVault, setFbVault] = useState<VaultData | null>(null);
+  const [fbV2Snapshot, setFbV2Snapshot] = useState<VaultV2Snapshot | null>(null);
 
   const usingFirebase = Boolean(fbUser);
+
+  const loadLegacyCloudVault = useCallback(async (db: Firestore, user: FirebaseUser): Promise<void> => {
+    const snap = await getDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, user.uid));
+    if (snap.exists()) {
+      const raw = snap.data().stateJson;
+      if (typeof raw !== 'string') {
+        throw new Error('Your cloud vault record is in an unexpected format.');
+      }
+      const parsed = JSON.parse(raw) as Partial<VaultData>;
+      const fallback = makeEmptyCloudVault(user.uid, user.email ?? '');
+      setFbVault({
+        profile: parsed.profile
+          ? {
+              ...fallback.profile,
+              ...parsed.profile,
+              user_id: user.uid,
+              email: user.email ?? parsed.profile.email,
+            }
+          : fallback.profile,
+        assets: Array.isArray(parsed.assets) ? parsed.assets : [],
+        attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
+        lifecycles: Array.isArray(parsed.lifecycles) ? parsed.lifecycles : [],
+        claims: Array.isArray(parsed.claims) ? parsed.claims : [],
+      });
+      setFbV2Snapshot(null);
+      setSyncProtocol('legacy_fallback');
+      setVaultLoaded(true);
+      setVaultLoadError(null);
+      return;
+    }
+
+    const fresh = makeEmptyCloudVault(user.uid, user.email ?? '');
+    setFbVault(fresh);
+    setFbV2Snapshot(null);
+    setSyncProtocol('legacy_fallback');
+    setVaultLoaded(true);
+    setVaultLoadError(null);
+  }, []);
 
   const loadCloudVault = useCallback(async (user: FirebaseUser): Promise<void> => {
     setVaultLoadError(null);
@@ -314,39 +376,36 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
-      const snap = await getDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, user.uid));
-      if (snap.exists()) {
-        const raw = snap.data().stateJson;
-        if (typeof raw !== 'string') {
-          throw new Error('Your cloud vault record is in an unexpected format.');
-        }
-        const parsed = JSON.parse(raw) as Partial<VaultData>;
-        const fallback = makeEmptyCloudVault(user.uid, user.email ?? '');
-        setFbVault({
-          profile: parsed.profile
-            ? {
-                ...fallback.profile,
-                ...parsed.profile,
-                user_id: user.uid,
-                email: user.email ?? parsed.profile.email,
-              }
-            : fallback.profile,
-          assets: Array.isArray(parsed.assets) ? parsed.assets : [],
-          attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
-          lifecycles: Array.isArray(parsed.lifecycles) ? parsed.lifecycles : [],
-          claims: Array.isArray(parsed.claims) ? parsed.claims : [],
-        });
-        setVaultLoaded(true);
-        setVaultLoadError(null);
-        return;
-      }
-
-      // Genuinely new cloud vault (no document exists yet)
-      const fresh = makeEmptyCloudVault(user.uid, user.email ?? '');
-      setFbVault(fresh);
+      const v2 = await loadOrMigrateV2Vault({
+        db,
+        uid: user.uid,
+        email: user.email ?? '',
+        generateInboundToken: generateInboundEmailToken,
+      });
+      setFbV2Snapshot(v2.snapshot);
+      setFbVault(v2ToWebView(v2.snapshot));
+      setSyncProtocol('v2');
       setVaultLoaded(true);
       setVaultLoadError(null);
+      return;
     } catch (err) {
+      const code = getFirebaseErrorCode(err);
+      // Until updated Firestore rules for users/{uid} are deployed, fall back safely
+      // to legacy web_vault_states/{uid} without overwriting any data.
+      if (code === 'permission-denied') {
+        try {
+          await loadLegacyCloudVault(db, user);
+          return;
+        } catch (legacyErr) {
+          const msg =
+            legacyErr instanceof Error && legacyErr.message
+              ? legacyErr.message
+              : 'Could not load your cloud vault.';
+          setVaultLoaded(false);
+          setVaultLoadError(`${msg} Saving is paused so existing cloud data cannot be overwritten.`);
+          return;
+        }
+      }
       const message =
         err instanceof Error && err.message
           ? err.message
@@ -354,7 +413,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       setVaultLoaded(false);
       setVaultLoadError(`${message} Saving is paused so existing cloud data cannot be overwritten.`);
     }
-  }, []);
+  }, [loadLegacyCloudVault]);
 
   const persistCloudVault = useCallback(async (uid: string, next: VaultData) => {
     const db = getFirebaseDb();
@@ -385,6 +444,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         await loadCloudVault(user);
       } else {
         setFbVault(null);
+        setFbV2Snapshot(null);
         setVaultLoaded(false);
         setVaultLoadError(null);
       }
@@ -392,6 +452,20 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     });
     return () => unsub();
   }, [loadCloudVault]);
+
+  // Flush owner-scoped offline outbox automatically when connectivity returns.
+  useEffect(() => {
+    if (!fbUser || syncProtocol !== 'v2') return;
+    const onOnline = () => {
+      const db = getFirebaseDb();
+      if (!db) return;
+      void flushOutbox(db, fbUser.uid).catch(() => {
+        // Leave queued for the next retry/refresh
+      });
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [fbUser, syncProtocol]);
 
   const enterDemoMode = useCallback(() => {
     setDemoState((prev) => {
@@ -424,14 +498,42 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         // Keep generated CSPRNG token if registry write is unavailable
       }
     }
+    const cleanEmail = cred.user.email ?? email.trim();
     const empty: VaultData = {
-      profile: makeEmptyProfile(cred.user.uid, cred.user.email ?? email.trim(), token),
+      profile: makeEmptyProfile(cred.user.uid, cleanEmail, token),
       assets: [],
       attachments: [],
       lifecycles: [],
       claims: [],
     };
+    if (db) {
+      try {
+        const profileDoc = createDefaultProfileDoc(cred.user.uid, cleanEmail, token);
+        await writeV2Mutations(db, cred.user.uid, [
+          { subcollection: 'profile', id: cred.user.uid, payload: profileDoc, queuedAtMs: Date.now() },
+        ]);
+        const snap: VaultV2Snapshot = {
+          profile: profileDoc,
+          assets: [],
+          attachments: [],
+          lifecycles: [],
+          claims: [],
+          analyzedProducts: [],
+        };
+        setFbV2Snapshot(snap);
+        setFbVault(empty);
+        setSyncProtocol('v2');
+        saveLocalV2Cache(cred.user.uid, snap);
+        setVaultLoaded(true);
+        setVaultLoadError(null);
+        return;
+      } catch (err) {
+        if (getFirebaseErrorCode(err) !== 'permission-denied') throw err;
+      }
+    }
     await persistCloudVault(cred.user.uid, empty);
+    setFbV2Snapshot(null);
+    setSyncProtocol('legacy_fallback');
     setFbVault(empty);
     setVaultLoaded(true);
     setVaultLoadError(null);
@@ -449,6 +551,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       if (auth) await firebaseSignOut(auth);
       setFbUser(null);
       setFbVault(null);
+      setFbV2Snapshot(null);
       setVaultLoaded(false);
       setVaultLoadError(null);
       return;
@@ -535,7 +638,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // 4. Release inbound email token mapping (best-effort until rules are deployed) and delete both vault docs.
+    // 4. Release inbound email token mapping (best-effort until rules are deployed) and delete v2 + legacy docs.
     if (db) {
       if (tokenToRelease) {
         try {
@@ -546,14 +649,34 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           }
         }
       }
+      for (const sub of Object.values(VAULT_SUBCOLLECTIONS)) {
+        try {
+          const subSnap = await getDocs(collection(db, USERS_COLLECTION, fbUser.uid, sub));
+          await Promise.all(subSnap.docs.map((d) => deleteDoc(d.ref)));
+        } catch (err) {
+          if (getFirebaseErrorCode(err) !== 'permission-denied') {
+            throw err;
+          }
+        }
+      }
+      try {
+        await deleteDoc(doc(db, USERS_COLLECTION, fbUser.uid));
+      } catch (err) {
+        if (getFirebaseErrorCode(err) !== 'permission-denied') {
+          throw err;
+        }
+      }
       await deleteDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, fbUser.uid));
       await deleteDoc(doc(db, FIREBASE_ANDROID_VAULT_COLLECTION, fbUser.uid));
     }
 
-    // 5. Finally delete the Firebase Auth user.
+    // 5. Delete the Firebase Auth user and wipe owner-scoped local cache/outbox.
+    const deletedUid = fbUser.uid;
     await deleteUser(fbUser);
+    clearLocalV2Cache(deletedUid);
     setFbUser(null);
     setFbVault(null);
+    setFbV2Snapshot(null);
     setVaultLoaded(false);
     setVaultLoadError(null);
   }, [usingFirebase, fbUser, fbVault, resetAndDeleteDemo]);
@@ -577,6 +700,27 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           );
         }
         const next = updater(fbVault);
+        if (syncProtocol === 'v2' && fbV2Snapshot) {
+          const db = getFirebaseDb();
+          if (!db) throw new Error('Firebase Firestore is not configured.');
+          const nextV2Raw = applyWebViewToV2(fbV2Snapshot, next);
+          const { nextWithMeta, mutations } = diffV2Snapshots(fbV2Snapshot, nextV2Raw);
+          if (mutations.length > 0) {
+            try {
+              await writeV2Mutations(db, fbUser.uid, mutations);
+            } catch (err) {
+              if (getFirebaseErrorCode(err) === 'unavailable' || !navigator.onLine) {
+                enqueueOutboxMutations(fbUser.uid, mutations);
+              } else {
+                throw err;
+              }
+            }
+          }
+          saveLocalV2Cache(fbUser.uid, nextWithMeta);
+          setFbV2Snapshot(nextWithMeta);
+          setFbVault(v2ToWebView(nextWithMeta));
+          return next;
+        }
         await persistCloudVault(fbUser.uid, next);
         setFbVault(next);
         return next;
@@ -591,7 +735,17 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       });
       return nextVault;
     },
-    [usingFirebase, fbUser, fbVault, vaultLoaded, vaultLoadError, persistCloudVault, demoState]
+    [
+      usingFirebase,
+      fbUser,
+      fbVault,
+      fbV2Snapshot,
+      syncProtocol,
+      vaultLoaded,
+      vaultLoadError,
+      persistCloudVault,
+      demoState,
+    ]
   );
 
   const activeVault: VaultData = usingFirebase && fbVault
@@ -894,6 +1048,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<BillSafeContextValue>(
     () => ({
       mode: usingFirebase ? 'firebase' : 'demo',
+      syncProtocol: usingFirebase ? syncProtocol : 'demo',
       loading,
       vaultLoaded: usingFirebase ? vaultLoaded : true,
       vaultLoadError: usingFirebase ? vaultLoadError : null,
@@ -929,6 +1084,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       usingFirebase,
+      syncProtocol,
       loading,
       vaultLoaded,
       vaultLoadError,
