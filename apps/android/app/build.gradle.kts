@@ -1,19 +1,9 @@
-import java.util.Properties
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.google.services)
 }
-
-val localProps = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) file.inputStream().use { load(it) }
-}
-
-fun propOrEmpty(key: String): String =
-    (localProps.getProperty(key) ?: System.getenv(key) ?: "").replace("\"", "\\\"")
 
 android {
     namespace = "in.billsafe.app"
@@ -27,8 +17,6 @@ android {
         versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        buildConfigField("String", "GEMINI_API_KEY", "\"${propOrEmpty("GEMINI_API_KEY")}\"")
     }
 
     buildTypes {

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="billsafe_cloud_settings.xml" />
+        <exclude domain="file" path="billsafe_vault.json" />
+        <exclude domain="file" path="billsafe_vault.json.bak" />
+        <exclude domain="file" path="vault_files" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="billsafe_cloud_settings.xml" />
+        <exclude domain="file" path="billsafe_vault.json" />
+        <exclude domain="file" path="billsafe_vault.json.bak" />
+        <exclude domain="file" path="vault_files" />
+    </device-transfer>
+</data-extraction-rules>

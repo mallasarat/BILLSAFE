@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="billsafe_cloud_settings.xml" />
+    <exclude domain="file" path="billsafe_vault.json" />
+    <exclude domain="file" path="billsafe_vault.json.bak" />
+    <exclude domain="file" path="vault_files" />
+</full-backup-content>

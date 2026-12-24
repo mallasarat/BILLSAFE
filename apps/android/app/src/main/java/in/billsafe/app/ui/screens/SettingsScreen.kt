@@ -73,6 +73,7 @@ fun SettingsScreen(
     onExportZip: () -> Unit,
     onRestoreZip: (Uri) -> Unit,
     onWipeAll: () -> Unit,
+    onDeleteAccount: (password: String?, onResult: (String?) -> Unit) -> Unit,
     onOpenPrivacy: () -> Unit
 ) {
     var profileName by remember(state.profile.name) { mutableStateOf(state.profile.name) }
@@ -81,9 +82,86 @@ fun SettingsScreen(
 
     var geminiKeyInput by remember(cloudConfig.geminiApiKey) { mutableStateOf(cloudConfig.geminiApiKey) }
     var showWipeConfirm by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var deletePassword by remember { mutableStateOf("") }
+    var deleteError by remember { mutableStateOf<String?>(null) }
+    var deletingAccount by remember { mutableStateOf(false) }
 
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) onRestoreZip(uri)
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!deletingAccount) {
+                    showDeleteAccountDialog = false
+                    deletePassword = ""
+                    deleteError = null
+                }
+            },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(12.dp),
+            title = { Text("Delete account & cloud data?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "This verifies your identity first, then permanently deletes your stored bill files, web & Android cloud vaults, local phone vault, and sign-in account.",
+                        color = BillSafeColors.InkMuted
+                    )
+                    OutlinedTextField(
+                        value = deletePassword,
+                        onValueChange = { deletePassword = it },
+                        label = { Text("Account password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (!deleteError.isNullOrBlank()) {
+                        Text(
+                            text = deleteError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BillSafeColors.RoseText
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deletingAccount,
+                    onClick = {
+                        deletingAccount = true
+                        deleteError = null
+                        onDeleteAccount(deletePassword.takeIf { it.isNotBlank() }) { err ->
+                            deletingAccount = false
+                            if (err == null) {
+                                showDeleteAccountDialog = false
+                                deletePassword = ""
+                            } else {
+                                deleteError = err
+                            }
+                        }
+                    }
+                ) {
+                    Text(
+                        if (deletingAccount) "Deleting…" else "Delete account",
+                        color = BillSafeColors.RoseText,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deletingAccount,
+                    onClick = {
+                        showDeleteAccountDialog = false
+                        deletePassword = ""
+                        deleteError = null
+                    }
+                ) { Text("Cancel", color = BillSafeColors.Ink) }
+            }
+        )
     }
 
     if (showWipeConfirm) {
@@ -91,10 +169,10 @@ fun SettingsScreen(
             onDismissRequest = { showWipeConfirm = false },
             containerColor = Color.White,
             shape = RoundedCornerShape(12.dp),
-            title = { Text("Delete everything?", style = MaterialTheme.typography.titleLarge) },
+            title = { Text("Delete everything on this phone?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
-                    "This removes all saved bills, photos, reminders, and analyzed products from this phone. You can't undo this.",
+                    "This removes local saved bills, photos, reminders, and analyzed products from this phone. Your cloud account stays intact.",
                     color = BillSafeColors.InkMuted
                 )
             },
@@ -102,7 +180,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     showWipeConfirm = false
                     onWipeAll()
-                }) { Text("Delete everything", color = BillSafeColors.RoseText, fontWeight = FontWeight.Bold) }
+                }) { Text("Delete local data", color = BillSafeColors.RoseText, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showWipeConfirm = false }) { Text("Cancel", color = BillSafeColors.Ink) }
@@ -388,15 +466,24 @@ fun SettingsScreen(
             }
         }
 
-        // Reset
+        // Reset & Account Deletion
         item {
             SectionCard(cornerRadius = 0.dp) {
-                Text("Reset data", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                Text("Reset & account deletion", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
                 Spacer(Modifier.height(10.dp))
-                OutlinedButton(onClick = { showWipeConfirm = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = BillSafeColors.RoseText, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Delete everything", color = BillSafeColors.RoseText)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { showWipeConfirm = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = BillSafeColors.InkMuted, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Clear data on this phone only", color = BillSafeColors.Ink)
+                    }
+                    if (cloudConfig.isSignedIn) {
+                        OutlinedButton(onClick = { showDeleteAccountDialog = true }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = BillSafeColors.RoseText, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Delete account & all cloud files", color = BillSafeColors.RoseText, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }

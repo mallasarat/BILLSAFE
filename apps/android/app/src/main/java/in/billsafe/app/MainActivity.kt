@@ -46,6 +46,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -181,6 +183,7 @@ private fun BillSafeRootApp(
 ) {
     val navController = rememberNavController()
     val state by viewModel.vaultState.collectAsState()
+    val storageIssue by viewModel.storageIssue.collectAsState()
     val cloudConfig by viewModel.cloudSettings.collectAsState()
     val pendingPhone by viewModel.pendingPhoneVerification.collectAsState()
     val sharedPayload by viewModel.incomingShare.collectAsState()
@@ -475,6 +478,7 @@ private fun BillSafeRootApp(
                             onExportZip = { viewModel.exportAndShareVaultZip(context) },
                             onRestoreZip = viewModel::restoreBackupZip,
                             onWipeAll = viewModel::wipeAllData,
+                            onDeleteAccount = viewModel::deleteAccountAndData,
                             onOpenPrivacy = { navController.navigate(BillSafeRoutes.PRIVACY) }
                         )
                     }
@@ -602,6 +606,21 @@ private fun BillSafeRootApp(
             exit = fadeOut(tween(240, easing = FastOutSlowInEasing))
         ) {
             SwissSplashOverlay(onSkip = { showSplash = false })
+        }
+
+        if (!showSplash && !storageIssue.isNullOrBlank()) {
+            AlertDialog(
+                onDismissRequest = viewModel::clearStorageIssue,
+                containerColor = Color.White,
+                shape = RoundedCornerShape(8.dp),
+                title = { Text("Storage notice", style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink) },
+                text = { Text(storageIssue!!, color = BillSafeColors.InkMuted) },
+                confirmButton = {
+                    TextButton(onClick = viewModel::clearStorageIssue) {
+                        Text("OK", color = BillSafeColors.Ink, fontWeight = FontWeight.Bold)
+                    }
+                }
+            )
         }
     }
 }

@@ -51,6 +51,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
     private val cloudStore = CloudSettingsStore(application)
 
     val vaultState: StateFlow<VaultState> = repo.state
+    val storageIssue: StateFlow<String?> = repo.storageIssue
 
     private val _cloudSettings = MutableStateFlow(cloudStore.readState())
     val cloudSettings: StateFlow<CloudConfigUiState> = _cloudSettings.asStateFlow()
@@ -97,6 +98,10 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
 
     fun clearMessage() {
         _toastEvent.value = null
+    }
+
+    fun clearStorageIssue() {
+        repo.clearStorageIssue()
     }
 
     fun copyToClipboard(label: String, text: String) {
@@ -150,9 +155,13 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 attachmentDraft = draft,
                 selectedPresets = selectedPresets
             )
-            showMessage("Bill saved")
-            autoSyncIfSignedIn()
-            onSaved(asset.id)
+            if (repo.getCurrentState().assets.any { it.id == asset.id }) {
+                showMessage("Bill saved")
+                autoSyncIfSignedIn()
+                onSaved(asset.id)
+            } else {
+                showMessage(repo.storageIssue.value ?: "Could not save bill to device storage.")
+            }
         }
     }
 
@@ -203,6 +212,11 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
             val storagePath = repo.getCurrentState().attachments
                 .firstOrNull { it.id == attachmentId }?.storagePath
             repo.deleteAttachment(attachmentId)
+            val stillPresent = repo.getCurrentState().attachments.any { it.id == attachmentId }
+            if (stillPresent) {
+                showMessage(repo.storageIssue.value ?: "Could not remove file from device storage.")
+                return@launch
+            }
             deleteRemoteStoragePaths(listOfNotNull(storagePath))
             showMessage("File removed")
             autoSyncIfSignedIn()
@@ -215,6 +229,11 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 .filter { it.assetId == assetId }
                 .mapNotNull { it.storagePath }
             repo.deleteAsset(assetId)
+            val stillPresent = repo.getCurrentState().assets.any { it.id == assetId }
+            if (stillPresent) {
+                showMessage(repo.storageIssue.value ?: "Could not delete bill from device storage.")
+                return@launch
+            }
             deleteRemoteStoragePaths(storagePaths)
             showMessage("Bill deleted")
             autoSyncIfSignedIn()
@@ -276,11 +295,16 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
     // ==================== Online AI & Firebase Cloud Sync ====================
 
     fun saveGeminiKey(key: String) {
-        cloudStore.saveGeminiApiKey(key)
-        _cloudSettings.value = cloudStore.readState(
-            syncStatusMessage = if (key.isBlank()) "Cleared custom Gemini key" else "Gemini API key saved"
-        )
-        showMessage(if (key.isBlank()) "Gemini key cleared" else "Gemini AI ready!")
+        runCatching {
+            cloudStore.saveGeminiApiKey(key)
+        }.onSuccess {
+            _cloudSettings.value = cloudStore.readState(
+                syncStatusMessage = if (key.isBlank()) "Cleared custom Gemini key" else "Gemini API key saved (encrypted)"
+            )
+            showMessage(if (key.isBlank()) "Gemini key cleared" else "Gemini key saved securely")
+        }.onFailure { err ->
+            showMessage(err.message ?: "Could not save Gemini key securely.")
+        }
     }
 
     fun clearPendingPhoneOtp() {
@@ -434,10 +458,49 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun deleteRemoteStoragePaths(paths: List<String>) {
-        if (paths.isEmpty() || FirebaseSyncClient.currentUser() == null) return
+        if (paths.isEmpty()) return
+        // Always persist to queue first so offline/failed deletes are retried on next sync.
+        cloudStore.enqueueRemoteDeletes(paths)
+        _cloudSettings.value = cloudStore.readState()
+        if (FirebaseSyncClient.currentUser() == null) return
         viewModelScope.launch {
-            paths.forEach { path ->
-                FirebaseSyncClient.deleteAttachment(path)
+            flushPendingRemoteDeletes()
+        }
+    }
+
+    private suspend fun flushPendingRemoteDeletes(): Int {
+        val pending = cloudStore.getPendingRemoteDeletes()
+        if (pending.isEmpty() || FirebaseSyncClient.currentUser() == null) return 0
+        var failed = 0
+        for (path in pending) {
+            val res = FirebaseSyncClient.deleteAttachment(path)
+            if (res.isSuccess) {
+                cloudStore.removePendingRemoteDelete(path)
+            } else {
+                failed += 1
+            }
+        }
+        return failed
+    }
+
+    fun deleteAccountAndData(password: String?, onResult: (errorMessage: String?) -> Unit) {
+        viewModelScope.launch {
+            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Deleting account…")
+            val res = FirebaseSyncClient.deleteAccountAndCloudData(password)
+            res.onSuccess {
+                repo.wipeAllData()
+                cloudStore.clearPendingRemoteDeletes()
+                cloudStore.saveGeminiApiKey("")
+                cloudStore.clearSession()
+                _pendingPhoneVerification.value = null
+                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Account deleted")
+                showMessage("Account and stored bills deleted")
+                onResult(null)
+            }.onFailure { err ->
+                val msg = err.message ?: "Could not delete account. Re-authenticate and try again."
+                _cloudSettings.value = cloudStore.readState(syncStatusMessage = msg)
+                showMessage(msg)
+                onResult(msg)
             }
         }
     }
@@ -451,6 +514,8 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch {
             _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Syncing database…")
+            // Retry any pending Cloud Storage deletions first.
+            val deleteFailures = flushPendingRemoteDeletes()
             val sync = FirebaseSyncClient.syncVault(repo.getCurrentState())
                 .getOrElse { err ->
                     _cloudSettings.value = cloudStore.readState(syncStatusMessage = err.message ?: "Sync failed")
@@ -533,6 +598,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
             val statusParts = mutableListOf(sync.directionLabel)
             if (uploadedCount > 0) statusParts += "$uploadedCount uploaded"
             if (downloadedCount > 0) statusParts += "$downloadedCount downloaded"
+            if (deleteFailures > 0) statusParts += "$deleteFailures pending delete(s)"
             if (failedFiles > 0) statusParts += "$failedFiles file(s) failed"
             val summary = statusParts.joinToString(" · ")
             _cloudSettings.value = cloudStore.readState(syncStatusMessage = summary)

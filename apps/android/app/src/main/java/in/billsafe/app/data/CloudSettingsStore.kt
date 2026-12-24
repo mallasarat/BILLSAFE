@@ -1,7 +1,14 @@
 package `in`.billsafe.app.data
 
 import android.content.Context
-import `in`.billsafe.app.BuildConfig
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 data class CloudConfigUiState(
     val geminiApiKey: String = "",
@@ -10,25 +17,80 @@ data class CloudConfigUiState(
     val userId: String? = null,
     val lastSyncIso: String? = null,
     val isSyncing: Boolean = false,
-    val syncStatusMessage: String? = null
+    val syncStatusMessage: String? = null,
+    val pendingRemoteDeleteCount: Int = 0
 ) {
     val hasGeminiKey: Boolean get() = geminiApiKey.isNotBlank()
     val isSignedIn: Boolean get() = !userId.isNullOrBlank()
 }
 
 /**
- * Private SharedPreferences store for Gemini API key and cached sync metadata.
- * Firebase Auth persists and refreshes user sessions securely via the Firebase SDK.
- * Kept separate from VaultState so secrets are never written into exported ZIP backups.
+ * Hardware-backed Android Keystore AES-256-GCM helper for encrypting sensitive local prefs
+ * (such as user-supplied API keys) without deprecated security-crypto dependencies.
+ */
+private object KeystorePrefCipher {
+    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private const val KEY_ALIAS = "billsafe_local_prefs_v1"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val PREFIX = "enc:v1:"
+    private const val GCM_TAG_BITS = 128
+
+    private fun getOrCreateKey(): SecretKey {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (ks.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        val spec = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
+    }
+
+    fun encrypt(plaintext: String): String {
+        val trimmed = plaintext.trim()
+        if (trimmed.isEmpty()) return ""
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+        val ct = Base64.encodeToString(cipher.doFinal(trimmed.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+        return "$PREFIX$iv:$ct"
+    }
+
+    fun decrypt(stored: String): String? {
+        if (!stored.startsWith(PREFIX)) return null
+        val payload = stored.removePrefix(PREFIX)
+        val parts = payload.split(':', limit = 2)
+        if (parts.size != 2) return null
+        return runCatching {
+            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+            val ct = Base64.decode(parts[1], Base64.NO_WRAP)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            String(cipher.doFinal(ct), Charsets.UTF_8)
+        }.getOrNull()
+    }
+
+    fun isEncrypted(stored: String): Boolean = stored.startsWith(PREFIX)
+}
+
+/**
+ * Private SharedPreferences store for optional user-entered Gemini API key, cached sync metadata,
+ * and pending remote Cloud Storage delete queue.
+ *
+ * Build-time GEMINI_API_KEY injection has been removed so no secret is embedded in the APK.
+ * User-entered keys are encrypted at rest with Android Keystore AES-256-GCM.
  */
 class CloudSettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun readState(isSyncing: Boolean = false, syncStatusMessage: String? = null): CloudConfigUiState {
-        val storedGemini = prefs.getString(KEY_GEMINI_API_KEY, "").orEmpty().trim()
-        val buildGemini = BuildConfig.GEMINI_API_KEY.trim()
-        val effectiveGemini = storedGemini.ifBlank { buildGemini }
-
+        val effectiveGemini = readDecryptedGeminiKey()
         val fbUser = FirebaseSyncClient.currentUser()
         val effectiveUid = fbUser?.uid ?: prefs.getString(KEY_USER_ID, null)?.takeIf { it.isNotBlank() }
         val effectiveIdentifier = fbUser?.identifier
@@ -36,22 +98,48 @@ class CloudSettingsStore(context: Context) {
 
         return CloudConfigUiState(
             geminiApiKey = effectiveGemini,
-            geminiKeyFromBuildConfig = storedGemini.isBlank() && buildGemini.isNotBlank(),
+            geminiKeyFromBuildConfig = false,
             userIdentifier = effectiveIdentifier,
             userId = effectiveUid,
             lastSyncIso = prefs.getString(KEY_LAST_SYNC_ISO, null)?.takeIf { it.isNotBlank() },
             isSyncing = isSyncing,
-            syncStatusMessage = syncStatusMessage
+            syncStatusMessage = syncStatusMessage,
+            pendingRemoteDeleteCount = getPendingRemoteDeletes().size
         )
     }
 
-    fun getEffectiveGeminiKey(): String = readState().geminiApiKey
+    private fun readDecryptedGeminiKey(): String {
+        val raw = prefs.getString(KEY_GEMINI_API_KEY, "").orEmpty().trim()
+        if (raw.isEmpty()) return ""
+        if (KeystorePrefCipher.isEncrypted(raw)) {
+            return KeystorePrefCipher.decrypt(raw).orEmpty().trim()
+        }
+        // Migrate legacy plaintext key to Android Keystore encrypted format transparently.
+        runCatching {
+            val encrypted = KeystorePrefCipher.encrypt(raw)
+            prefs.edit().putString(KEY_GEMINI_API_KEY, encrypted).apply()
+        }
+        return raw
+    }
+
+    fun getEffectiveGeminiKey(): String = readDecryptedGeminiKey()
 
     fun getUserId(): String = FirebaseSyncClient.currentUser()?.uid
         ?: prefs.getString(KEY_USER_ID, "").orEmpty()
 
     fun saveGeminiApiKey(key: String) {
-        prefs.edit().putString(KEY_GEMINI_API_KEY, key.trim()).apply()
+        val trimmed = key.trim()
+        if (trimmed.isEmpty()) {
+            prefs.edit().remove(KEY_GEMINI_API_KEY).apply()
+            return
+        }
+        val encrypted = runCatching { KeystorePrefCipher.encrypt(trimmed) }.getOrNull()
+        if (encrypted != null) {
+            prefs.edit().putString(KEY_GEMINI_API_KEY, encrypted).apply()
+        } else {
+            // Do not silently write plaintext if Keystore fails.
+            throw IllegalStateException("Could not encrypt API key with Android Keystore.")
+        }
     }
 
     fun saveUserCache(user: FirebaseUserInfo) {
@@ -63,6 +151,26 @@ class CloudSettingsStore(context: Context) {
 
     fun saveLastSyncIso(iso: String) {
         prefs.edit().putString(KEY_LAST_SYNC_ISO, iso).apply()
+    }
+
+    fun enqueueRemoteDeletes(paths: Collection<String>) {
+        if (paths.isEmpty()) return
+        val next = getPendingRemoteDeletes().toMutableSet()
+        paths.filter { it.isNotBlank() }.forEach { next.add(it.trim()) }
+        prefs.edit().putStringSet(KEY_PENDING_REMOTE_DELETES, next).apply()
+    }
+
+    fun getPendingRemoteDeletes(): Set<String> =
+        prefs.getStringSet(KEY_PENDING_REMOTE_DELETES, emptySet())?.toSet() ?: emptySet()
+
+    fun removePendingRemoteDelete(path: String) {
+        val current = getPendingRemoteDeletes()
+        if (path !in current) return
+        prefs.edit().putStringSet(KEY_PENDING_REMOTE_DELETES, current - path).apply()
+    }
+
+    fun clearPendingRemoteDeletes() {
+        prefs.edit().remove(KEY_PENDING_REMOTE_DELETES).apply()
     }
 
     fun clearSession() {
@@ -78,5 +186,6 @@ class CloudSettingsStore(context: Context) {
         private const val KEY_USER_ID = "firebase_user_id"
         private const val KEY_USER_IDENTIFIER = "firebase_user_identifier"
         private const val KEY_LAST_SYNC_ISO = "firebase_last_sync_iso"
+        private const val KEY_PENDING_REMOTE_DELETES = "pending_remote_storage_deletes"
     }
 }

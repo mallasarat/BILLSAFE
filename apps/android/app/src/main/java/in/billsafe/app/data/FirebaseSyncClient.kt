@@ -4,6 +4,7 @@ import android.app.Activity
 import android.net.Uri
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseException
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
@@ -12,6 +13,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.firestore
 import com.google.firebase.storage.StorageException
+import com.google.firebase.storage.StorageReference
 import com.google.firebase.storage.storage
 import com.google.firebase.storage.storageMetadata
 import `in`.billsafe.app.core.DateUtilsIst
@@ -21,6 +23,9 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -35,6 +40,8 @@ data class FirebaseSyncOutcome(
     val syncedAtIso: String
 )
 
+class ReauthRequiredException(message: String) : IllegalStateException(message)
+
 /**
  * Firebase Auth, Cloud Firestore, and Cloud Storage client for BillSafe Android.
  *
@@ -45,10 +52,13 @@ data class FirebaseSyncOutcome(
 object FirebaseSyncClient {
     const val DATABASE_ID = "ai-studio-billsafeindia-dc7f6de7-d923-4459-8001-8452a4cd8ec7"
     const val COLLECTION_VAULT_STATES = "vault_states"
+    const val COLLECTION_WEB_VAULT_STATES = "web_vault_states"
+    const val COLLECTION_INBOUND_TOKENS = "inbound_tokens"
     const val STORAGE_ROOT = "billsafe-vault"
     const val MAX_UPLOAD_BYTES = 10L * 1024L * 1024L // 10 MiB (matches storage.rules)
     private const val MAX_FIRESTORE_STATE_CHARS = 950_000
     private const val SCHEMA_VERSION = 1L
+    private const val REAUTH_WINDOW_MS = 5L * 60L * 1000L
 
     private fun db() = Firebase.firestore(DATABASE_ID)
 
@@ -338,6 +348,103 @@ object FirebaseSyncClient {
                 } catch (e: StorageException) {
                     if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw e
                 }
+                Unit
+            }
+        }
+
+    private suspend fun collectAllStorageRefs(ref: StorageReference): List<StorageReference> {
+        val result = ref.listAll().await()
+        val nested = result.prefixes.flatMap { collectAllStorageRefs(it) }
+        return result.items + nested
+    }
+
+    private fun extractPathsFromStateJson(raw: String?): Pair<List<String>, String?> {
+        if (raw.isNullOrBlank()) return emptyList<String>() to null
+        return runCatching {
+            val obj = json.parseToJsonElement(raw).jsonObject
+            val paths = obj["attachments"]?.jsonArray?.mapNotNull { el ->
+                val item = el.jsonObject
+                item["storagePath"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    ?: item["storage_path"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+            } ?: emptyList()
+            val token = obj["profile"]?.jsonObject?.get("inbound_email_token")?.jsonPrimitive?.content
+                ?.takeIf { it.isNotBlank() }
+            paths to token
+        }.getOrElse { emptyList<String>() to null }
+    }
+
+    /**
+     * Safely deletes the user's cloud Storage files, both Android (`vault_states`) and Web
+     * (`web_vault_states`) Firestore documents, and the Firebase Auth user.
+     * Re-authenticates BEFORE deleting any data so deletion cannot half-finish.
+     */
+    suspend fun deleteAccountAndCloudData(password: String?): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val user = Firebase.auth.currentUser
+                    ?: throw IllegalStateException("Please sign in to delete your account.")
+                val uid = user.uid
+
+                // 1. Re-authenticate first before removing any files or records.
+                if (!password.isNullOrEmpty() && !user.email.isNullOrBlank()) {
+                    val cred = EmailAuthProvider.getCredential(user.email!!, password)
+                    user.reauthenticate(cred).await()
+                } else {
+                    val lastSignIn = user.metadata?.lastSignInTimestamp ?: 0L
+                    val isRecent = lastSignIn > 0L && (System.currentTimeMillis() - lastSignIn) <= REAUTH_WINDOW_MS
+                    if (!isRecent) {
+                        throw ReauthRequiredException(
+                            "Enter your password to confirm account deletion before any data is removed."
+                        )
+                    }
+                }
+
+                // 2. Collect stored file paths from both Android and Web vault documents.
+                val pathsToDelete = linkedSetOf<String>()
+                var tokenToRelease: String? = null
+                val firestore = db()
+                for (col in listOf(COLLECTION_VAULT_STATES, COLLECTION_WEB_VAULT_STATES)) {
+                    val snap = firestore.collection(col).document(uid).get().await()
+                    if (snap.exists()) {
+                        val (paths, token) = extractPathsFromStateJson(snap.getString("stateJson"))
+                        pathsToDelete.addAll(paths)
+                        if (tokenToRelease == null && token != null) {
+                            tokenToRelease = token
+                        }
+                    }
+                }
+
+                // 3. List and delete all Storage objects under billsafe-vault/{uid}.
+                val userRootPrefix = "$STORAGE_ROOT/$uid/"
+                try {
+                    val refs = collectAllStorageRefs(Firebase.storage.reference.child("$STORAGE_ROOT/$uid"))
+                    refs.forEach { pathsToDelete.add(it.path.trimStart('/')) }
+                } catch (e: StorageException) {
+                    if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND &&
+                        e.errorCode != StorageException.ERROR_BUCKET_NOT_FOUND
+                    ) {
+                        throw IllegalStateException(
+                            "Could not verify stored bill files for deletion. No account data was deleted."
+                        )
+                    }
+                }
+
+                for (path in pathsToDelete) {
+                    if (!path.startsWith(userRootPrefix)) continue
+                    deleteAttachment(path).getOrThrow()
+                }
+
+                // 4. Release inbound token mapping (best-effort if rules not yet deployed) and delete both docs.
+                if (!tokenToRelease.isNullOrBlank()) {
+                    runCatching {
+                        firestore.collection(COLLECTION_INBOUND_TOKENS).document(tokenToRelease).delete().await()
+                    }
+                }
+                firestore.collection(COLLECTION_VAULT_STATES).document(uid).delete().await()
+                firestore.collection(COLLECTION_WEB_VAULT_STATES).document(uid).delete().await()
+
+                // 5. Delete Firebase Auth account.
+                user.delete().await()
                 Unit
             }
         }
