@@ -8,3 +8,4 @@ export * from './brandGuides.js';
 export * from './claimReadiness.js';
 export * from './invoiceParser.js';
 export * from './complaintPdf.js';
+export * from './vaultSchema.js';
