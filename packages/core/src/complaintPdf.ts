@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
+import type { PDFFont } from 'pdf-lib';
 import { calculateCpaJurisdiction } from './cpa2019.js';
 import { formatDisplayDate, getTodayIstIso } from './dates.js';
 
@@ -71,6 +71,7 @@ const REMEDY_TEXT: Record<ComplaintLetterInput['requestedRemedy'], string> = {
  * (No external font download required — works offline/client-side and in Edge Functions.)
  */
 export async function generateComplaintPdfBytes(input: ComplaintLetterInput): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const pdfDoc = await PDFDocument.create();
   const pageWidth = 595.28; // A4
   const pageHeight = 841.89;

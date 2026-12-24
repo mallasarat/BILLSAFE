@@ -1,30 +1,31 @@
+import { lazy, Suspense, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { domAnimation, LazyMotion, MotionConfig } from 'framer-motion';
+import { Lock } from 'lucide-react';
 import { AppLayout, PublicLayout } from './components/Layout';
 import { RouteSkeleton } from './components/ui/Skeleton';
 import { SplashScreen } from './components/ui/SplashScreen';
 import { ToastProvider } from './components/ui/Toast';
 import { TopProgressBar } from './components/ui/TopProgressBar';
-import { useState } from 'react';
-import { Lock } from 'lucide-react';
 import { useBillSafe } from './lib/store';
 import { I18nProvider } from './lib/i18n';
 import { isAppLockEnabled, verifyAppLockPin } from './lib/appLock';
 import { LandingPage } from './pages/LandingPage';
-import { GstinToolPage } from './pages/GstinToolPage';
-import { LifespanToolPage } from './pages/LifespanToolPage';
-import { ComplaintToolPage } from './pages/ComplaintToolPage';
-import { BrandGuideListPage } from './pages/BrandGuideListPage';
-import { BrandGuidePage } from './pages/BrandGuidePage';
-import { PrivacyPage } from './pages/PrivacyPage';
-import { AuthPage } from './pages/AuthPage';
-import { HomePage } from './pages/HomePage';
-import { VaultPage } from './pages/VaultPage';
-import { AddAssetPage } from './pages/AddAssetPage';
-import { AssetDetailPage } from './pages/AssetDetailPage';
-import { ClaimsPage } from './pages/ClaimsPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { SomethingBrokePage } from './pages/SomethingBrokePage';
+
+const GstinToolPage = lazy(() => import('./pages/GstinToolPage').then((m) => ({ default: m.GstinToolPage })));
+const LifespanToolPage = lazy(() => import('./pages/LifespanToolPage').then((m) => ({ default: m.LifespanToolPage })));
+const ComplaintToolPage = lazy(() => import('./pages/ComplaintToolPage').then((m) => ({ default: m.ComplaintToolPage })));
+const BrandGuideListPage = lazy(() => import('./pages/BrandGuideListPage').then((m) => ({ default: m.BrandGuideListPage })));
+const BrandGuidePage = lazy(() => import('./pages/BrandGuidePage').then((m) => ({ default: m.BrandGuidePage })));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
+const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
+const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const VaultPage = lazy(() => import('./pages/VaultPage').then((m) => ({ default: m.VaultPage })));
+const AddAssetPage = lazy(() => import('./pages/AddAssetPage').then((m) => ({ default: m.AddAssetPage })));
+const AssetDetailPage = lazy(() => import('./pages/AssetDetailPage').then((m) => ({ default: m.AssetDetailPage })));
+const ClaimsPage = lazy(() => import('./pages/ClaimsPage').then((m) => ({ default: m.ClaimsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const SomethingBrokePage = lazy(() => import('./pages/SomethingBrokePage').then((m) => ({ default: m.SomethingBrokePage })));
 
 function AppLockGate({ children }: { children: React.ReactNode }) {
   const [locked, setLocked] = useState(() => isAppLockEnabled());
@@ -111,6 +112,11 @@ function ProtectedApp({ children }: { children: React.ReactNode }) {
   return <AppLayout>{children}</AppLayout>;
 }
 
+function LazyFallback() {
+  const location = useLocation();
+  return <RouteSkeleton pathname={location.pathname} />;
+}
+
 function AppShell() {
   const { loading } = useBillSafe();
 
@@ -118,29 +124,31 @@ function AppShell() {
     <>
       <TopProgressBar active={loading} />
       <SplashScreen ready={!loading} />
-      <Routes>
-        {/* Public SEO & micro-tool routes (no login required) */}
-        <Route path="/" element={<PublicLayout><LandingPage /></PublicLayout>} />
-        <Route path="/tools/gstin-check" element={<PublicLayout><GstinToolPage /></PublicLayout>} />
-        <Route path="/tools/lifespan-analyzer" element={<PublicLayout><LifespanToolPage /></PublicLayout>} />
-        <Route path="/tools/complaint-letter" element={<PublicLayout><ComplaintToolPage /></PublicLayout>} />
-        <Route path="/guides/warranties" element={<PublicLayout><BrandGuideListPage /></PublicLayout>} />
-        <Route path="/guides/warranties/:brand" element={<PublicLayout><BrandGuidePage /></PublicLayout>} />
-        <Route path="/privacy" element={<PublicLayout><PrivacyPage /></PublicLayout>} />
-        <Route path="/auth" element={<PublicLayout><AuthPage /></PublicLayout>} />
+      <Suspense fallback={<LazyFallback />}>
+        <Routes>
+          {/* Public SEO & micro-tool routes (no login required) */}
+          <Route path="/" element={<PublicLayout><LandingPage /></PublicLayout>} />
+          <Route path="/tools/gstin-check" element={<PublicLayout><GstinToolPage /></PublicLayout>} />
+          <Route path="/tools/lifespan-analyzer" element={<PublicLayout><LifespanToolPage /></PublicLayout>} />
+          <Route path="/tools/complaint-letter" element={<PublicLayout><ComplaintToolPage /></PublicLayout>} />
+          <Route path="/guides/warranties" element={<PublicLayout><BrandGuideListPage /></PublicLayout>} />
+          <Route path="/guides/warranties/:brand" element={<PublicLayout><BrandGuidePage /></PublicLayout>} />
+          <Route path="/privacy" element={<PublicLayout><PrivacyPage /></PublicLayout>} />
+          <Route path="/auth" element={<PublicLayout><AuthPage /></PublicLayout>} />
 
-        {/* Authenticated App Routes */}
-        <Route path="/app" element={<AppLockGate><ProtectedApp><HomePage /></ProtectedApp></AppLockGate>} />
-        <Route path="/app/vault" element={<AppLockGate><ProtectedApp><VaultPage /></ProtectedApp></AppLockGate>} />
-        <Route path="/app/add" element={<AppLockGate><ProtectedApp><AddAssetPage /></ProtectedApp></AppLockGate>} />
-        <Route path="/app/assets/:id" element={<AppLockGate><ProtectedApp><AssetDetailPage /></ProtectedApp></AppLockGate>} />
-        <Route path="/app/something-broke" element={<AppLockGate><ProtectedApp><SomethingBrokePage /></ProtectedApp></AppLockGate>} />
-        <Route path="/app/claims" element={<AppLockGate><ProtectedApp><ClaimsPage /></ProtectedApp></AppLockGate>} />
-        <Route path="/app/settings" element={<AppLockGate><ProtectedApp><SettingsPage /></ProtectedApp></AppLockGate>} />
+          {/* Authenticated App Routes */}
+          <Route path="/app" element={<AppLockGate><ProtectedApp><HomePage /></ProtectedApp></AppLockGate>} />
+          <Route path="/app/vault" element={<AppLockGate><ProtectedApp><VaultPage /></ProtectedApp></AppLockGate>} />
+          <Route path="/app/add" element={<AppLockGate><ProtectedApp><AddAssetPage /></ProtectedApp></AppLockGate>} />
+          <Route path="/app/assets/:id" element={<AppLockGate><ProtectedApp><AssetDetailPage /></ProtectedApp></AppLockGate>} />
+          <Route path="/app/something-broke" element={<AppLockGate><ProtectedApp><SomethingBrokePage /></ProtectedApp></AppLockGate>} />
+          <Route path="/app/claims" element={<AppLockGate><ProtectedApp><ClaimsPage /></ProtectedApp></AppLockGate>} />
+          <Route path="/app/settings" element={<AppLockGate><ProtectedApp><SettingsPage /></ProtectedApp></AppLockGate>} />
 
-        {/* Fallback */}
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          {/* Fallback */}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </>
   );
 }

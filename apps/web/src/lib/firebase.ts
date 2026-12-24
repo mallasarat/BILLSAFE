@@ -1,7 +1,7 @@
-import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
-import { getAuth, type Auth } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
-import { getStorage, type FirebaseStorage } from 'firebase/storage';
+import type { FirebaseApp } from 'firebase/app';
+import type { Auth } from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
+import type { FirebaseStorage } from 'firebase/storage';
 
 export const FIREBASE_DATABASE_ID =
   (import.meta.env.VITE_FIREBASE_DATABASE_ID as string | undefined) ||
@@ -43,36 +43,67 @@ let authInstance: Auth | null = null;
 let dbInstance: Firestore | null = null;
 let storageInstance: FirebaseStorage | null = null;
 
-function ensureApp(): FirebaseApp | null {
+let appSdkPromise: Promise<typeof import('firebase/app')> | null = null;
+let authSdkPromise: Promise<typeof import('firebase/auth')> | null = null;
+let firestoreSdkPromise: Promise<typeof import('firebase/firestore')> | null = null;
+let storageSdkPromise: Promise<typeof import('firebase/storage')> | null = null;
+let v2SyncPromise: Promise<typeof import('./vaultV2Sync')> | null = null;
+
+export function loadAuthSdk() {
+  if (!authSdkPromise) authSdkPromise = import('firebase/auth');
+  return authSdkPromise;
+}
+
+export function loadFirestoreSdk() {
+  if (!firestoreSdkPromise) firestoreSdkPromise = import('firebase/firestore');
+  return firestoreSdkPromise;
+}
+
+export function loadStorageSdk() {
+  if (!storageSdkPromise) storageSdkPromise = import('firebase/storage');
+  return storageSdkPromise;
+}
+
+export function loadVaultV2Sync() {
+  if (!v2SyncPromise) v2SyncPromise = import('./vaultV2Sync');
+  return v2SyncPromise;
+}
+
+async function ensureAppAsync(): Promise<FirebaseApp | null> {
   if (!isFirebaseConfigured) return null;
+  if (!appSdkPromise) appSdkPromise = import('firebase/app');
+  const { initializeApp, getApps } = await appSdkPromise;
   if (!appInstance) {
     appInstance = getApps().length > 0 ? getApps()[0]! : initializeApp(firebaseConfig);
   }
   return appInstance;
 }
 
-export function getFirebaseAuth(): Auth | null {
-  const app = ensureApp();
+export async function getFirebaseAuthAsync(): Promise<Auth | null> {
+  const app = await ensureAppAsync();
   if (!app) return null;
   if (!authInstance) {
+    const { getAuth } = await loadAuthSdk();
     authInstance = getAuth(app);
   }
   return authInstance;
 }
 
-export function getFirebaseDb(): Firestore | null {
-  const app = ensureApp();
+export async function getFirebaseDbAsync(): Promise<Firestore | null> {
+  const app = await ensureAppAsync();
   if (!app) return null;
   if (!dbInstance) {
+    const { getFirestore } = await loadFirestoreSdk();
     dbInstance = getFirestore(app, FIREBASE_DATABASE_ID);
   }
   return dbInstance;
 }
 
-export function getFirebaseStorage(): FirebaseStorage | null {
-  const app = ensureApp();
+export async function getFirebaseStorageAsync(): Promise<FirebaseStorage | null> {
+  const app = await ensureAppAsync();
   if (!app) return null;
   if (!storageInstance) {
+    const { getStorage } = await loadStorageSdk();
     storageInstance = getStorage(app);
   }
   return storageInstance;

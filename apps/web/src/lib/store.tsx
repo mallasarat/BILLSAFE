@@ -1,35 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import {
-  EmailAuthProvider,
-  createUserWithEmailAndPassword,
-  deleteUser,
-  onAuthStateChanged,
-  reauthenticateWithCredential,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signOut as firebaseSignOut,
-  type User as FirebaseUser,
-} from 'firebase/auth';
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  runTransaction,
-  serverTimestamp,
-  setDoc,
-  type Firestore,
-} from 'firebase/firestore';
-import {
-  deleteObject,
-  listAll,
-  ref as storageRef,
-  uploadBytes,
-  type FirebaseStorage,
-  type StorageReference,
-} from 'firebase/storage';
+import type { User as FirebaseUser } from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
+import type { FirebaseStorage, StorageReference } from 'firebase/storage';
 import {
   USERS_COLLECTION,
   VAULT_SUBCOLLECTIONS,
@@ -42,25 +14,18 @@ import {
 } from '@billsafe/core';
 import { buildDemoSeed } from './demoData';
 import {
-  applyWebViewToV2,
-  clearLocalV2Cache,
-  diffV2Snapshots,
-  enqueueOutboxMutations,
-  flushOutbox,
-  loadOrMigrateV2Vault,
-  saveLocalV2Cache,
-  v2ToWebView,
-  writeV2Mutations,
-} from './vaultV2Sync';
-import {
   FIREBASE_ANDROID_VAULT_COLLECTION,
   FIREBASE_FEEDBACK_COLLECTION,
   FIREBASE_INBOUND_TOKENS_COLLECTION,
   FIREBASE_STORAGE_ROOT,
   FIREBASE_WEB_VAULT_COLLECTION,
-  getFirebaseAuth,
-  getFirebaseDb,
-  getFirebaseStorage,
+  getFirebaseAuthAsync,
+  getFirebaseDbAsync,
+  getFirebaseStorageAsync,
+  loadAuthSdk,
+  loadFirestoreSdk,
+  loadStorageSdk,
+  loadVaultV2Sync,
   sanitizeStorageFileName,
 } from './firebase';
 import type { VaultJsonBackup } from './vaultBackup';
@@ -139,6 +104,7 @@ function isRecentLogin(user: FirebaseUser): boolean {
 }
 
 async function deleteStorageObjectSafe(storage: FirebaseStorage, path: string): Promise<void> {
+  const { deleteObject, ref: storageRef } = await loadStorageSdk();
   try {
     await deleteObject(storageRef(storage, path));
   } catch (err) {
@@ -150,6 +116,7 @@ async function deleteStorageObjectSafe(storage: FirebaseStorage, path: string): 
 }
 
 async function collectAllStorageRefs(ref: StorageReference): Promise<StorageReference[]> {
+  const { listAll } = await loadStorageSdk();
   const listed = await listAll(ref);
   const nested = await Promise.all(listed.prefixes.map((prefix) => collectAllStorageRefs(prefix)));
   return [...listed.items, ...nested.flat()];
@@ -181,6 +148,7 @@ async function claimUniqueInboundToken(
   uid: string,
   previousToken?: string | null
 ): Promise<{ token: string; serverEnforced: boolean }> {
+  const { doc, runTransaction, serverTimestamp } = await loadFirestoreSdk();
   for (let attempt = 0; attempt < 3; attempt++) {
     const candidate = generateInboundEmailToken();
     try {
@@ -332,6 +300,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const usingFirebase = Boolean(fbUser);
 
   const loadLegacyCloudVault = useCallback(async (db: Firestore, user: FirebaseUser): Promise<void> => {
+    const { doc, getDoc } = await loadFirestoreSdk();
     const snap = await getDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, user.uid));
     if (snap.exists()) {
       const raw = snap.data().stateJson;
@@ -371,7 +340,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
   const loadCloudVault = useCallback(async (user: FirebaseUser): Promise<void> => {
     setVaultLoadError(null);
-    const db = getFirebaseDb();
+    const db = await getFirebaseDbAsync();
     if (!db) {
       setVaultLoaded(false);
       setVaultLoadError('Cloud database is not configured. Writes are paused to protect your data.');
@@ -379,6 +348,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
+      const { loadOrMigrateV2Vault, v2ToWebView } = await loadVaultV2Sync();
       const v2 = await loadOrMigrateV2Vault({
         db,
         uid: user.uid,
@@ -419,8 +389,9 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   }, [loadLegacyCloudVault]);
 
   const persistCloudVault = useCallback(async (uid: string, next: VaultData) => {
-    const db = getFirebaseDb();
+    const db = await getFirebaseDbAsync();
     if (!db) throw new Error('Firebase Firestore is not configured.');
+    const { doc, serverTimestamp, setDoc } = await loadFirestoreSdk();
     const sanitized = stripDataUrlsForCloud(next);
     const encoded = JSON.stringify(sanitized);
     if (encoded.length > MAX_FIRESTORE_STATE_CHARS) {
@@ -435,34 +406,47 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const auth = getFirebaseAuth();
-    if (!auth) {
-      setLoading(false);
-      return;
-    }
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setFbUser(user);
-      if (user) {
-        setLoading(true);
-        await loadCloudVault(user);
-      } else {
-        setFbVault(null);
-        setFbV2Snapshot(null);
-        setVaultLoaded(false);
-        setVaultLoadError(null);
+    let cancelled = false;
+    let unsub: (() => void) | null = null;
+    void (async () => {
+      const auth = await getFirebaseAuthAsync();
+      if (cancelled) return;
+      if (!auth) {
+        setLoading(false);
+        return;
       }
-      setLoading(false);
-    });
-    return () => unsub();
+      const { onAuthStateChanged } = await loadAuthSdk();
+      if (cancelled) return;
+      unsub = onAuthStateChanged(auth, async (user) => {
+        setFbUser(user);
+        if (user) {
+          setLoading(true);
+          await loadCloudVault(user);
+        } else {
+          setFbVault(null);
+          setFbV2Snapshot(null);
+          setVaultLoaded(false);
+          setVaultLoadError(null);
+        }
+        setLoading(false);
+      });
+    })();
+    return () => {
+      cancelled = true;
+      unsub?.();
+    };
   }, [loadCloudVault]);
 
   // Flush owner-scoped offline outbox automatically when connectivity returns.
   useEffect(() => {
     if (!fbUser || syncProtocol !== 'v2') return;
     const onOnline = () => {
-      const db = getFirebaseDb();
-      if (!db) return;
-      void flushOutbox(db, fbUser.uid).catch(() => {
+      void (async () => {
+        const db = await getFirebaseDbAsync();
+        if (!db) return;
+        const { flushOutbox } = await loadVaultV2Sync();
+        await flushOutbox(db, fbUser.uid);
+      })().catch(() => {
         // Leave queued for the next retry/refresh
       });
     };
@@ -479,17 +463,19 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signInWithEmail = useCallback(async (email: string, password: string) => {
-    const auth = getFirebaseAuth();
+    const auth = await getFirebaseAuthAsync();
     if (!auth) throw new Error('Firebase Auth is not configured.');
+    const { signInWithEmailAndPassword } = await loadAuthSdk();
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
     setFbUser(cred.user);
     await loadCloudVault(cred.user);
   }, [loadCloudVault]);
 
   const signUpWithEmail = useCallback(async (email: string, password: string) => {
-    const auth = getFirebaseAuth();
+    const auth = await getFirebaseAuthAsync();
     if (!auth) throw new Error('Firebase Auth is not configured.');
-    const db = getFirebaseDb();
+    const db = await getFirebaseDbAsync();
+    const { createUserWithEmailAndPassword } = await loadAuthSdk();
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
     setFbUser(cred.user);
     let token = generateInboundEmailToken();
@@ -511,6 +497,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     };
     if (db) {
       try {
+        const { writeV2Mutations, saveLocalV2Cache } = await loadVaultV2Sync();
         const profileDoc = createDefaultProfileDoc(cred.user.uid, cleanEmail, token);
         await writeV2Mutations(db, cred.user.uid, [
           { subcollection: 'profile', id: cred.user.uid, payload: profileDoc, queuedAtMs: Date.now() },
@@ -543,15 +530,19 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   }, [persistCloudVault]);
 
   const resetPassword = useCallback(async (email: string) => {
-    const auth = getFirebaseAuth();
+    const auth = await getFirebaseAuthAsync();
     if (!auth) throw new Error('Firebase Auth is not configured.');
+    const { sendPasswordResetEmail } = await loadAuthSdk();
     await sendPasswordResetEmail(auth, email.trim());
   }, []);
 
   const signOut = useCallback(async () => {
     if (usingFirebase) {
-      const auth = getFirebaseAuth();
-      if (auth) await firebaseSignOut(auth);
+      const auth = await getFirebaseAuthAsync();
+      if (auth) {
+        const { signOut: firebaseSignOut } = await loadAuthSdk();
+        await firebaseSignOut(auth);
+      }
       setFbUser(null);
       setFbVault(null);
       setFbV2Snapshot(null);
@@ -578,6 +569,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     }
 
     // 1. Re-authenticate FIRST before deleting any files or database records.
+    const { EmailAuthProvider, deleteUser, reauthenticateWithCredential } = await loadAuthSdk();
     if (password && password.length > 0 && fbUser.email) {
       const credential = EmailAuthProvider.credential(fbUser.email, password);
       await reauthenticateWithCredential(fbUser, credential);
@@ -589,13 +581,14 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       throw err;
     }
 
-    const db = getFirebaseDb();
-    const storage = getFirebaseStorage();
+    const db = await getFirebaseDbAsync();
+    const storage = await getFirebaseStorageAsync();
     const pathsToDelete = new Set<string>();
     let tokenToRelease: string | null = fbVault?.profile.inbound_email_token ?? null;
 
     // 2. Gather storage paths from both web and Android vault docs before deleting metadata.
     if (db) {
+      const { doc, getDoc } = await loadFirestoreSdk();
       for (const col of [FIREBASE_WEB_VAULT_COLLECTION, FIREBASE_ANDROID_VAULT_COLLECTION]) {
         const snap = await getDoc(doc(db, col, fbUser.uid));
         if (snap.exists()) {
@@ -619,6 +612,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
     // 3. Delete all Firebase Storage objects belonging to this user.
     if (storage) {
+      const { ref: storageRef } = await loadStorageSdk();
       try {
         const prefixRefs = await collectAllStorageRefs(
           storageRef(storage, `${FIREBASE_STORAGE_ROOT}/${fbUser.uid}`)
@@ -643,6 +637,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
     // 4. Release inbound email token mapping (best-effort until rules are deployed) and delete v2 + legacy docs.
     if (db) {
+      const { collection, deleteDoc, doc, getDocs } = await loadFirestoreSdk();
       if (tokenToRelease) {
         try {
           await deleteDoc(doc(db, FIREBASE_INBOUND_TOKENS_COLLECTION, tokenToRelease));
@@ -676,6 +671,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     // 5. Delete the Firebase Auth user and wipe owner-scoped local cache/outbox.
     const deletedUid = fbUser.uid;
     await deleteUser(fbUser);
+    const { clearLocalV2Cache } = await loadVaultV2Sync();
     clearLocalV2Cache(deletedUid);
     setFbUser(null);
     setFbVault(null);
@@ -704,8 +700,16 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         }
         const next = updater(fbVault);
         if (syncProtocol === 'v2' && fbV2Snapshot) {
-          const db = getFirebaseDb();
+          const db = await getFirebaseDbAsync();
           if (!db) throw new Error('Firebase Firestore is not configured.');
+          const {
+            applyWebViewToV2,
+            diffV2Snapshots,
+            enqueueOutboxMutations,
+            saveLocalV2Cache,
+            v2ToWebView,
+            writeV2Mutations,
+          } = await loadVaultV2Sync();
           const nextV2Raw = applyWebViewToV2(fbV2Snapshot, next);
           const { nextWithMeta, mutations } = diffV2Snapshots(fbV2Snapshot, nextV2Raw);
           if (mutations.length > 0) {
@@ -813,8 +817,9 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       let storagePath: string | undefined;
       const attId = `att-${crypto.randomUUID()}`;
       if (usingFirebase && fbUser && input.attachment) {
-        const storage = getFirebaseStorage();
+        const storage = await getFirebaseStorageAsync();
         if (storage && input.attachment.size_bytes <= 10 * 1024 * 1024) {
+          const { ref: storageRef, uploadBytes } = await loadStorageSdk();
           const safeName = sanitizeStorageFileName(input.attachment.file_name);
           const candidatePath = `${FIREBASE_STORAGE_ROOT}/${fbUser.uid}/${asset.id}/${attId}-${safeName}`;
           try {
@@ -908,7 +913,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
             'Your cloud vault has not loaded safely yet. Please retry loading before deleting items.'
           );
         }
-        const storage = getFirebaseStorage();
+        const storage = await getFirebaseStorageAsync();
         const paths = fbVault.attachments
           .filter((a) => a.asset_id === id && typeof a.storage_path === 'string' && a.storage_path.trim())
           .map((a) => a.storage_path!.trim());
@@ -1008,7 +1013,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     let nextToken = generateInboundEmailToken();
     let serverEnforced = false;
     if (usingFirebase && fbUser) {
-      const db = getFirebaseDb();
+      const db = await getFirebaseDbAsync();
       if (db) {
         const claimed = await claimUniqueInboundToken(
           db,
@@ -1067,8 +1072,9 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const submitFeedback = useCallback(
     async (entry: FeedbackEntry) => {
       if (usingFirebase && fbUser) {
-        const db = getFirebaseDb();
+        const db = await getFirebaseDbAsync();
         if (db) {
+          const { addDoc, collection, serverTimestamp } = await loadFirestoreSdk();
           await addDoc(collection(db, FIREBASE_FEEDBACK_COLLECTION), {
             uid: fbUser.uid,
             category: entry.category,
