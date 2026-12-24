@@ -8,6 +8,8 @@ export const FIREBASE_DATABASE_ID =
   'ai-studio-billsafeindia-dc7f6de7-d923-4459-8001-8452a4cd8ec7';
 
 export const FIREBASE_WEB_VAULT_COLLECTION = 'web_vault_states';
+export const FIREBASE_ANDROID_VAULT_COLLECTION = 'vault_states';
+export const FIREBASE_INBOUND_TOKENS_COLLECTION = 'inbound_tokens';
 export const FIREBASE_FEEDBACK_COLLECTION = 'feedback';
 export const FIREBASE_STORAGE_ROOT = 'billsafe-vault';
 

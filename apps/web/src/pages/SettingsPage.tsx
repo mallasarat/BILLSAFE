@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Copy, Download, LogOut, Mail, RefreshCw, Send, Trash2 } from 'lucide-react';
-import { useBillSafe } from '../lib/store';
+import { REAUTH_REQUIRED_CODE, useBillSafe } from '../lib/store';
 import { INBOUND_EMAIL_DOMAIN } from '../lib/config';
 import { buildVaultExportZip } from '../lib/zipExport';
 import { downloadBlob } from '../components/Badges';
-import { ConfirmModal } from '../components/ui/Modal';
+import { Modal } from '../components/ui/Modal';
 import {
   MorphButton,
   SlidingPillGroup,
@@ -44,6 +44,9 @@ export function SettingsPage() {
   const [copyStatus, setCopyStatus] = useState<MorphStatus>('idle');
   const [exportStatus, setExportStatus] = useState<MorphStatus>('idle');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const inboundAddress = `${profile?.inbound_email_token ?? 'bs-demo'}@${INBOUND_EMAIL_DOMAIN}`;
 
@@ -59,8 +62,22 @@ export function SettingsPage() {
   };
 
   const handleRotate = async () => {
-    await rotateInboundToken();
-    showToast({ message: 'New forwarding address generated', tone: 'info' });
+    try {
+      const { serverEnforced } = await rotateInboundToken();
+      if (mode === 'firebase' && !serverEnforced) {
+        showToast({
+          message: 'New secure address saved. Server uniqueness rule pending deployment.',
+          tone: 'info',
+        });
+      } else {
+        showToast({ message: 'New forwarding address generated', tone: 'info' });
+      }
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'Could not rotate forwarding address',
+        tone: 'error',
+      });
+    }
   };
 
   const handleExportZip = () => {
@@ -78,16 +95,32 @@ export function SettingsPage() {
   };
 
   const handleDeleteConfirmed = async () => {
+    setDeleteError(null);
+    setDeleting(true);
     try {
-      await deleteAccountAndData();
+      await deleteAccountAndData(mode === 'firebase' ? deletePassword : undefined);
+      setShowDeleteConfirm(false);
+      setDeletePassword('');
       showToast({
         message: mode === 'firebase' ? 'Account & cloud vault deleted' : 'Local demo vault erased',
         tone: 'info',
       });
       navigate('/');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Could not delete account. Please sign in again and retry.';
+      const code =
+        err && typeof err === 'object' && 'code' in err && typeof err.code === 'string'
+          ? err.code
+          : '';
+      const msg =
+        code === REAUTH_REQUIRED_CODE
+          ? 'Enter your account password to verify your identity before anything is deleted.'
+          : err instanceof Error
+            ? err.message
+            : 'Could not delete account. Please sign in again and retry.';
+      setDeleteError(msg);
       showToast({ message: msg, tone: 'error' });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -108,16 +141,64 @@ export function SettingsPage() {
 
   return (
     <div className="max-w-3xl space-y-5">
-      <ConfirmModal
+      <Modal
         open={showDeleteConfirm}
-        onClose={() => setShowDeleteConfirm(false)}
-        onConfirm={handleDeleteConfirmed}
+        onClose={() => {
+          if (deleting) return;
+          setShowDeleteConfirm(false);
+          setDeletePassword('');
+          setDeleteError(null);
+        }}
         title="Delete account & all files?"
-        description="This permanently erases your BillSafe account, all saved assets, warranty alerts, and attached bills. This cannot be undone."
-        confirmLabel="Permanently Delete"
-        cancelLabel="Cancel"
-        destructive
-      />
+        description="This permanently erases your BillSafe account, all saved assets, warranty alerts, and stored bills from web and Android. This cannot be undone."
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => {
+                setShowDeleteConfirm(false);
+                setDeletePassword('');
+                setDeleteError(null);
+              }}
+              className="bs-btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={() => void handleDeleteConfirmed()}
+              className="inline-flex items-center justify-center gap-2 rounded-[0.95rem] bg-pop-coral px-4 py-2.5 text-sm font-bold text-white transition active:scale-[0.97] hover:opacity-95 disabled:opacity-60"
+            >
+              {deleting ? 'Deleting…' : 'Permanently Delete'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {mode === 'firebase' && (
+            <label className="block space-y-1.5">
+              <span className="text-xs font-bold text-ink">
+                Confirm password (required before deleting data)
+              </span>
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="Enter your password"
+                className="bs-input"
+              />
+            </label>
+          )}
+          {deleteError && (
+            <p role="alert" className="text-xs font-semibold text-rose-700">
+              {deleteError}
+            </p>
+          )}
+        </div>
+      </Modal>
 
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">

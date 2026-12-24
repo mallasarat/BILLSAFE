@@ -22,7 +22,7 @@ import { ClaimsPage } from './pages/ClaimsPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 function ProtectedApp({ children }: { children: React.ReactNode }) {
-  const { loading, isAuthenticated } = useBillSafe();
+  const { loading, isAuthenticated, vaultLoadError, refreshData, signOut } = useBillSafe();
   const location = useLocation();
 
   if (loading) {
@@ -34,6 +34,31 @@ function ProtectedApp({ children }: { children: React.ReactNode }) {
   }
   if (!isAuthenticated) {
     return <Navigate to="/auth" replace />;
+  }
+  if (vaultLoadError) {
+    return (
+      <AppLayout>
+        <div
+          role="alert"
+          className="mx-auto my-12 max-w-lg rounded-3xl border border-rose-200 bg-white p-6 shadow-sm space-y-4"
+        >
+          <div className="space-y-1">
+            <h1 className="font-display text-xl font-extrabold text-ink">
+              Could not load your vault
+            </h1>
+            <p className="text-sm leading-relaxed text-ink-muted">{vaultLoadError}</p>
+          </div>
+          <div className="flex flex-wrap gap-2.5">
+            <button type="button" onClick={() => void refreshData()} className="bs-btn-primary">
+              Retry Loading
+            </button>
+            <button type="button" onClick={() => void signOut()} className="bs-btn-secondary">
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </AppLayout>
+    );
   }
   return <AppLayout>{children}</AppLayout>;
 }

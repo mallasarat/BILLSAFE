@@ -1,8 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  EmailAuthProvider,
   createUserWithEmailAndPassword,
   deleteUser,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
@@ -14,14 +16,25 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  runTransaction,
   serverTimestamp,
   setDoc,
+  type Firestore,
 } from 'firebase/firestore';
-import { ref as storageRef, uploadBytes } from 'firebase/storage';
+import {
+  deleteObject,
+  listAll,
+  ref as storageRef,
+  uploadBytes,
+  type FirebaseStorage,
+  type StorageReference,
+} from 'firebase/storage';
 import { addDays, buildDuplicateInvoiceKey, getTodayIstIso, validateGstin } from '@billsafe/core';
 import { buildDemoSeed } from './demoData';
 import {
+  FIREBASE_ANDROID_VAULT_COLLECTION,
   FIREBASE_FEEDBACK_COLLECTION,
+  FIREBASE_INBOUND_TOKENS_COLLECTION,
   FIREBASE_STORAGE_ROOT,
   FIREBASE_WEB_VAULT_COLLECTION,
   getFirebaseAuth,
@@ -74,11 +87,122 @@ function saveDemoState(state: DemoState) {
   }
 }
 
-function makeEmptyProfile(uid: string, email: string): UserProfile {
+const REAUTH_WINDOW_MS = 5 * 60 * 1000;
+export const REAUTH_REQUIRED_CODE = 'billsafe/reauth-required';
+
+export function generateInboundEmailToken(): string {
+  const bytes = new Uint8Array(16); // 128-bit CSPRNG entropy
+  if (typeof globalThis.crypto?.getRandomValues !== 'function') {
+    throw new Error('Secure random generator is unavailable in this environment.');
+  }
+  globalThis.crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `bs-${hex}`;
+}
+
+function getFirebaseErrorCode(err: unknown): string {
+  if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
+    return err.code;
+  }
+  return '';
+}
+
+function isRecentLogin(user: FirebaseUser): boolean {
+  const lastSignIn = user.metadata.lastSignInTime;
+  if (!lastSignIn) return false;
+  const parsed = Date.parse(lastSignIn);
+  if (!Number.isFinite(parsed)) return false;
+  return Date.now() - parsed <= REAUTH_WINDOW_MS;
+}
+
+async function deleteStorageObjectSafe(storage: FirebaseStorage, path: string): Promise<void> {
+  try {
+    await deleteObject(storageRef(storage, path));
+  } catch (err) {
+    if (getFirebaseErrorCode(err) === 'storage/object-not-found') {
+      return;
+    }
+    throw err;
+  }
+}
+
+async function collectAllStorageRefs(ref: StorageReference): Promise<StorageReference[]> {
+  const listed = await listAll(ref);
+  const nested = await Promise.all(listed.prefixes.map((prefix) => collectAllStorageRefs(prefix)));
+  return [...listed.items, ...nested.flat()];
+}
+
+function extractStoragePathsFromStateJson(raw: unknown): string[] {
+  if (typeof raw !== 'string') return [];
+  try {
+    const parsed = JSON.parse(raw) as {
+      attachments?: Array<{ storage_path?: unknown; remoteStoragePath?: unknown; cloudStoragePath?: unknown }>;
+    };
+    if (!Array.isArray(parsed.attachments)) return [];
+    const paths: string[] = [];
+    for (const att of parsed.attachments) {
+      for (const candidate of [att.storage_path, att.remoteStoragePath, att.cloudStoragePath]) {
+        if (typeof candidate === 'string' && candidate.trim()) {
+          paths.push(candidate.trim());
+        }
+      }
+    }
+    return paths;
+  } catch {
+    return [];
+  }
+}
+
+async function claimUniqueInboundToken(
+  db: Firestore,
+  uid: string,
+  previousToken?: string | null
+): Promise<{ token: string; serverEnforced: boolean }> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const candidate = generateInboundEmailToken();
+    try {
+      await runTransaction(db, async (tx) => {
+        const tokenRef = doc(db, FIREBASE_INBOUND_TOKENS_COLLECTION, candidate);
+        const existing = await tx.get(tokenRef);
+        if (existing.exists()) {
+          const conflict = new Error('Inbound token collision');
+          (conflict as Error & { code?: string }).code = 'already-exists';
+          throw conflict;
+        }
+        if (previousToken && previousToken !== candidate) {
+          const prevRef = doc(db, FIREBASE_INBOUND_TOKENS_COLLECTION, previousToken);
+          const prevSnap = await tx.get(prevRef);
+          if (prevSnap.exists() && prevSnap.data().uid === uid) {
+            tx.delete(prevRef);
+          }
+        }
+        tx.set(tokenRef, {
+          uid,
+          createdAt: serverTimestamp(),
+        });
+      });
+      return { token: candidate, serverEnforced: true };
+    } catch (err) {
+      const code = getFirebaseErrorCode(err);
+      if (code === 'already-exists') {
+        continue;
+      }
+      if (code === 'permission-denied') {
+        // Firestore rules for inbound_tokens may not be deployed yet; keep CSPRNG token
+        // so the user isn't blocked, and let caller warn the user.
+        return { token: candidate, serverEnforced: false };
+      }
+      throw err;
+    }
+  }
+  throw new Error('Could not allocate a unique inbound email token. Please retry.');
+}
+
+function makeEmptyProfile(uid: string, email: string, token?: string): UserProfile {
   return {
     user_id: uid,
     email,
-    inbound_email_token: `bs-${uid.slice(0, 8).toLowerCase()}`,
+    inbound_email_token: token ?? generateInboundEmailToken(),
     last_verification_code: null,
     last_verification_at: null,
     plan_tier: 'free',
@@ -141,6 +265,8 @@ export interface AddAssetInput {
 interface BillSafeContextValue {
   mode: 'firebase' | 'demo';
   loading: boolean;
+  vaultLoaded: boolean;
+  vaultLoadError: string | null;
   isAuthenticated: boolean;
   profile: UserProfile | null;
   assets: AssetRecord[];
@@ -152,7 +278,7 @@ interface BillSafeContextValue {
   signUpWithEmail: (email: string, password: string) => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
-  deleteAccountAndData: () => Promise<void>;
+  deleteAccountAndData: (password?: string) => Promise<void>;
   refreshData: () => Promise<void>;
   addAsset: (input: AddAssetInput) => Promise<{ asset: AssetRecord; duplicateWarning: boolean }>;
   deleteAsset: (id: string) => Promise<void>;
@@ -161,7 +287,7 @@ interface BillSafeContextValue {
   createClaim: (input: Omit<ClaimRecord, 'id' | 'created_at' | 'timeline_json' | 'tier'>) => Promise<ClaimRecord>;
   updateClaimStage: (id: string, stage: ClaimRecord['stage'], note?: string) => Promise<void>;
   updateProfile: (patch: Partial<Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days'>>) => Promise<void>;
-  rotateInboundToken: () => Promise<void>;
+  rotateInboundToken: () => Promise<{ serverEnforced: boolean }>;
   submitFeedback: (entry: FeedbackEntry) => Promise<void>;
   resetAndDeleteDemo: () => void;
 }
@@ -170,17 +296,20 @@ const BillSafeContext = createContext<BillSafeContextValue | null>(null);
 
 export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
+  const [vaultLoaded, setVaultLoaded] = useState(false);
+  const [vaultLoadError, setVaultLoadError] = useState<string | null>(null);
   const [demoState, setDemoState] = useState<DemoState>(() => loadDemoState());
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
   const [fbVault, setFbVault] = useState<VaultData | null>(null);
 
   const usingFirebase = Boolean(fbUser);
 
-  const loadCloudVault = useCallback(async (user: FirebaseUser) => {
+  const loadCloudVault = useCallback(async (user: FirebaseUser): Promise<void> => {
+    setVaultLoadError(null);
     const db = getFirebaseDb();
-    const fallback = makeEmptyCloudVault(user.uid, user.email ?? '');
     if (!db) {
-      setFbVault(fallback);
+      setVaultLoaded(false);
+      setVaultLoadError('Cloud database is not configured. Writes are paused to protect your data.');
       return;
     }
 
@@ -188,21 +317,42 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       const snap = await getDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, user.uid));
       if (snap.exists()) {
         const raw = snap.data().stateJson;
-        if (typeof raw === 'string') {
-          const parsed = JSON.parse(raw) as Partial<VaultData>;
-          setFbVault({
-            profile: parsed.profile ? { ...fallback.profile, ...parsed.profile, user_id: user.uid, email: user.email ?? parsed.profile.email } : fallback.profile,
-            assets: Array.isArray(parsed.assets) ? parsed.assets : [],
-            attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
-            lifecycles: Array.isArray(parsed.lifecycles) ? parsed.lifecycles : [],
-            claims: Array.isArray(parsed.claims) ? parsed.claims : [],
-          });
-          return;
+        if (typeof raw !== 'string') {
+          throw new Error('Your cloud vault record is in an unexpected format.');
         }
+        const parsed = JSON.parse(raw) as Partial<VaultData>;
+        const fallback = makeEmptyCloudVault(user.uid, user.email ?? '');
+        setFbVault({
+          profile: parsed.profile
+            ? {
+                ...fallback.profile,
+                ...parsed.profile,
+                user_id: user.uid,
+                email: user.email ?? parsed.profile.email,
+              }
+            : fallback.profile,
+          assets: Array.isArray(parsed.assets) ? parsed.assets : [],
+          attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
+          lifecycles: Array.isArray(parsed.lifecycles) ? parsed.lifecycles : [],
+          claims: Array.isArray(parsed.claims) ? parsed.claims : [],
+        });
+        setVaultLoaded(true);
+        setVaultLoadError(null);
+        return;
       }
-      setFbVault(fallback);
-    } catch {
-      setFbVault(fallback);
+
+      // Genuinely new cloud vault (no document exists yet)
+      const fresh = makeEmptyCloudVault(user.uid, user.email ?? '');
+      setFbVault(fresh);
+      setVaultLoaded(true);
+      setVaultLoadError(null);
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not load your cloud vault. Check your connection and retry.';
+      setVaultLoaded(false);
+      setVaultLoadError(`${message} Saving is paused so existing cloud data cannot be overwritten.`);
     }
   }, []);
 
@@ -231,9 +381,12 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFbUser(user);
       if (user) {
+        setLoading(true);
         await loadCloudVault(user);
       } else {
         setFbVault(null);
+        setVaultLoaded(false);
+        setVaultLoadError(null);
       }
       setLoading(false);
     });
@@ -259,11 +412,29 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const signUpWithEmail = useCallback(async (email: string, password: string) => {
     const auth = getFirebaseAuth();
     if (!auth) throw new Error('Firebase Auth is not configured.');
+    const db = getFirebaseDb();
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
     setFbUser(cred.user);
-    const empty = makeEmptyCloudVault(cred.user.uid, cred.user.email ?? email.trim());
-    setFbVault(empty);
+    let token = generateInboundEmailToken();
+    if (db) {
+      try {
+        const claimed = await claimUniqueInboundToken(db, cred.user.uid, null);
+        token = claimed.token;
+      } catch {
+        // Keep generated CSPRNG token if registry write is unavailable
+      }
+    }
+    const empty: VaultData = {
+      profile: makeEmptyProfile(cred.user.uid, cred.user.email ?? email.trim(), token),
+      assets: [],
+      attachments: [],
+      lifecycles: [],
+      claims: [],
+    };
     await persistCloudVault(cred.user.uid, empty);
+    setFbVault(empty);
+    setVaultLoaded(true);
+    setVaultLoadError(null);
   }, [persistCloudVault]);
 
   const resetPassword = useCallback(async (email: string) => {
@@ -278,6 +449,8 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       if (auth) await firebaseSignOut(auth);
       setFbUser(null);
       setFbVault(null);
+      setVaultLoaded(false);
+      setVaultLoadError(null);
       return;
     }
     setDemoState((prev) => {
@@ -292,23 +465,104 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     setDemoState({ ...buildDemoSeed(), signedIn: false });
   }, []);
 
-  const deleteAccountAndData = useCallback(async () => {
+  const deleteAccountAndData = useCallback(async (password?: string) => {
     if (!usingFirebase || !fbUser) {
       resetAndDeleteDemo();
       return;
     }
-    const db = getFirebaseDb();
-    if (db) {
-      await deleteDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, fbUser.uid));
+
+    // 1. Re-authenticate FIRST before deleting any files or database records.
+    if (password && password.length > 0 && fbUser.email) {
+      const credential = EmailAuthProvider.credential(fbUser.email, password);
+      await reauthenticateWithCredential(fbUser, credential);
+    } else if (!isRecentLogin(fbUser)) {
+      const err = new Error(
+        'Please enter your password to confirm account deletion before any data is removed.'
+      ) as Error & { code?: string };
+      err.code = REAUTH_REQUIRED_CODE;
+      throw err;
     }
+
+    const db = getFirebaseDb();
+    const storage = getFirebaseStorage();
+    const pathsToDelete = new Set<string>();
+    let tokenToRelease: string | null = fbVault?.profile.inbound_email_token ?? null;
+
+    // 2. Gather storage paths from both web and Android vault docs before deleting metadata.
+    if (db) {
+      for (const col of [FIREBASE_WEB_VAULT_COLLECTION, FIREBASE_ANDROID_VAULT_COLLECTION]) {
+        const snap = await getDoc(doc(db, col, fbUser.uid));
+        if (snap.exists()) {
+          const raw = snap.data().stateJson;
+          for (const path of extractStoragePathsFromStateJson(raw)) {
+            pathsToDelete.add(path);
+          }
+          if (col === FIREBASE_WEB_VAULT_COLLECTION && !tokenToRelease && typeof raw === 'string') {
+            try {
+              const parsed = JSON.parse(raw) as { profile?: { inbound_email_token?: string } };
+              if (parsed.profile?.inbound_email_token) {
+                tokenToRelease = parsed.profile.inbound_email_token;
+              }
+            } catch {
+              // ignore unparseable JSON while still deleting storage prefix + doc
+            }
+          }
+        }
+      }
+    }
+
+    // 3. Delete all Firebase Storage objects belonging to this user.
+    if (storage) {
+      try {
+        const prefixRefs = await collectAllStorageRefs(
+          storageRef(storage, `${FIREBASE_STORAGE_ROOT}/${fbUser.uid}`)
+        );
+        for (const item of prefixRefs) {
+          pathsToDelete.add(item.fullPath);
+        }
+      } catch (err) {
+        const code = getFirebaseErrorCode(err);
+        if (code !== 'storage/object-not-found' && code !== 'storage/bucket-not-found') {
+          throw new Error(
+            'Could not verify stored bill files for deletion. No account data was deleted.'
+          );
+        }
+      }
+
+      for (const path of pathsToDelete) {
+        if (!path.startsWith(`${FIREBASE_STORAGE_ROOT}/${fbUser.uid}/`)) continue;
+        await deleteStorageObjectSafe(storage, path);
+      }
+    }
+
+    // 4. Release inbound email token mapping (best-effort until rules are deployed) and delete both vault docs.
+    if (db) {
+      if (tokenToRelease) {
+        try {
+          await deleteDoc(doc(db, FIREBASE_INBOUND_TOKENS_COLLECTION, tokenToRelease));
+        } catch (err) {
+          if (getFirebaseErrorCode(err) !== 'permission-denied') {
+            throw err;
+          }
+        }
+      }
+      await deleteDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, fbUser.uid));
+      await deleteDoc(doc(db, FIREBASE_ANDROID_VAULT_COLLECTION, fbUser.uid));
+    }
+
+    // 5. Finally delete the Firebase Auth user.
     await deleteUser(fbUser);
     setFbUser(null);
     setFbVault(null);
-  }, [usingFirebase, fbUser, resetAndDeleteDemo]);
+    setVaultLoaded(false);
+    setVaultLoadError(null);
+  }, [usingFirebase, fbUser, fbVault, resetAndDeleteDemo]);
 
   const refreshData = useCallback(async () => {
     if (fbUser) {
+      setLoading(true);
       await loadCloudVault(fbUser);
+      setLoading(false);
       return;
     }
     setDemoState(loadDemoState());
@@ -317,10 +571,14 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const updateVault = useCallback(
     async (updater: (current: VaultData) => VaultData): Promise<VaultData> => {
       if (usingFirebase && fbUser) {
-        const base = fbVault ?? makeEmptyCloudVault(fbUser.uid, fbUser.email ?? '');
-        const next = updater(base);
-        setFbVault(next);
+        if (!vaultLoaded || !fbVault || vaultLoadError) {
+          throw new Error(
+            'Your cloud vault has not loaded safely yet. Please retry loading before making changes.'
+          );
+        }
+        const next = updater(fbVault);
         await persistCloudVault(fbUser.uid, next);
+        setFbVault(next);
         return next;
       }
       let nextVault: VaultData = demoState;
@@ -333,13 +591,30 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       });
       return nextVault;
     },
-    [usingFirebase, fbUser, fbVault, persistCloudVault, demoState]
+    [usingFirebase, fbUser, fbVault, vaultLoaded, vaultLoadError, persistCloudVault, demoState]
   );
 
   const activeVault: VaultData = usingFirebase && fbVault
     ? fbVault
     : usingFirebase && fbUser
-      ? makeEmptyCloudVault(fbUser.uid, fbUser.email ?? '')
+      ? {
+          profile: {
+            user_id: fbUser.uid,
+            email: fbUser.email ?? '',
+            inbound_email_token: '',
+            last_verification_code: null,
+            last_verification_at: null,
+            plan_tier: 'free',
+            email_reminders: true,
+            push_reminders: false,
+            default_remind_days: [30, 7, 1],
+            timezone: 'Asia/Kolkata',
+          },
+          assets: [],
+          attachments: [],
+          lifecycles: [],
+          claims: [],
+        }
       : demoState;
 
   const addAsset = useCallback(
@@ -470,6 +745,22 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
   const deleteAsset = useCallback(
     async (id: string) => {
+      if (usingFirebase && fbUser) {
+        if (!vaultLoaded || !fbVault || vaultLoadError) {
+          throw new Error(
+            'Your cloud vault has not loaded safely yet. Please retry loading before deleting items.'
+          );
+        }
+        const storage = getFirebaseStorage();
+        const paths = fbVault.attachments
+          .filter((a) => a.asset_id === id && typeof a.storage_path === 'string' && a.storage_path.trim())
+          .map((a) => a.storage_path!.trim());
+        if (storage && paths.length > 0) {
+          for (const path of paths) {
+            await deleteStorageObjectSafe(storage, path);
+          }
+        }
+      }
       await updateVault((prev) => ({
         ...prev,
         assets: prev.assets.filter((a) => a.id !== id),
@@ -478,7 +769,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         claims: prev.claims.filter((c) => c.asset_id !== id),
       }));
     },
-    [updateVault]
+    [usingFirebase, fbUser, fbVault, vaultLoaded, vaultLoadError, updateVault]
   );
 
   const toggleLifecycleDone = useCallback(
@@ -556,13 +847,27 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     [updateVault]
   );
 
-  const rotateInboundToken = useCallback(async () => {
-    const token = `bs-${Math.random().toString(36).slice(2, 12)}`;
+  const rotateInboundToken = useCallback(async (): Promise<{ serverEnforced: boolean }> => {
+    let nextToken = generateInboundEmailToken();
+    let serverEnforced = false;
+    if (usingFirebase && fbUser) {
+      const db = getFirebaseDb();
+      if (db) {
+        const claimed = await claimUniqueInboundToken(
+          db,
+          fbUser.uid,
+          fbVault?.profile.inbound_email_token
+        );
+        nextToken = claimed.token;
+        serverEnforced = claimed.serverEnforced;
+      }
+    }
     await updateVault((prev) => ({
       ...prev,
-      profile: { ...prev.profile, inbound_email_token: token, last_verification_code: null },
+      profile: { ...prev.profile, inbound_email_token: nextToken, last_verification_code: null },
     }));
-  }, [updateVault]);
+    return { serverEnforced };
+  }, [usingFirebase, fbUser, fbVault?.profile.inbound_email_token, updateVault]);
 
   const submitFeedback = useCallback(
     async (entry: FeedbackEntry) => {
@@ -590,8 +895,16 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     () => ({
       mode: usingFirebase ? 'firebase' : 'demo',
       loading,
+      vaultLoaded: usingFirebase ? vaultLoaded : true,
+      vaultLoadError: usingFirebase ? vaultLoadError : null,
       isAuthenticated: usingFirebase ? true : demoState.signedIn,
-      profile: usingFirebase ? activeVault.profile : demoState.signedIn ? demoState.profile : null,
+      profile: usingFirebase
+        ? vaultLoaded
+          ? activeVault.profile
+          : null
+        : demoState.signedIn
+          ? demoState.profile
+          : null,
       assets: activeVault.assets,
       attachments: activeVault.attachments,
       lifecycles: activeVault.lifecycles,
@@ -617,6 +930,8 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     [
       usingFirebase,
       loading,
+      vaultLoaded,
+      vaultLoadError,
       demoState,
       activeVault,
       enterDemoMode,
