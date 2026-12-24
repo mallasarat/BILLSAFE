@@ -4,4 +4,5 @@
     <exclude domain="file" path="billsafe_vault.json" />
     <exclude domain="file" path="billsafe_vault.json.bak" />
     <exclude domain="file" path="vault_files" />
+    <exclude domain="file" path="last_crash.log" />
 </full-backup-content>

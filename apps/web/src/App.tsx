@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { domAnimation, LazyMotion, MotionConfig } from 'framer-motion';
 import { Lock } from 'lucide-react';
 import { AppLayout, PublicLayout } from './components/Layout';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { RouteSkeleton } from './components/ui/Skeleton';
 import { SplashScreen } from './components/ui/SplashScreen';
 import { ToastProvider } from './components/ui/Toast';
@@ -159,7 +160,9 @@ export function App() {
       <MotionConfig reducedMotion="user">
         <LazyMotion features={domAnimation}>
           <ToastProvider>
-            <AppShell />
+            <ErrorBoundary>
+              <AppShell />
+            </ErrorBoundary>
           </ToastProvider>
         </LazyMotion>
       </MotionConfig>

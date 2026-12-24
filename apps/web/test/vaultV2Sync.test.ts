@@ -73,7 +73,10 @@ function makeAsset(overrides: Partial<VaultAssetDoc> = {}): VaultAssetDoc {
 
 function makeSnapshot(uid = 'alice', assets: VaultAssetDoc[] = []): VaultV2Snapshot {
   return {
-    profile: createDefaultProfileDoc(uid, `${uid}@example.com`, 'bs-0123456789abcdef0123456789abcdef'),
+    profile: {
+      ...createDefaultProfileDoc(uid, `${uid}@example.com`, 'bs-0123456789abcdef0123456789abcdef'),
+      updatedAtMs: 1760000000000,
+    },
     assets,
     attachments: [],
     lifecycles: [],
