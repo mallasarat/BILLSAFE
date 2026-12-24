@@ -122,6 +122,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.Locale
 
 private val WARRANTY_PRESETS = listOf(
     0 to "None",
@@ -261,7 +262,7 @@ fun AddAssetScreen(
         if (p.purchaseDate != null) purchaseDate = p.purchaseDate
         if (p.amountPaise != null) {
             val whole = p.amountPaise % 100L == 0L
-            amountRs = if (whole) (p.amountPaise / 100L).toString() else String.format("%.2f", p.amountPaise / 100.0)
+            amountRs = if (whole) (p.amountPaise / 100L).toString() else String.format(Locale.US, "%.2f", p.amountPaise / 100.0)
         }
         if (p.serialNumber != null && (forceOverwrite || serialNumber.isBlank())) serialNumber = p.serialNumber
 

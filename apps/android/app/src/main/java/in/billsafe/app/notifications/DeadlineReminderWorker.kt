@@ -160,7 +160,17 @@ class DeadlineReminderWorker(
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()
-        manager.notify(id, notif)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        try {
+            manager.notify(id, notif)
+        } catch (_: SecurityException) {
+            // Permission revoked between check and notify
+        }
     }
 
     companion object {
@@ -210,8 +220,18 @@ class DeadlineReminderWorker(
                 .setContentIntent(openAppIntent(context))
                 .setAutoCancel(true)
                 .build()
-            NotificationManagerCompat.from(context).notify(9900, notif)
-            return true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
+            return try {
+                NotificationManagerCompat.from(context).notify(9900, notif)
+                true
+            } catch (_: SecurityException) {
+                false
+            }
         }
 
         fun schedule(context: Context) {
