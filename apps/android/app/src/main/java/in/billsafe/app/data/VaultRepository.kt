@@ -32,6 +32,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
@@ -49,6 +50,127 @@ data class LifecycleToggleOutcome(
     val message: String
 )
 
+data class VaultLoadResult(
+    val state: VaultState,
+    val warningMessage: String? = null,
+    val corruptBackupFile: File? = null,
+    val restoredFromBackup: Boolean = false
+)
+
+object VaultFileStorage {
+    fun loadWithRecovery(
+        vaultFile: File,
+        backupFile: File,
+        json: Json
+    ): VaultLoadResult {
+        if (!vaultFile.exists()) {
+            if (backupFile.exists()) {
+                val backupLoaded = runCatching {
+                    json.decodeFromString<VaultState>(backupFile.readText())
+                }.getOrNull()
+                if (backupLoaded != null) {
+                    val restored = writeAtomic(vaultFile, json.encodeToString(backupLoaded))
+                    val warning = if (restored.isSuccess) {
+                        "Your main vault file was missing and was restored from the backup."
+                    } else {
+                        "Your main vault file was missing. Loaded from backup, but could not re-save it."
+                    }
+                    return VaultLoadResult(
+                        state = backupLoaded,
+                        warningMessage = warning,
+                        restoredFromBackup = true
+                    )
+                }
+            }
+            return VaultLoadResult(state = VaultState())
+        }
+
+        val loaded = runCatching {
+            json.decodeFromString<VaultState>(vaultFile.readText())
+        }.getOrNull()
+        if (loaded != null) {
+            return VaultLoadResult(state = loaded)
+        }
+
+        // Main vault file is corrupted: preserve a timestamped copy before attempting recovery.
+        val corruptCopy = File(
+            vaultFile.parentFile,
+            "billsafe_vault.corrupt-${System.currentTimeMillis()}.json"
+        )
+        val preserved = runCatching {
+            vaultFile.copyTo(corruptCopy, overwrite = true)
+        }.isSuccess
+
+        if (backupFile.exists()) {
+            val backupLoaded = runCatching {
+                json.decodeFromString<VaultState>(backupFile.readText())
+            }.getOrNull()
+            if (backupLoaded != null) {
+                writeAtomic(vaultFile, json.encodeToString(backupLoaded))
+                val copyNote = if (preserved) " A copy of the damaged file was saved as ${corruptCopy.name}." else ""
+                return VaultLoadResult(
+                    state = backupLoaded,
+                    warningMessage = "Your saved vault file was corrupted and restored from the last backup.$copyNote",
+                    corruptBackupFile = if (preserved) corruptCopy else null,
+                    restoredFromBackup = true
+                )
+            }
+        }
+
+        val copyNote = if (preserved) " Saved a copy as ${corruptCopy.name}." else ""
+        return VaultLoadResult(
+            state = VaultState(),
+            warningMessage = "Your saved vault file could not be read and no valid backup was found.$copyNote",
+            corruptBackupFile = if (preserved) corruptCopy else null,
+            restoredFromBackup = false
+        )
+    }
+
+    fun writeAtomicWithBackup(
+        vaultFile: File,
+        backupFile: File,
+        encoded: String
+    ): Result<Unit> = runCatching {
+        val parent = vaultFile.parentFile ?: throw IOException("Missing vault directory.")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw IOException("Could not create vault directory.")
+        }
+        // Only rotate the backup from an existing readable vault file.
+        if (vaultFile.exists() && vaultFile.length() > 0L) {
+            val bakTmp = File(parent, "${backupFile.name}.tmp")
+            FileOutputStream(bakTmp).use { out ->
+                vaultFile.inputStream().use { input -> input.copyTo(out) }
+                out.flush()
+                out.fd.sync()
+            }
+            if (!bakTmp.renameTo(backupFile)) {
+                bakTmp.copyTo(backupFile, overwrite = true)
+                bakTmp.delete()
+            }
+        }
+        writeAtomic(vaultFile, encoded).getOrThrow()
+    }
+
+    private fun writeAtomic(targetFile: File, encoded: String): Result<Unit> = runCatching {
+        val parent = targetFile.parentFile ?: throw IOException("Missing target directory.")
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw IOException("Could not create target directory.")
+        }
+        val tmp = File(parent, "${targetFile.name}.tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(encoded.toByteArray(Charsets.UTF_8))
+            out.flush()
+            out.fd.sync()
+        }
+        if (!tmp.renameTo(targetFile)) {
+            tmp.copyTo(targetFile, overwrite = true)
+            if (!tmp.delete()) {
+                tmp.deleteOnExit()
+            }
+        }
+    }
+}
+
 class VaultRepository(private val context: Context) {
     private val json = Json {
         prettyPrint = true
@@ -57,35 +179,55 @@ class VaultRepository(private val context: Context) {
     }
 
     private val vaultFile = File(context.filesDir, "billsafe_vault.json")
+    private val backupFile = File(context.filesDir, "billsafe_vault.json.bak")
     private val filesDir = File(context.filesDir, "vault_files").apply { mkdirs() }
 
-    private val _state = MutableStateFlow(loadOrEmpty())
+    private val initialLoad = VaultFileStorage.loadWithRecovery(vaultFile, backupFile, json)
+    private val _state = MutableStateFlow(initialLoad.state)
     val state: StateFlow<VaultState> = _state.asStateFlow()
 
-    private fun loadOrEmpty(): VaultState {
-        if (vaultFile.exists()) {
-            val loaded = runCatching {
-                json.decodeFromString<VaultState>(vaultFile.readText())
-            }.getOrNull()
-            if (loaded != null) return loaded
-        }
-        return VaultState()
+    private val _storageIssue = MutableStateFlow(initialLoad.warningMessage)
+    val storageIssue: StateFlow<String?> = _storageIssue.asStateFlow()
+
+    private val _hasUnrecoveredCorruption = MutableStateFlow(
+        initialLoad.corruptBackupFile != null && !initialLoad.restoredFromBackup
+    )
+    val hasUnrecoveredCorruption: StateFlow<Boolean> = _hasUnrecoveredCorruption.asStateFlow()
+
+    fun clearStorageIssue() {
+        _storageIssue.value = null
     }
 
-    private fun writeToDisk(next: VaultState) {
-        try {
-            val tmp = File(context.filesDir, "billsafe_vault.json.tmp")
-            tmp.writeText(json.encodeToString(next))
-            tmp.renameTo(vaultFile)
-        } catch (_: Exception) {
-            // Keep running with in-memory state if disk write fails
-        }
-    }
-
-    private fun persist(next: VaultState) {
+    private fun persist(next: VaultState): Result<Unit> {
         val stamped = next.copy(lastUpdatedIso = DateUtilsIst.nowIso())
-        _state.value = stamped
-        writeToDisk(stamped)
+        val encoded = try {
+            json.encodeToString(stamped)
+        } catch (err: Exception) {
+            val msg = "Could not serialize vault data: ${err.message ?: "unknown error"}"
+            _storageIssue.value = msg
+            return Result.failure(err)
+        }
+
+        // If the previous main file was corrupt and unrecovered, never overwrite it directly
+        // until the user explicitly wipes or restores — backup copy is already preserved.
+        val writeResult = if (_hasUnrecoveredCorruption.value) {
+            // Still rotate backup away from corrupt file before writing fresh recovered state.
+            VaultFileStorage.writeAtomicWithBackup(
+                vaultFile = vaultFile,
+                backupFile = File(context.filesDir, "billsafe_vault.pre_write.bak"),
+                encoded = encoded
+            )
+        } else {
+            VaultFileStorage.writeAtomicWithBackup(vaultFile, backupFile, encoded)
+        }
+
+        return writeResult.onSuccess {
+            _state.value = stamped
+            _hasUnrecoveredCorruption.value = false
+        }.onFailure { err ->
+            _storageIssue.value =
+                "Could not save changes to this phone's storage (${err.message ?: "disk write failed"})."
+        }
     }
 
     fun getCurrentState(): VaultState = _state.value
@@ -550,6 +692,8 @@ class VaultRepository(private val context: Context) {
 
     suspend fun wipeAllData() = withContext(Dispatchers.IO) {
         filesDir.listFiles()?.forEach { it.delete() }
+        backupFile.delete()
+        _hasUnrecoveredCorruption.value = false
         persist(
             VaultState(
                 profile = _state.value.profile,

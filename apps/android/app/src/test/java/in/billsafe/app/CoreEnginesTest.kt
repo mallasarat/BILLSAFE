@@ -17,12 +17,17 @@ import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.core.WarrantyStatus
 import `in`.billsafe.app.data.FirebaseSyncClient
 import `in`.billsafe.app.data.GeminiAnalyzerService
+import `in`.billsafe.app.data.VaultFileStorage
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import kotlin.io.path.createTempDirectory
 
 class CoreEnginesTest {
     @Test
@@ -314,5 +319,59 @@ class CoreEnginesTest {
         )
         assertEquals("billsafe-vault/user-123/asset-abc/att-xyz-receipt-1.webp", path)
         assertTrue(path.startsWith("billsafe-vault/user-123/"))
+    }
+
+    @Test
+    fun vaultFileStorageCreatesBackupAndRecoversFromCorruption() {
+        val dir = createTempDirectory("billsafe-vault-test").toFile()
+        try {
+            val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+            val vaultFile = File(dir, "billsafe_vault.json")
+            val backupFile = File(dir, "billsafe_vault.json.bak")
+
+            val firstState = VaultState(lastUpdatedIso = "2026-12-01T10:00:00Z")
+            val secondState = VaultState(lastUpdatedIso = "2026-12-02T10:00:00Z")
+
+            assertTrue(VaultFileStorage.writeAtomicWithBackup(vaultFile, backupFile, json.encodeToString(firstState)).isSuccess)
+            assertFalse(backupFile.exists()) // No previous file to back up yet
+
+            assertTrue(VaultFileStorage.writeAtomicWithBackup(vaultFile, backupFile, json.encodeToString(secondState)).isSuccess)
+            assertTrue(backupFile.exists())
+            assertEquals("2026-12-01T10:00:00Z", json.decodeFromString<VaultState>(backupFile.readText()).lastUpdatedIso)
+
+            // Corrupt the main vault file
+            vaultFile.writeText("{ broken json")
+            val recovered = VaultFileStorage.loadWithRecovery(vaultFile, backupFile, json)
+            assertTrue(recovered.restoredFromBackup)
+            assertNotNull(recovered.warningMessage)
+            assertNotNull(recovered.corruptBackupFile)
+            assertTrue(recovered.corruptBackupFile!!.exists())
+            assertEquals("{ broken json", recovered.corruptBackupFile!!.readText())
+            assertEquals("2026-12-01T10:00:00Z", recovered.state.lastUpdatedIso)
+            // Main vault file should now be repaired from backup
+            assertEquals("2026-12-01T10:00:00Z", json.decodeFromString<VaultState>(vaultFile.readText()).lastUpdatedIso)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun vaultFileStoragePreservesCorruptFileWithoutBackupAndWarns() {
+        val dir = createTempDirectory("billsafe-vault-nobak").toFile()
+        try {
+            val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+            val vaultFile = File(dir, "billsafe_vault.json")
+            val backupFile = File(dir, "billsafe_vault.json.bak")
+            vaultFile.writeText("not-json-at-all")
+
+            val result = VaultFileStorage.loadWithRecovery(vaultFile, backupFile, json)
+            assertFalse(result.restoredFromBackup)
+            assertNotNull(result.warningMessage)
+            assertNotNull(result.corruptBackupFile)
+            assertEquals("not-json-at-all", result.corruptBackupFile!!.readText())
+            assertTrue(result.state.assets.isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }
