@@ -1,0 +1,186 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="752" viewBox="0 0 1160 752" font-family="Noto Sans, Inter, system-ui, -apple-system, sans-serif">
+  <rect width="1160" height="752" fill="#E6F1F5"/>
+  <text x="40" y="38" font-size="18" font-weight="700" fill="#061820">Direction A — Light 60-30-10 (Daylight Paper + Signal Accents)</text>
+  <text x="40" y="60" font-size="12.5" fill="#2C4A57">60% Neutral (#F4FAFB / #FFFFFF) · 30% Deep Cyan-Blue (#07222E / #005B85 / #DCF2FF) · 10% Raw Accents (#00AEFF, #00DE94, #00FFFF, #00FF52)</text>
+
+  <!-- 60-30-10 proportion bar -->
+  <g transform="translate(820, 22)">
+    <rect x="0" y="0" width="180" height="22" fill="#F4FAFB" stroke="#9EBBC7"/>
+    <rect x="180" y="0" width="90" height="22" fill="#07222E"/>
+    <rect x="270" y="0" width="7.5" height="22" fill="#00FFFF"/>
+    <rect x="277.5" y="0" width="7.5" height="22" fill="#00AEFF"/>
+    <rect x="285" y="0" width="7.5" height="22" fill="#00DE94"/>
+    <rect x="292.5" y="0" width="7.5" height="22" fill="#00FF52"/>
+    <text x="90" y="15" font-size="10" font-weight="700" fill="#061820" text-anchor="middle">60% NEUTRAL</text>
+    <text x="225" y="15" font-size="10" font-weight="700" fill="#FFFFFF" text-anchor="middle">30% 2°</text>
+    <text x="285" y="36" font-size="9.5" font-weight="700" fill="#005B85" text-anchor="middle">10% ACCENT</text>
+    <text x="0" y="36" font-size="9.5" fill="#2C4A57">Lighter/darker tones derived for WCAG AA ≥ 6.1:1</text>
+  </g>
+
+  <!-- Screen 1: Home -->
+  <g transform="translate(40, 102)">
+    <text x="0" y="-10" font-size="11" font-weight="700" fill="#2C4A57" letter-spacing="0.8">HOME</text>
+    <clipPath id="la1"><rect width="340" height="606" rx="14"/></clipPath>
+    <rect width="340" height="606" rx="14" fill="#F4FAFB" stroke="#B6CDD6" stroke-width="1.2"/>
+
+    <g clip-path="url(#la1)">
+      <!-- 30% Secondary header block with raw 10% cyan-green hairline -->
+      <rect x="0" y="0" width="340" height="106" fill="#07222E"/>
+      <rect x="0" y="102" width="113" height="4" fill="#00FFFF"/>
+      <rect x="113" y="102" width="113" height="4" fill="#00AEFF"/>
+      <rect x="226" y="102" width="57" height="4" fill="#00DE94"/>
+      <rect x="283" y="102" width="57" height="4" fill="#00FF52"/>
+      <text x="24" y="38" font-size="10" font-weight="700" fill="#00FFFF" letter-spacing="1.0">25 DEC 2026 · HOUSEHOLD FILE</text>
+      <text x="24" y="72" font-size="22" font-weight="700" fill="#FFFFFF">What needs attention</text>
+
+      <!-- 60% Neutral list area -->
+      <rect x="0" y="106" width="5" height="68" fill="#8A4B00"/>
+      <text x="24" y="134" font-size="15" font-weight="600" fill="#061820">Aquaguard Aura RO+UV</text>
+      <rect x="234" y="118" width="82" height="22" rx="4" fill="#FFF2CC"/>
+      <text x="275" y="133" font-size="10.5" font-weight="700" fill="#8A4B00" text-anchor="middle">Due in 4 days</text>
+      <text x="24" y="154" font-size="12" fill="#2C4A57">Pre-filter change due 29 Dec 2026</text>
+
+      <line x1="24" y1="174" x2="316" y2="174" stroke="#CFE0E8"/>
+      <rect x="0" y="174" width="5" height="68" fill="#8A4B00"/>
+      <text x="24" y="202" font-size="15" font-weight="600" fill="#061820">Samsung 324L Fridge</text>
+      <rect x="234" y="186" width="82" height="22" rx="4" fill="#FFF2CC"/>
+      <text x="275" y="201" font-size="10.5" font-weight="700" fill="#8A4B00" text-anchor="middle">10 days left</text>
+      <text x="24" y="222" font-size="12" fill="#2C4A57">Day-300 cutoff · 04 Jan 2027</text>
+
+      <line x1="24" y1="242" x2="316" y2="242" stroke="#CFE0E8"/>
+      <rect x="0" y="242" width="5" height="68" fill="#9E1C28"/>
+      <text x="24" y="270" font-size="15" font-weight="600" fill="#061820">OnePlus 12R</text>
+      <rect x="256" y="254" width="60" height="22" rx="4" fill="#FCE8EA"/>
+      <text x="286" y="269" font-size="10.5" font-weight="700" fill="#9E1C28" text-anchor="middle">Ended</text>
+      <text x="24" y="290" font-size="12" fill="#2C4A57">Warranty ended 18 Nov 2026</text>
+      <line x1="24" y1="310" x2="316" y2="310" stroke="#CFE0E8"/>
+
+      <text x="24" y="346" font-size="10.5" font-weight="700" fill="#005B85" letter-spacing="0.9">RECENTLY FILED</text>
+      <rect x="20" y="358" width="300" height="68" rx="8" fill="#FFFFFF" stroke="#B6CDD6"/>
+      <rect x="20" y="358" width="5" height="68" fill="#00DE94"/>
+      <text x="36" y="387" font-size="15" font-weight="600" fill="#061820">Voltas 1.5T Inverter AC</text>
+      <text x="306" y="387" font-size="14.5" font-weight="700" fill="#061820" text-anchor="end">₹41,990</text>
+      <text x="36" y="408" font-size="12" font-weight="600" fill="#006644">Active · Warranty ends 14 Mar 2027</text>
+
+      <!-- 30% secondary tint + 10% exact #00AEFF primary CTA with #061820 ink (7.33:1) -->
+      <rect x="20" y="454" width="166" height="44" rx="8" fill="#DCF2FF" stroke="#005B85"/>
+      <text x="103" y="481" font-size="13" font-weight="700" fill="#005B85" text-anchor="middle">Something broke?</text>
+      <rect x="198" y="454" width="122" height="44" rx="8" fill="#00AEFF"/>
+      <text x="259" y="481" font-size="13.5" font-weight="700" fill="#061820" text-anchor="middle">+ Add bill</text>
+
+      <circle cx="29" cy="529" r="4" fill="#00FF52" stroke="#005E22" stroke-width="1"/>
+      <text x="40" y="533" font-size="11.5" fill="#2C4A57">Synced · 14 items on file · IST</text>
+
+      <rect x="0" y="554" width="340" height="52" fill="#FFFFFF"/>
+      <line x1="0" y1="554" x2="340" y2="554" stroke="#CFE0E8"/>
+      <rect x="24" y="554" width="54" height="3" fill="#00AEFF"/>
+      <text x="51" y="585" font-size="11.5" font-weight="700" fill="#005B85" text-anchor="middle">Home</text>
+      <text x="130" y="585" font-size="11.5" fill="#2C4A57" text-anchor="middle">Bills</text>
+      <text x="206" y="585" font-size="11.5" fill="#2C4A57" text-anchor="middle">Claims</text>
+      <text x="284" y="585" font-size="11.5" fill="#2C4A57" text-anchor="middle">Settings</text>
+    </g>
+  </g>
+
+  <!-- Screen 2: Item -->
+  <g transform="translate(410, 102)">
+    <text x="0" y="-10" font-size="11" font-weight="700" fill="#2C4A57" letter-spacing="0.8">ITEM DETAIL</text>
+    <clipPath id="la2"><rect width="340" height="606" rx="14"/></clipPath>
+    <rect width="340" height="606" rx="14" fill="#F4FAFB" stroke="#B6CDD6" stroke-width="1.2"/>
+
+    <g clip-path="url(#la2)">
+      <rect x="0" y="0" width="340" height="122" fill="#07222E"/>
+      <rect x="0" y="118" width="340" height="4" fill="#00DE94"/>
+      <text x="24" y="34" font-size="12" fill="#BBD8E4">← All bills</text>
+      <text x="24" y="66" font-size="20" font-weight="700" fill="#FFFFFF">Voltas 1.5T Inverter Split AC</text>
+      <rect x="24" y="80" width="56" height="22" rx="4" fill="#00DE94"/>
+      <text x="52" y="95" font-size="10.5" font-weight="700" fill="#061820" text-anchor="middle">Active</text>
+      <text x="90" y="95" font-size="13" font-weight="600" fill="#00FFFF">Warranty ends 14 Mar 2027</text>
+
+      <!-- Focal Bill Preview -->
+      <rect x="24" y="142" width="292" height="174" rx="8" fill="#FFFFFF" stroke="#B6CDD6"/>
+      <rect x="24" y="142" width="292" height="5" fill="#00AEFF"/>
+      <text x="42" y="172" font-size="10.5" font-weight="700" fill="#005B85" letter-spacing="0.9">TAX INVOICE · STORED COPY</text>
+      <text x="298" y="172" font-size="10.5" fill="#2C4A57" text-anchor="end">PDF · 412 KB</text>
+      <text x="42" y="200" font-size="14.5" font-weight="700" fill="#061820">Reliance Digital · Mumbai</text>
+      <text x="42" y="220" font-size="11.5" fill="#2C4A57" font-family="monospace">GSTIN: 27AABCR0348E1Z5 (Valid)</text>
+      <line x1="42" y1="238" x2="298" y2="238" stroke="#CFE0E8"/>
+      <text x="42" y="262" font-size="12.5" fill="#2C4A57">Voltas 183V Vectra Elite 1.5T</text>
+      <text x="298" y="262" font-size="13" font-weight="700" fill="#061820" text-anchor="end">₹41,990.00</text>
+      <text x="42" y="294" font-size="11.5" fill="#005B85" font-weight="700">Tap to open full bill →</text>
+
+      <!-- Ledger -->
+      <line x1="24" y1="340" x2="316" y2="340" stroke="#CFE0E8"/>
+      <text x="24" y="365" font-size="13" fill="#2C4A57">Amount paid</text>
+      <text x="316" y="365" font-size="13.5" font-weight="700" fill="#061820" text-anchor="end">₹41,990</text>
+      <line x1="24" y1="379" x2="316" y2="379" stroke="#CFE0E8"/>
+      <text x="24" y="404" font-size="13" fill="#2C4A57">Purchased</text>
+      <text x="316" y="404" font-size="13.5" font-weight="600" fill="#061820" text-anchor="end">14 Mar 2026</text>
+      <line x1="24" y1="418" x2="316" y2="418" stroke="#CFE0E8"/>
+      <text x="24" y="443" font-size="13" fill="#2C4A57">Invoice number</text>
+      <text x="316" y="443" font-size="12.5" font-weight="600" fill="#061820" text-anchor="end" font-family="monospace">INV-RD-2026-4812</text>
+      <line x1="24" y1="457" x2="316" y2="457" stroke="#CFE0E8"/>
+      <text x="24" y="482" font-size="13" fill="#2C4A57">Serial number</text>
+      <text x="316" y="482" font-size="12.5" font-weight="600" fill="#061820" text-anchor="end" font-family="monospace">VT183V-984210</text>
+      <line x1="24" y1="496" x2="316" y2="496" stroke="#CFE0E8"/>
+
+      <rect x="24" y="524" width="144" height="44" rx="8" fill="#00DE94"/>
+      <text x="96" y="551" font-size="13" font-weight="700" fill="#061820" text-anchor="middle">Something broke</text>
+      <rect x="178" y="524" width="138" height="44" rx="8" fill="#DCF2FF" stroke="#005B85" stroke-width="1.2"/>
+      <text x="247" y="551" font-size="13" font-weight="700" fill="#005B85" text-anchor="middle">Open bill PDF</text>
+    </g>
+  </g>
+
+  <!-- Screen 3: Add Bill -->
+  <g transform="translate(780, 102)">
+    <text x="0" y="-10" font-size="11" font-weight="700" fill="#2C4A57" letter-spacing="0.8">ADD BILL (STEP 2 OF 3)</text>
+    <clipPath id="la3"><rect width="340" height="606" rx="14"/></clipPath>
+    <rect width="340" height="606" rx="14" fill="#F4FAFB" stroke="#B6CDD6" stroke-width="1.2"/>
+
+    <g clip-path="url(#la3)">
+      <rect x="0" y="0" width="340" height="96" fill="#07222E"/>
+      <rect x="0" y="92" width="340" height="4" fill="#00AEFF"/>
+      <text x="24" y="42" font-size="22" font-weight="700" fill="#FFFFFF">Add bill</text>
+
+      <text x="24" y="72" font-size="12" font-weight="700" fill="#00FF52">✓ 1 Scan</text>
+      <line x1="88" y1="68" x2="122" y2="68" stroke="#2D5566" stroke-width="1.5"/>
+      <text x="132" y="72" font-size="12" font-weight="700" fill="#00FFFF">2 Confirm</text>
+      <line x1="202" y1="68" x2="236" y2="68" stroke="#2D5566" stroke-width="1.5"/>
+      <text x="246" y="72" font-size="12" fill="#BBD8E4">3 Save</text>
+
+      <rect x="24" y="114" width="292" height="40" rx="6" fill="#FFF2CC" stroke="#E5C56D"/>
+      <text x="38" y="139" font-size="12" font-weight="600" fill="#8A4B00">Check 2 uncertain fields from the scan.</text>
+
+      <line x1="24" y1="176" x2="316" y2="176" stroke="#CFE0E8"/>
+      <text x="24" y="196" font-size="11" font-weight="600" fill="#2C4A57">Item name</text>
+      <text x="24" y="218" font-size="15" font-weight="600" fill="#061820">Voltas 1.5T Inverter Split AC</text>
+
+      <line x1="24" y1="236" x2="316" y2="236" stroke="#CFE0E8"/>
+      <text x="24" y="256" font-size="11" font-weight="600" fill="#2C4A57">Purchase date</text>
+      <text x="24" y="278" font-size="15" font-weight="600" fill="#061820">14 Mar 2026</text>
+
+      <rect x="0" y="294" width="340" height="62" fill="#FFF9E6"/>
+      <rect x="0" y="294" width="5" height="62" fill="#8A4B00"/>
+      <text x="24" y="316" font-size="11" font-weight="700" fill="#8A4B00">Amount paid (₹)</text>
+      <rect x="192" y="302" width="124" height="20" rx="4" fill="#FFF2CC"/>
+      <text x="254" y="316" font-size="10" font-weight="700" fill="#8A4B00" text-anchor="middle">Low scan confidence</text>
+      <text x="24" y="340" font-size="15.5" font-weight="700" fill="#061820">41,990</text>
+
+      <line x1="24" y1="356" x2="316" y2="356" stroke="#E5C56D"/>
+      <rect x="0" y="356" width="340" height="62" fill="#FFF9E6"/>
+      <rect x="0" y="356" width="5" height="62" fill="#8A4B00"/>
+      <text x="24" y="378" font-size="11" font-weight="700" fill="#8A4B00">Serial number</text>
+      <rect x="192" y="364" width="124" height="20" rx="4" fill="#FFF2CC"/>
+      <text x="254" y="378" font-size="10" font-weight="700" fill="#8A4B00" text-anchor="middle">Last 2 digits unclear</text>
+      <text x="24" y="402" font-size="15.5" font-weight="700" fill="#061820" font-family="monospace">VT183V-9842??</text>
+
+      <line x1="24" y1="418" x2="316" y2="418" stroke="#CFE0E8"/>
+      <text x="24" y="440" font-size="11" font-weight="600" fill="#2C4A57">Warranty ends</text>
+      <text x="24" y="462" font-size="15" font-weight="600" fill="#061820">14 Mar 2027 (12 months)</text>
+      <line x1="24" y1="480" x2="316" y2="480" stroke="#CFE0E8"/>
+
+      <rect x="24" y="510" width="292" height="46" rx="8" fill="#00AEFF"/>
+      <text x="170" y="538" font-size="14" font-weight="700" fill="#061820" text-anchor="middle">Confirm &amp; continue to Save</text>
+      <text x="170" y="578" font-size="12" font-weight="600" fill="#005B85" text-anchor="middle">Retake photo · Or enter manually</text>
+    </g>
+  </g>
+</svg>
