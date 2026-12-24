@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BillSafe</string>
+    <string name="notif_channel_deadlines">वारंटी और मेंटेनेंस अलर्ट</string>
+    <string name="notif_channel_deadlines_desc">समाप्त होने वाली वारंटी, दिन-300 कटऑफ और सर्विस शेड्यूल के रिमाइंडर।</string>
+    <string name="nav_home">होम</string>
+    <string name="nav_bills">बिल</string>
+    <string name="nav_add">जोड़ें</string>
+    <string name="nav_analyze">विश्लेषण</string>
+    <string name="nav_settings">सेटिंग्स</string>
+    <string name="something_broke">कुछ खराब हो गया</string>
+    <string name="warranty_active">वारंटी चालू है</string>
+    <string name="warranty_expiring">वारंटी जल्द समाप्त होगी</string>
+    <string name="warranty_expired">वारंटी समाप्त हो गई</string>
+    <string name="app_lock_title">ऐप लॉक</string>
+    <string name="app_lock_prompt">अपना बिलसेफ वॉल्ट खोलने के लिए डिवाइस लॉक सत्यापित करें।</string>
+    <string name="language_label">भाषा</string>
+    <string name="export_json">JSON बैकअप एक्सपोर्ट</string>
+    <string name="restore_json">JSON बैकअप रीस्टोर</string>
+</resources>

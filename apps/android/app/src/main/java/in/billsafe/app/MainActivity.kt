@@ -1,6 +1,9 @@
 package `in`.billsafe.app
 
 import android.Manifest
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -108,6 +111,7 @@ import `in`.billsafe.app.ui.screens.LoginScreen
 import `in`.billsafe.app.ui.screens.PrivacyScreen
 import `in`.billsafe.app.ui.screens.ProductAnalyzerScreen
 import `in`.billsafe.app.ui.screens.SettingsScreen
+import `in`.billsafe.app.ui.screens.SomethingBrokeScreen
 import `in`.billsafe.app.ui.screens.VaultScreen
 import `in`.billsafe.app.ui.theme.BillSafeColors
 import `in`.billsafe.app.ui.theme.BillSafeTheme
@@ -118,6 +122,13 @@ class MainActivity : ComponentActivity() {
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* no-op */ }
+
+    private var appUnlocked by mutableStateOf(true)
+
+    private val deviceCredentialLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            appUnlocked = result.resultCode == Activity.RESULT_OK
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,13 +144,61 @@ class MainActivity : ComponentActivity() {
         )
         handleShareIntent(intent)
 
+        if (viewModel.cloudSettings.value.appLockEnabled) {
+            appUnlocked = false
+            promptDeviceUnlock()
+        }
+
         setContent {
             BillSafeTheme {
-                BillSafeRootApp(
-                    viewModel = viewModel,
-                    onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded
-                )
+                if (!appUnlocked && viewModel.cloudSettings.value.appLockEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(BillSafeColors.Canvas),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(24.dp)
+                        ) {
+                            Text("BillSafe is locked", style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink)
+                            Text(
+                                "Verify your phone PIN, pattern, or biometric to open your vault.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BillSafeColors.InkMuted
+                            )
+                            androidx.compose.material3.Button(onClick = ::promptDeviceUnlock) {
+                                Text("Unlock")
+                            }
+                        }
+                    }
+                } else {
+                    BillSafeRootApp(
+                        viewModel = viewModel,
+                        onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded
+                    )
+                }
             }
+        }
+    }
+
+    private fun promptDeviceUnlock() {
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (km == null || !km.isDeviceSecure) {
+            appUnlocked = true
+            return
+        }
+        @Suppress("DEPRECATION")
+        val confirmIntent = km.createConfirmDeviceCredentialIntent(
+            "Unlock BillSafe",
+            "Verify your device lock to view your bills and warranties."
+        )
+        if (confirmIntent != null) {
+            deviceCredentialLauncher.launch(confirmIntent)
+        } else {
+            appUnlocked = true
         }
     }
 
@@ -479,7 +538,10 @@ private fun BillSafeRootApp(
                             onRestoreZip = viewModel::restoreBackupZip,
                             onWipeAll = viewModel::wipeAllData,
                             onDeleteAccount = viewModel::deleteAccountAndData,
-                            onOpenPrivacy = { navController.navigate(BillSafeRoutes.PRIVACY) }
+                            onOpenPrivacy = { navController.navigate(BillSafeRoutes.PRIVACY) },
+                            onToggleAppLock = viewModel::setAppLockEnabled,
+                            onSelectLanguage = viewModel::setPreferredLanguage,
+                            onOpenSomethingBroke = { navController.navigate(BillSafeRoutes.SOMETHING_BROKE) }
                         )
                     }
 
@@ -525,6 +587,29 @@ private fun BillSafeRootApp(
                             state = state,
                             onBack = { navController.popBackStack() },
                             onGeneratePdf = { input -> viewModel.generateAndShareComplaintPdf(input, context) }
+                        )
+                    }
+
+                    composable(BillSafeRoutes.SOMETHING_BROKE) {
+                        SomethingBrokeScreen(
+                            state = state,
+                            onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) },
+                            onCopy = { label, text -> viewModel.copyToClipboard(label, text) },
+                            onBack = { navController.popBackStack() }
+                        )
+                    }
+
+                    composable(
+                        route = BillSafeRoutes.SOMETHING_BROKE_WITH_ASSET,
+                        arguments = listOf(navArgument("assetId") { type = NavType.StringType })
+                    ) { entry ->
+                        val assetId = entry.arguments?.getString("assetId").orEmpty()
+                        SomethingBrokeScreen(
+                            state = state,
+                            initialAssetId = assetId,
+                            onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) },
+                            onCopy = { label, text -> viewModel.copyToClipboard(label, text) },
+                            onBack = { navController.popBackStack() }
                         )
                     }
 

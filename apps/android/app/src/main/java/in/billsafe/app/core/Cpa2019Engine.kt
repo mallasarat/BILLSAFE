@@ -133,7 +133,7 @@ object Cpa2019Engine {
         }
 
         val filingFeeLabel = if (filingFeePaise == 0L) {
-            "Standard support tier"
+            "NIL (Free up to Rs. 5 lakh)"
         } else {
             MoneyFormat.formatInrPlainFromPaise(filingFeePaise)
         }
@@ -145,12 +145,12 @@ object Cpa2019Engine {
             slabLabel = slabLabel,
             filingFeePaise = filingFeePaise,
             filingFeeLabel = filingFeeLabel,
-            portalUrl = "",
+            portalUrl = "https://e-jagriti.gov.in",
             limitationYears = 2,
             notes = listOf(
-                "Keep your original bill, product serial number, and service job sheets together.",
-                "Contact the store or official brand service center first with written ticket IDs.",
-                "Use BillSafe's Service Request PDF to share a clean summary with support."
+                "Source: Consumer Protection Act, 2019 & e-Jagriti Portal (last recorded $LAST_VERIFIED).",
+                "Fee slabs were not re-verified against live Gazette notifications. Confirm current fees on e-jagriti.gov.in before paying.",
+                "Keep your original bill, product serial number, and written service job sheets together."
             ),
             lastVerified = LAST_VERIFIED
         )

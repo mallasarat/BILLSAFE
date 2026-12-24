@@ -18,7 +18,9 @@ data class CloudConfigUiState(
     val lastSyncIso: String? = null,
     val isSyncing: Boolean = false,
     val syncStatusMessage: String? = null,
-    val pendingRemoteDeleteCount: Int = 0
+    val pendingRemoteDeleteCount: Int = 0,
+    val appLockEnabled: Boolean = false,
+    val preferredLanguage: String = "en"
 ) {
     val hasGeminiKey: Boolean get() = geminiApiKey.isNotBlank()
     val isSignedIn: Boolean get() = !userId.isNullOrBlank()
@@ -104,9 +106,24 @@ class CloudSettingsStore(context: Context) {
             lastSyncIso = prefs.getString(KEY_LAST_SYNC_ISO, null)?.takeIf { it.isNotBlank() },
             isSyncing = isSyncing,
             syncStatusMessage = syncStatusMessage,
-            pendingRemoteDeleteCount = getPendingRemoteDeletes().size
+            pendingRemoteDeleteCount = getPendingRemoteDeletes().size,
+            appLockEnabled = prefs.getBoolean(KEY_APP_LOCK_ENABLED, false),
+            preferredLanguage = prefs.getString(KEY_PREFERRED_LANG, "en") ?: "en"
         )
     }
+
+    fun setAppLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_APP_LOCK_ENABLED, enabled).apply()
+    }
+
+    fun isAppLockEnabled(): Boolean = prefs.getBoolean(KEY_APP_LOCK_ENABLED, false)
+
+    fun setPreferredLanguage(langCode: String) {
+        val safe = if (langCode in setOf("en", "hi", "te")) langCode else "en"
+        prefs.edit().putString(KEY_PREFERRED_LANG, safe).apply()
+    }
+
+    fun getPreferredLanguage(): String = prefs.getString(KEY_PREFERRED_LANG, "en") ?: "en"
 
     private fun readDecryptedGeminiKey(): String {
         val raw = prefs.getString(KEY_GEMINI_API_KEY, "").orEmpty().trim()
@@ -187,5 +204,7 @@ class CloudSettingsStore(context: Context) {
         private const val KEY_USER_IDENTIFIER = "firebase_user_identifier"
         private const val KEY_LAST_SYNC_ISO = "firebase_last_sync_iso"
         private const val KEY_PENDING_REMOTE_DELETES = "pending_remote_storage_deletes"
+        private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
+        private const val KEY_PREFERRED_LANG = "preferred_language"
     }
 }

@@ -210,6 +210,12 @@ fun BrandGuideDetailScreen(
                         },
                         onCopy = { onCopy("Website", guide.officialPortal) }
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Source: ${guide.officialPortal} · Last recorded ${BrandGuides.LAST_VERIFIED}. Contacts were not re-verified live — confirm on the official portal before sending formal notices.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BillSafeColors.InkSubtle
+                    )
                 }
             }
 

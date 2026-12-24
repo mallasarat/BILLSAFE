@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BillSafe</string>
+    <string name="notif_channel_deadlines">వారంటీ &amp; మెయింటెనెన్స్ అలర్ట్స్</string>
+    <string name="notif_channel_deadlines_desc">ముగియబోయే వారంటీలు, డే-300 కటాఫ్ మరియు సర్వీస్ షెడ్యూల్ రిమైండర్లు.</string>
+    <string name="nav_home">హోమ్</string>
+    <string name="nav_bills">బిల్లులు</string>
+    <string name="nav_add">జోడించు</string>
+    <string name="nav_analyze">విశ్లేషణ</string>
+    <string name="nav_settings">సెట్టింగ్‌లు</string>
+    <string name="something_broke">ఏదైనా పాడైంది</string>
+    <string name="warranty_active">వారంటీ అమలులో ఉంది</string>
+    <string name="warranty_expiring">వారంటీ త్వరలో ముగుస్తుంది</string>
+    <string name="warranty_expired">వారంటీ ముగిసింది</string>
+    <string name="app_lock_title">యాప్ లాక్</string>
+    <string name="app_lock_prompt">మీ బిల్‌సేఫ్ వాల్ట్‌ను తెరవడానికి డివైస్ లాక్‌ను నిర్ధారించండి.</string>
+    <string name="language_label">భాష</string>
+    <string name="export_json">JSON బ్యాకప్ ఎగుమతి</string>
+    <string name="restore_json">JSON బ్యాకప్ పునరుద్ధరణ</string>
+</resources>

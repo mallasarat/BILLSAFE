@@ -3,4 +3,18 @@
     <string name="app_name">BillSafe</string>
     <string name="notif_channel_deadlines">Warranty &amp; Maintenance Alerts</string>
     <string name="notif_channel_deadlines_desc">Reminders for expiring warranties, Day-300 cutoffs, and recurring service schedules.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_bills">Bills</string>
+    <string name="nav_add">Add</string>
+    <string name="nav_analyze">Analyze</string>
+    <string name="nav_settings">Settings</string>
+    <string name="something_broke">Something broke</string>
+    <string name="warranty_active">Warranty active</string>
+    <string name="warranty_expiring">Warranty ending soon</string>
+    <string name="warranty_expired">Warranty ended</string>
+    <string name="app_lock_title">App lock</string>
+    <string name="app_lock_prompt">Verify your device lock to open your BillSafe vault.</string>
+    <string name="language_label">Language</string>
+    <string name="export_json">Export JSON backup</string>
+    <string name="restore_json">Restore JSON backup</string>
 </resources>

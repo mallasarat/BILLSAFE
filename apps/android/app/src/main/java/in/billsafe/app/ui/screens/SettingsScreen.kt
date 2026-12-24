@@ -74,7 +74,10 @@ fun SettingsScreen(
     onRestoreZip: (Uri) -> Unit,
     onWipeAll: () -> Unit,
     onDeleteAccount: (password: String?, onResult: (String?) -> Unit) -> Unit,
-    onOpenPrivacy: () -> Unit
+    onOpenPrivacy: () -> Unit,
+    onToggleAppLock: (Boolean) -> Unit = {},
+    onSelectLanguage: (String) -> Unit = {},
+    onOpenSomethingBroke: () -> Unit = {}
 ) {
     var profileName by remember(state.profile.name) { mutableStateOf(state.profile.name) }
     var profilePhone by remember(state.profile.phone) { mutableStateOf(state.profile.phone) }
@@ -427,6 +430,66 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Send test alert", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // Language, App Lock & Quick Help
+        item {
+            SectionCard(cornerRadius = 0.dp) {
+                Text("Language · App Lock · Help", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("en" to "English", "hi" to "हिन्दी", "te" to "తెలుగు").forEach { (code, label) ->
+                        val selected = cloudConfig.preferredLanguage == code
+                        if (selected) {
+                            Button(
+                                onClick = { onSelectLanguage(code) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(label, maxLines = 1)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onSelectLanguage(code) },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(label, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Device app lock", style = MaterialTheme.typography.bodyMedium, color = BillSafeColors.Ink)
+                        Text(
+                            "Require phone PIN/biometric when opening BillSafe.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BillSafeColors.InkMuted
+                        )
+                    }
+                    Switch(
+                        checked = cloudConfig.appLockEnabled,
+                        onCheckedChange = onToggleAppLock
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onOpenSomethingBroke,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Something broke? Start claim helper", fontWeight = FontWeight.Bold)
                 }
             }
         }

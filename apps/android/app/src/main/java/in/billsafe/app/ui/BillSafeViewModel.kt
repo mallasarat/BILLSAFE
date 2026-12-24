@@ -756,6 +756,29 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
         shareFile(activityContext, file, mimeType, "Share Bill")
     }
 
+    fun setAppLockEnabled(enabled: Boolean) {
+        cloudStore.setAppLockEnabled(enabled)
+        _cloudSettings.value = cloudStore.readState(
+            isSyncing = _cloudSettings.value.isSyncing,
+            syncStatusMessage = _cloudSettings.value.syncStatusMessage
+        )
+        showMessage(if (enabled) "Device app lock enabled" else "Device app lock disabled")
+    }
+
+    fun setPreferredLanguage(langCode: String) {
+        cloudStore.setPreferredLanguage(langCode)
+        _cloudSettings.value = cloudStore.readState(
+            isSyncing = _cloudSettings.value.isSyncing,
+            syncStatusMessage = _cloudSettings.value.syncStatusMessage
+        )
+        val label = when (langCode) {
+            "hi" -> "हिन्दी"
+            "te" -> "తెలుగు"
+            else -> "English"
+        }
+        showMessage("Language saved: $label (restart app to reload system resources)")
+    }
+
     private fun shareFile(activityContext: Context, file: File, mimeType: String, chooserTitle: String) {
         runCatching {
             val uri = FileProvider.getUriForFile(
