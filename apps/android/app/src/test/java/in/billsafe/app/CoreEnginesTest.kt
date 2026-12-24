@@ -1,7 +1,9 @@
 package `in`.billsafe.app
 
 import `in`.billsafe.app.core.AnalyzerAnswer
+import `in`.billsafe.app.core.AnalyzedProductRecord
 import `in`.billsafe.app.core.AssetCategory
+import `in`.billsafe.app.core.AssetRecord
 import `in`.billsafe.app.core.BillValidity
 import `in`.billsafe.app.core.ClaimReadinessEngine
 import `in`.billsafe.app.core.CommissionLevel
@@ -348,7 +350,7 @@ class CoreEnginesTest {
             assertNotNull(recovered.warningMessage)
             assertNotNull(recovered.corruptBackupFile)
             assertTrue(recovered.corruptBackupFile!!.exists())
-            assertEquals("{ broken json", recovered.corruptBackupFile!!.readText())
+            assertEquals("{ broken json", recovered.corruptBackupFile.readText())
             assertEquals("2026-12-01T10:00:00Z", recovered.state.lastUpdatedIso)
             // Main vault file should now be repaired from backup
             assertEquals("2026-12-01T10:00:00Z", json.decodeFromString<VaultState>(vaultFile.readText()).lastUpdatedIso)
@@ -410,5 +412,75 @@ class CoreEnginesTest {
         // CSPRNG token matches Firestore rule regex
         val token = VaultV2SyncLogic.generateInboundToken()
         assertTrue(Regex("^bs-[0-9a-f]{32}$").matches(token))
+    }
+
+    @Test
+    fun legacyMigrationMergesAndroidAndWebAndHandlesCorruptJson() {
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val androidLegacy = json.encodeToString(
+            VaultState(
+                assets = listOf(
+                    AssetRecord(
+                        id = "a-android",
+                        name = "LG Fridge",
+                        brand = "LG",
+                        category = AssetCategory.REFRIGERATOR,
+                        amountPaise = 3200000L,
+                        createdAtIso = "2026-01-10T10:00:00Z"
+                    )
+                ),
+                analyzedProducts = listOf(
+                    AnalyzedProductRecord(
+                        id = "p-1",
+                        productName = "Water Heater",
+                        categoryLabel = "Water Heater",
+                        ageMonths = 12,
+                        estimatedTotalMonths = 72,
+                        estimatedRemainingDays = 1800,
+                        lifeUsedPercent = 17,
+                        confidenceNote = "Good",
+                        lastAnalyzedIso = "2026-02-01T00:00:00Z"
+                    )
+                )
+            )
+        )
+        val webLegacy = """
+            {
+              "user": { "name": "Ravi", "email": "ravi@example.com", "inbound_email_token": "bs-0123456789abcdef0123456789abcdef" },
+              "assets": [
+                { "id": "a-web", "name": "Voltas 1.5T AC", "brand": "Voltas", "category": "ac", "amount_paise": 4199000, "warranty_months": 12, "created_at": "2026-03-01T09:00:00Z" },
+                { "id": "a-android", "name": "LG Fridge (Updated)", "category": "refrigerator", "amount_paise": 3300000, "created_at": "2026-05-01T09:00:00Z" }
+              ],
+              "claims": [
+                { "id": "c-1", "asset_id": "a-web", "stage": "brand", "requested_remedy": "replacement", "defect_summary": "Cooling coil leak", "created_at": "2026-04-01T09:00:00Z" }
+              ]
+            }
+        """.trimIndent()
+
+        val merged = VaultV2SyncLogic.parseAndMergeLegacyJson(
+            uid = "uid-ravi",
+            androidStateJson = androidLegacy,
+            webStateJson = webLegacy,
+            localSeed = VaultState(ownerUid = "uid-ravi"),
+            nowMs = 1760000000000L
+        )
+        assertTrue(merged.warnings.isEmpty())
+        assertEquals("uid-ravi", merged.state.ownerUid)
+        assertEquals(2, merged.state.assets.size)
+        // Newer Web version of a-android wins deduplication
+        assertEquals("LG Fridge (Updated)", merged.state.assets.first { it.id == "a-android" }.name)
+        assertEquals(1, merged.state.claims.size)
+        assertEquals(1, merged.state.analyzedProducts.size)
+        assertEquals("bs-0123456789abcdef0123456789abcdef", merged.state.profile.inboundEmailToken)
+
+        // Corrupt legacy JSON records a warning instead of crashing
+        val corrupt = VaultV2SyncLogic.parseAndMergeLegacyJson(
+            uid = "uid-ravi",
+            androidStateJson = "{bad json",
+            webStateJson = "not-json",
+            localSeed = VaultState(ownerUid = "uid-ravi"),
+            nowMs = 1760000000000L
+        )
+        assertEquals(2, corrupt.warnings.size)
     }
 }

@@ -27,7 +27,18 @@ import `in`.billsafe.app.core.VaultState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.security.SecureRandom
+import java.time.Instant
 
 data class OwnerGuardOutcome(
     val canUploadLocal: Boolean,
@@ -179,6 +190,262 @@ object VaultV2SyncLogic {
         }
         return Triple(winningActiveIds, winningTombs, localWinsIds)
     }
+
+    private val legacyJson = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    data class LegacyMigrationResult(
+        val state: VaultState,
+        val warnings: List<String>
+    )
+
+    /**
+     * Non-destructively parses and merges legacy Android `vault_states/{uid}` (camelCase)
+     * and Web `web_vault_states/{uid}` (snake_case) JSON blobs with `localSeed`.
+     * Never throws on corrupt JSON; records warnings instead.
+     */
+    fun parseAndMergeLegacyJson(
+        uid: String,
+        androidStateJson: String?,
+        webStateJson: String?,
+        localSeed: VaultState,
+        emailFallback: String = "",
+        nowMs: Long = System.currentTimeMillis()
+    ): LegacyMigrationResult {
+        val warnings = mutableListOf<String>()
+        val assetsById = linkedMapOf<String, AssetRecord>()
+        val attsById = linkedMapOf<String, AttachmentRecord>()
+        val lcsById = linkedMapOf<String, LifecycleRecord>()
+        val claimsById = linkedMapOf<String, ClaimRecord>()
+        val prodsById = linkedMapOf<String, AnalyzedProductRecord>()
+        var profile = localSeed.profile
+        var usageProfile = localSeed.usageProfile
+
+        fun putAsset(a: AssetRecord) {
+            val existing = assetsById[a.id]
+            if (existing == null || a.updatedAtMs > existing.updatedAtMs || (a.updatedAtMs == existing.updatedAtMs && a.version > existing.version)) {
+                assetsById[a.id] = a
+            }
+        }
+        fun putAtt(a: AttachmentRecord) {
+            val existing = attsById[a.id]
+            if (existing == null || a.updatedAtMs > existing.updatedAtMs) {
+                attsById[a.id] = a.copy(localPath = a.localPath ?: existing?.localPath)
+            }
+        }
+        fun putLc(l: LifecycleRecord) {
+            val existing = lcsById[l.id]
+            if (existing == null || l.updatedAtMs > existing.updatedAtMs) lcsById[l.id] = l
+        }
+        fun putClaim(c: ClaimRecord) {
+            val existing = claimsById[c.id]
+            if (existing == null || c.updatedAtMs > existing.updatedAtMs) claimsById[c.id] = c
+        }
+        fun putProd(p: AnalyzedProductRecord) {
+            val existing = prodsById[p.id]
+            if (existing == null || p.updatedAtMs > existing.updatedAtMs) prodsById[p.id] = p
+        }
+
+        // Seed from safe local state first
+        localSeed.assets.forEach(::putAsset)
+        localSeed.attachments.forEach(::putAtt)
+        localSeed.lifecycles.forEach(::putLc)
+        localSeed.claims.forEach(::putClaim)
+        localSeed.analyzedProducts.forEach(::putProd)
+
+        // 1. Parse Android legacy camelCase VaultState
+        if (!androidStateJson.isNullOrBlank()) {
+            try {
+                val parsed = legacyJson.decodeFromString<VaultState>(androidStateJson)
+                parsed.assets.forEach { putAsset(it.copy(updatedAtMs = if (it.updatedAtMs > 0L) it.updatedAtMs else parseIsoMs(it.createdAtIso, nowMs))) }
+                parsed.attachments.forEach { putAtt(it.copy(updatedAtMs = if (it.updatedAtMs > 0L) it.updatedAtMs else parseIsoMs(it.createdAtIso, nowMs))) }
+                parsed.lifecycles.forEach { putLc(it.copy(updatedAtMs = if (it.updatedAtMs > 0L) it.updatedAtMs else nowMs)) }
+                parsed.claims.forEach { putClaim(it.copy(updatedAtMs = if (it.updatedAtMs > 0L) it.updatedAtMs else parseIsoMs(it.createdAtIso, nowMs))) }
+                parsed.analyzedProducts.forEach { putProd(it.copy(updatedAtMs = if (it.updatedAtMs > 0L) it.updatedAtMs else parseIsoMs(it.lastAnalyzedIso, nowMs))) }
+                if (profile.name.isBlank() && parsed.profile.name.isNotBlank()) profile = profile.copy(name = parsed.profile.name)
+                if (profile.phone.isBlank() && parsed.profile.phone.isNotBlank()) profile = profile.copy(phone = parsed.profile.phone)
+                if (profile.email.isBlank() && parsed.profile.email.isNotBlank()) profile = profile.copy(email = parsed.profile.email)
+                if (profile.inboundEmailToken.isNullOrBlank() && !parsed.profile.inboundEmailToken.isNullOrBlank()) {
+                    profile = profile.copy(inboundEmailToken = parsed.profile.inboundEmailToken)
+                }
+                if (parsed.usageProfile.totalCheckIns > usageProfile.totalCheckIns) {
+                    usageProfile = parsed.usageProfile
+                }
+            } catch (e: Exception) {
+                warnings += "Skipped unreadable legacy Android vault_states JSON: ${e.message ?: "parse error"}"
+            }
+        }
+
+        // 2. Parse Web legacy snake_case JSON
+        if (!webStateJson.isNullOrBlank()) {
+            try {
+                val root = legacyJson.parseToJsonElement(webStateJson).jsonObject
+                root["user"]?.asObjOrNull()?.let { u ->
+                    val name = u.str("name")
+                    val phone = u.str("phone")
+                    val email = u.str("email")
+                    val token = u.str("inbound_email_token") ?: u.str("inboundEmailToken")
+                    if (profile.name.isBlank() && !name.isNullOrBlank()) profile = profile.copy(name = name)
+                    if (profile.phone.isBlank() && !phone.isNullOrBlank()) profile = profile.copy(phone = phone)
+                    if (profile.email.isBlank() && !email.isNullOrBlank()) profile = profile.copy(email = email)
+                    if (profile.inboundEmailToken.isNullOrBlank() && !token.isNullOrBlank()) {
+                        profile = profile.copy(inboundEmailToken = token)
+                    }
+                    val emailRem = u.bool("email_reminders") ?: u.bool("emailReminders")
+                    val pushRem = u.bool("push_reminders") ?: u.bool("pushReminders")
+                    if (emailRem != null) profile = profile.copy(emailReminders = emailRem)
+                    if (pushRem != null) profile = profile.copy(pushReminders = pushRem)
+                    val remindDays = u.intList("default_remind_days") ?: u.intList("defaultRemindDays")
+                    if (!remindDays.isNullOrEmpty()) profile = profile.copy(defaultRemindDays = remindDays)
+                }
+
+                root["assets"]?.asArrOrNull()?.forEach { el ->
+                    val obj = el.asObjOrNull() ?: return@forEach
+                    val id = obj.str("id") ?: return@forEach
+                    val created = obj.str("created_at") ?: obj.str("createdAtIso") ?: DateUtilsIst.nowIso()
+                    val ts = parseIsoMs(obj.str("updated_at") ?: created, nowMs)
+                    val ingestStr = (obj.str("ingest_source") ?: obj.str("ingestSource") ?: "upload").uppercase()
+                    putAsset(
+                        AssetRecord(
+                            id = id,
+                            name = obj.str("name") ?: "Untitled item",
+                            brand = obj.str("brand"),
+                            category = AssetCategory.fromWire(obj.str("category").orEmpty()),
+                            sellerName = obj.str("seller_name") ?: obj.str("sellerName"),
+                            invoiceNumber = obj.str("invoice_number") ?: obj.str("invoiceNumber"),
+                            duplicateKey = obj.str("duplicate_key") ?: obj.str("duplicateKey"),
+                            gstin = obj.str("gstin"),
+                            gstinValid = obj.bool("gstin_valid") ?: obj.bool("gstinValid") ?: false,
+                            purchaseDate = obj.str("purchase_date") ?: obj.str("purchaseDate"),
+                            amountPaise = obj.long("amount_paise") ?: obj.long("amountPaise") ?: 0L,
+                            warrantyMonths = obj.int("warranty_months") ?: obj.int("warrantyMonths") ?: 12,
+                            warrantyExpiresOn = obj.str("warranty_expires_on") ?: obj.str("warrantyExpiresOn"),
+                            expectedLifespanMonths = obj.int("expected_lifespan_months") ?: obj.int("expectedLifespanMonths") ?: 60,
+                            serialNumber = obj.str("serial_number") ?: obj.str("serialNumber"),
+                            ingestSource = runCatching { IngestSource.valueOf(ingestStr) }.getOrDefault(IngestSource.UPLOAD),
+                            notes = obj.str("notes"),
+                            createdAtIso = created,
+                            lastLifecycleAlertPercent = obj.int("last_lifecycle_alert_percent") ?: 0,
+                            updatedAtMs = ts,
+                            version = 1L
+                        )
+                    )
+                }
+
+                root["attachments"]?.asArrOrNull()?.forEach { el ->
+                    val obj = el.asObjOrNull() ?: return@forEach
+                    val id = obj.str("id") ?: return@forEach
+                    val created = obj.str("created_at") ?: obj.str("createdAtIso") ?: DateUtilsIst.nowIso()
+                    val ts = parseIsoMs(created, nowMs)
+                    val kindStr = (obj.str("kind") ?: "invoice").uppercase()
+                    putAtt(
+                        AttachmentRecord(
+                            id = id,
+                            assetId = obj.str("asset_id") ?: obj.str("assetId") ?: "",
+                            fileName = obj.str("file_name") ?: obj.str("fileName") ?: "invoice.bin",
+                            mimeType = obj.str("mime_type") ?: obj.str("mimeType") ?: "application/octet-stream",
+                            sizeBytes = obj.long("size_bytes") ?: obj.long("sizeBytes") ?: 0L,
+                            kind = runCatching { AttachmentKind.valueOf(kindStr) }.getOrDefault(AttachmentKind.INVOICE),
+                            localPath = null,
+                            storagePath = obj.str("storage_path") ?: obj.str("storagePath"),
+                            createdAtIso = created,
+                            updatedAtMs = ts,
+                            version = 1L
+                        )
+                    )
+                }
+
+                root["lifecycles"]?.asArrOrNull()?.forEach { el ->
+                    val obj = el.asObjOrNull() ?: return@forEach
+                    val id = obj.str("id") ?: return@forEach
+                    val kindStr = (obj.str("kind") ?: "maintenance").uppercase()
+                    putLc(
+                        LifecycleRecord(
+                            id = id,
+                            assetId = obj.str("asset_id") ?: obj.str("assetId"),
+                            kind = runCatching { LifecycleKind.valueOf(kindStr) }.getOrDefault(LifecycleKind.MAINTENANCE),
+                            title = obj.str("title") ?: "Reminder",
+                            dueDate = obj.str("due_date") ?: obj.str("dueDate") ?: "",
+                            repeatIntervalDays = obj.int("repeat_interval_days") ?: obj.int("repeatIntervalDays"),
+                            lastCompletedAtIso = obj.str("last_completed_at") ?: obj.str("lastCompletedAtIso"),
+                            remindDays = obj.intList("remind_days") ?: obj.intList("remindDays") ?: listOf(30, 7, 1),
+                            doneAtIso = obj.str("done_at") ?: obj.str("doneAtIso"),
+                            lastNotifiedDate = obj.str("last_notified_date") ?: obj.str("lastNotifiedDate"),
+                            updatedAtMs = nowMs,
+                            version = 1L
+                        )
+                    )
+                }
+
+                root["claims"]?.asArrOrNull()?.forEach { el ->
+                    val obj = el.asObjOrNull() ?: return@forEach
+                    val id = obj.str("id") ?: return@forEach
+                    val created = obj.str("created_at") ?: obj.str("createdAtIso") ?: DateUtilsIst.nowIso()
+                    val ts = parseIsoMs(created, nowMs)
+                    val stageStr = (obj.str("stage") ?: "seller").uppercase()
+                    val remedyStr = (obj.str("requested_remedy") ?: obj.str("requestedRemedy") ?: "repair").uppercase()
+                    val timeline = obj["timeline"]?.asArrOrNull()?.mapNotNull { tEl ->
+                        val tObj = tEl.asObjOrNull() ?: return@mapNotNull null
+                        ClaimTimelineEntry(
+                            date = tObj.str("date").orEmpty(),
+                            note = tObj.str("note").orEmpty()
+                        )
+                    } ?: emptyList()
+                    putClaim(
+                        ClaimRecord(
+                            id = id,
+                            assetId = obj.str("asset_id") ?: obj.str("assetId") ?: "",
+                            stage = runCatching { ClaimStage.valueOf(stageStr) }.getOrDefault(ClaimStage.SELLER),
+                            tier = obj.str("tier") ?: "free",
+                            defectSummary = obj.str("defect_summary") ?: obj.str("defectSummary") ?: "",
+                            priorTicketId = obj.str("prior_ticket_id") ?: obj.str("priorTicketId"),
+                            requestedRemedy = runCatching { ClaimRemedy.valueOf(remedyStr) }.getOrDefault(ClaimRemedy.REPAIR),
+                            timeline = timeline,
+                            createdAtIso = created,
+                            updatedAtMs = ts,
+                            version = 1L
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                warnings += "Skipped unreadable legacy web_vault_states JSON: ${e.message ?: "parse error"}"
+            }
+        }
+
+        val finalProfile = profile.copy(
+            email = profile.email.ifBlank { emailFallback },
+            inboundEmailToken = profile.inboundEmailToken?.takeIf { it.isNotBlank() } ?: generateInboundToken()
+        )
+        return LegacyMigrationResult(
+            state = VaultState(
+                schemaVersion = SCHEMA_VERSION,
+                ownerUid = uid,
+                profile = finalProfile,
+                assets = assetsById.values.toList(),
+                attachments = attsById.values.toList(),
+                lifecycles = lcsById.values.toList(),
+                claims = claimsById.values.toList(),
+                analyzedProducts = prodsById.values.toList(),
+                tombstones = localSeed.tombstones,
+                usageProfile = usageProfile,
+                lastUpdatedIso = DateUtilsIst.nowIso()
+            ),
+            warnings = warnings
+        )
+    }
+
+    private fun parseIsoMs(raw: String?, fallback: Long): Long =
+        if (raw.isNullOrBlank()) fallback
+        else runCatching { Instant.parse(raw).toEpochMilli() }.getOrDefault(fallback)
+
+    private fun JsonElement.asObjOrNull(): JsonObject? = this as? JsonObject
+    private fun JsonElement.asArrOrNull(): JsonArray? = this as? JsonArray
+    private fun JsonObject.str(key: String): String? =
+        this[key]?.let { if (it is kotlinx.serialization.json.JsonNull) null else it.jsonPrimitive.content }?.takeIf { it.isNotBlank() }
+    private fun JsonObject.long(key: String): Long? = this[key]?.let { runCatching { it.jsonPrimitive.longOrNull }.getOrNull() }
+    private fun JsonObject.int(key: String): Int? = this[key]?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() }
+    private fun JsonObject.bool(key: String): Boolean? = this[key]?.let { runCatching { it.jsonPrimitive.booleanOrNull }.getOrNull() }
+    private fun JsonObject.intList(key: String): List<Int>? =
+        this[key]?.asArrOrNull()?.mapNotNull { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() }
 }
 
 sealed class V2SyncResult {
@@ -232,27 +499,18 @@ object VaultV2SyncEngine {
                 val androidLegacy = firestore.collection(FirebaseSyncClient.COLLECTION_VAULT_STATES).document(uid).get().await()
                 val webLegacy = firestore.collection(FirebaseSyncClient.COLLECTION_WEB_VAULT_STATES).document(uid).get().await()
 
-                val seedState = if (!androidLegacy.exists() && !webLegacy.exists()) {
-                    safeLocalState.copy(
-                        ownerUid = uid,
-                        profile = safeLocalState.profile.copy(
-                            email = safeLocalState.profile.email.ifBlank { user.email.orEmpty() },
-                            inboundEmailToken = safeLocalState.profile.inboundEmailToken
-                                ?: VaultV2SyncLogic.generateInboundToken()
-                        )
-                    )
-                } else {
-                    // Use existing safe local state combined with whatever the user already has;
-                    // Web also migrates both legacy collections non-destructively when v2 rules go live.
-                    safeLocalState.copy(
-                        ownerUid = uid,
-                        profile = safeLocalState.profile.copy(
-                            email = safeLocalState.profile.email.ifBlank { user.email.orEmpty() },
-                            inboundEmailToken = safeLocalState.profile.inboundEmailToken
-                                ?: VaultV2SyncLogic.generateInboundToken()
-                        )
-                    )
-                }
+                val androidJson = if (androidLegacy.exists()) androidLegacy.getString("stateJson") else null
+                val webJson = if (webLegacy.exists()) webLegacy.getString("stateJson") else null
+                val migration = VaultV2SyncLogic.parseAndMergeLegacyJson(
+                    uid = uid,
+                    androidStateJson = androidJson,
+                    webStateJson = webJson,
+                    localSeed = safeLocalState,
+                    emailFallback = user.email.orEmpty(),
+                    nowMs = nowMs
+                )
+                val seedState = migration.state
+                val migratedFromLegacy = !androidJson.isNullOrBlank() || !webJson.isNullOrBlank()
 
                 // Write profile + current records under users/{uid}/ in batches.
                 val initialWrites = mutableListOf<Pair<List<String>, Map<String, Any?>>>()
@@ -275,7 +533,11 @@ object VaultV2SyncEngine {
                 commitBatches(firestore, initialWrites)
                 return@withContext V2SyncResult.Success(
                     mergedState = seedState.copy(lastUpdatedIso = nowIso),
-                    directionLabel = if (!guard.canUploadLocal) "Isolated account · initialized v2" else "Synced v2 vault",
+                    directionLabel = when {
+                        !guard.canUploadLocal -> "Isolated account · initialized v2"
+                        migratedFromLegacy -> "Migrated legacy vault to v2"
+                        else -> "Synced v2 vault"
+                    },
                     syncedAtIso = nowIso,
                     ownerIsolated = !guard.canUploadLocal
                 )
