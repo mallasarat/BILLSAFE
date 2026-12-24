@@ -1,14 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import {
-  AlertTriangle,
-  ArrowLeft,
-  CheckCircle2,
-  FileText,
-  Scale,
-  Trash2,
-  Wrench,
-} from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileText, Trash2 } from 'lucide-react';
 import {
   ASSET_BENCHMARKS,
   BRAND_GUIDES,
@@ -24,7 +16,6 @@ import {
 import { useBillSafe } from '../lib/store';
 import { ReadinessBadge, WarrantyBadge } from '../components/Badges';
 import { ConfirmModal } from '../components/ui/Modal';
-import { ScaleBar } from '../components/ui/MotionPrimitives';
 import { useToast } from '../components/ui/Toast';
 
 export function AssetDetailPage() {
@@ -42,15 +33,22 @@ export function AssetDetailPage() {
 
   const today = getTodayIstIso();
 
-  const assetAttachments = useMemo(() => attachments.filter((a) => a.asset_id === id), [attachments, id]);
-  const assetLifecycles = useMemo(() => lifecycles.filter((l) => l.asset_id === id), [lifecycles, id]);
+  const assetAttachments = useMemo(
+    () => attachments.filter((a) => a.asset_id === id),
+    [attachments, id]
+  );
+  const assetLifecycles = useMemo(
+    () => lifecycles.filter((l) => l.asset_id === id),
+    [lifecycles, id]
+  );
 
   if (!asset) {
     return (
-      <div className="bento-card p-10 text-center">
-        <p className="font-display text-base font-extrabold text-ink">Asset not found</p>
-        <Link to="/app/vault" className="mt-4 bs-btn-secondary !text-xs !py-2">
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to Vault
+      <div className="bento-card p-8">
+        <p className="font-display text-base font-bold text-ink">Bill not found</p>
+        <p className="mt-1 text-sm text-ink-muted">It may have been deleted or moved.</p>
+        <Link to="/app/vault" className="mt-4 bs-btn-secondary !text-xs">
+          <ArrowLeft className="h-3.5 w-3.5" /> All bills
         </Link>
       </div>
     );
@@ -94,7 +92,7 @@ export function AssetDetailPage() {
       prior_ticket_id: null,
       requested_remedy: 'repair',
     });
-    showToast('Claim tracker opened!');
+    showToast('Claim tracker opened');
     navigate('/app/claims');
   };
 
@@ -105,283 +103,306 @@ export function AssetDetailPage() {
     navigate('/app/vault');
   };
 
+  const statusText =
+    ws.status === 'expired'
+      ? 'Ended'
+      : ws.status === 'expiring_soon'
+      ? 'Ending soon'
+      : ws.status === 'covered'
+      ? 'Active'
+      : 'Unknown';
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <ConfirmModal
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         onConfirm={handleDeleteConfirmed}
-        title="Delete this asset?"
-        description={`"${asset.name}" and its attached bills, reminders, and claims will be removed from your vault.`}
-        confirmLabel="Delete Asset"
-        cancelLabel="Keep It"
+        title="Delete this bill?"
+        description={`"${asset.name}" and its attached bills, reminders, and claims will be removed from your file.`}
+        confirmLabel="Delete bill"
+        cancelLabel="Keep it"
         destructive
       />
 
-      <div className="flex items-center justify-between gap-4">
-        <Link
-          to="/app/vault"
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-ink-muted hover:text-ink transition-colors"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Vault
-        </Link>
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Header anchor focusing on item name + warranty end date */}
+      <section className="bento-card-dark p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-3">
           <Link
-            to={`/app/something-broke?assetId=${encodeURIComponent(asset.id)}`}
-            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-bold text-ink hover:bg-canvas transition-colors"
+            to="/app/vault"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#BBD8E4] hover:text-white"
           >
-            Something broke?
+            <ArrowLeft className="h-3.5 w-3.5" /> All bills
           </Link>
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-tint-coral px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100 transition-colors active:scale-95"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2BAC0] hover:text-white"
           >
             <Trash2 className="h-3.5 w-3.5" /> Delete
           </button>
         </div>
-      </div>
+
+        <h1 className="mt-3 font-display text-2xl font-bold text-white leading-snug">
+          {asset.name}
+        </h1>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+          <WarrantyBadge status={ws.status} label={statusText} />
+          <span className="text-sm font-semibold text-[#00FFFF] tabular-nums">
+            {asset.warranty_expires_on
+              ? `Warranty ends ${formatDisplayDate(asset.warranty_expires_on)}`
+              : 'Warranty end date not set'}
+          </span>
+        </div>
+      </section>
 
       {params.get('dup') === '1' && (
-        <div className="rounded-2xl border border-amber-300/80 bg-tint-cream px-4 py-3 text-xs font-medium text-amber-950 flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4 shrink-0 text-pop-butter" />
-          Duplicate invoice guard: another asset shares the same seller, invoice number &amp; purchase date.
+        <div className="rounded-lg border border-[#E5C56D] bg-[#FFF2CC] px-4 py-3 text-xs font-semibold text-[#8A4B00]">
+          Duplicate check: another bill shares the same seller, invoice number, and purchase date.
         </div>
       )}
 
-      {/* Hero Bento Card */}
-      <div className="bento-card p-5 sm:p-6">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-ink-subtle">
-              {ASSET_BENCHMARKS[asset.category]?.label ?? asset.category} · added via {asset.ingest_source}
-            </div>
-            <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
-              {asset.name}
-            </h1>
-            <p className="mt-1 text-sm text-ink-muted">
-              {asset.seller_name ?? 'Unknown seller'} · Purchased {formatDisplayDate(asset.purchase_date)}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
-            <WarrantyBadge status={ws.status} label={ws.label} />
+      {/* Focal Bill Preview Sheet */}
+      <section className="bento-card overflow-hidden">
+        <div className="h-[5px] w-full bg-[#00AEFF]" aria-hidden="true" />
+        <div className="p-5">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[11px] font-bold uppercase tracking-widest text-secondary-text">
+              Tax invoice · Stored copy
+            </span>
             <ReadinessBadge status={readiness.status} score={readiness.score} />
           </div>
-        </div>
 
-        {/* 4 Metric Pills */}
-        <div className="mt-5 grid gap-2.5 grid-cols-2 sm:grid-cols-4">
-          <div className="rounded-2xl bg-canvas p-3.5">
-            <div className="text-[11px] font-semibold text-ink-muted">Purchase Price</div>
-            <div className="font-display text-lg sm:text-xl font-extrabold tabular-nums text-ink mt-0.5">
-              {formatInrFromPaise(asset.amount_paise)}
-            </div>
-          </div>
-          <div className="rounded-2xl bg-tint-mint p-3.5">
-            <div className="text-[11px] font-semibold text-brand-800/80">Cost-Per-Day</div>
-            <div className="font-display text-lg sm:text-xl font-extrabold tabular-nums text-brand-700 mt-0.5">
-              {formatInrFromPaise(health.costPerDayPaise)}/d
-            </div>
-          </div>
-          <div className="rounded-2xl bg-canvas p-3.5">
-            <div className="text-[11px] font-semibold text-ink-muted">Age / Lifespan</div>
-            <div className="font-display text-lg sm:text-xl font-extrabold tabular-nums text-ink mt-0.5">
-              {health.ageMonths} / {asset.expected_lifespan_months}m
-            </div>
-          </div>
-          <div className="rounded-2xl bg-canvas p-3.5">
-            <div className="text-[11px] font-semibold text-ink-muted">Full-Life Cost</div>
-            <div className="font-display text-lg sm:text-xl font-extrabold tabular-nums text-ink mt-0.5">
-              {formatInrFromPaise(health.projectedDailyCostAtLifespanPaise)}/d
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          <div className="flex justify-between text-xs font-semibold text-ink-muted mb-1.5">
-            <span>Expected household lifespan used</span>
-            <span className="tabular-nums text-ink">{health.lifespanUsedPercent}%</span>
-          </div>
-          <ScaleBar
-            percent={health.lifespanUsedPercent}
-            heightClass="h-2.5"
-            trackClass="bg-canvas"
-            colorClass={
-              health.healthBand === 'past_expected'
-                ? 'bg-pop-coral'
-                : health.healthBand === 'aging'
-                ? 'bg-pop-butter'
-                : 'bg-brand-600'
-            }
-          />
-        </div>
-
-        <div className="mt-5 flex flex-wrap gap-2.5">
-          <button type="button" onClick={handleStartClaim} className="bs-btn-dark !rounded-2xl">
-            <Scale className="h-4 w-4 text-mint" /> Start / Escalate Claim
-          </button>
-          {matchingGuide && (
-            <Link to={`/guides/warranties/${matchingGuide.slug}`} className="bs-btn-secondary !rounded-2xl">
-              <FileText className="h-4 w-4" /> {matchingGuide.brand} Guide
-            </Link>
-          )}
-        </div>
-      </div>
-
-      {/* Split Panels */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-6 space-y-4">
-          <section className="bento-card p-5">
-            <h2 className="font-display text-base font-extrabold text-ink">Invoice Metadata</h2>
-            <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-              <MetaRow label="Invoice No." value={asset.invoice_number ?? '—'} />
-              <MetaRow label="Serial / IMEI" value={asset.serial_number ?? 'Not set'} mono />
-              <MetaRow
-                label="GSTIN"
-                value={asset.gstin ? `${asset.gstin} ${asset.gstin_valid ? '✓' : '⚠'}` : 'Missing'}
-                mono
-              />
-              <MetaRow label="Warranty Expiry" value={formatDisplayDate(asset.warranty_expires_on)} />
-              <MetaRow label="Day-300 Cutoff" value={formatDisplayDate(ws.extendedCutoffDate)} />
-              <MetaRow label="Attachments" value={`${assetAttachments.length} file(s)`} />
-            </dl>
-            {readiness.flags.length > 0 && (
-              <div className="mt-4 space-y-2 border-t border-line pt-4">
-                <div className="text-[11px] font-bold uppercase tracking-widest text-amber-800">
-                  Claim-Readiness Warnings
-                </div>
-                {readiness.flags.map((f) => (
-                  <div
-                    key={f.code}
-                    className="rounded-2xl bg-tint-cream border border-amber-300/70 p-3 text-xs"
-                  >
-                    <div className="font-bold text-amber-950">{f.title}</div>
-                    <div className="text-amber-900 mt-0.5">{f.action}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className="bento-card p-5">
-            <h2 className="font-display text-base font-extrabold text-ink flex items-center gap-2">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-                <Wrench className="h-4 w-4" />
-              </span>
-              Schedules &amp; Cutoffs
-            </h2>
-            {assetLifecycles.length === 0 ? (
-              <p className="mt-3 text-xs text-ink-muted">No schedules attached yet.</p>
-            ) : (
-              <ul className="mt-3 space-y-2">
-                {assetLifecycles.map((lc) => (
-                  <li
-                    key={lc.id}
-                    className="rounded-2xl border border-line bg-canvas/50 px-3.5 py-2.5 flex items-center justify-between gap-2 text-sm"
-                  >
-                    <div className={lc.done_at ? 'line-through opacity-50' : ''}>
-                      <div className="font-bold text-ink text-xs sm:text-sm">{lc.title}</div>
-                      <div className="text-[11px] text-ink-muted">
-                        Due {formatDisplayDate(lc.due_date)}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        toggleLifecycleDone(lc.id);
-                        showToast(lc.done_at ? 'Reminder reopened' : 'Reminder marked done!');
-                      }}
-                      className="rounded-xl border border-line bg-white px-2.5 py-1.5 text-xs font-bold hover:border-brand-500 hover:text-brand-700 active:scale-95 transition shrink-0"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5 inline mr-1" />
-                      {lc.done_at ? 'Undo' : 'Done'}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
-
-        <section className="lg:col-span-6 bento-card p-5 self-start">
-          <h2 className="font-display text-base font-extrabold text-ink">
-            Repair vs. Replace Quote Check
-          </h2>
-          <p className="mt-1 text-xs text-ink-muted">
-            Got a technician estimate? Check objectively if it&apos;s worth fixing.
-          </p>
-
-          <div className="mt-4 space-y-3">
-            <div>
-              <label className="block text-xs font-bold text-ink mb-1.5">Repair Quote (₹)</label>
-              <input
-                type="number"
-                value={repairQuoteRs}
-                onChange={(e) => setRepairQuoteRs(e.target.value)}
-                className="bs-input tabular-nums"
-              />
-            </div>
-            <label className="flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer">
-              <input
-                type="checkbox"
-                checked={repeatFailure}
-                onChange={(e) => setRepeatFailure(e.target.checked)}
-                className="accent-brand-700"
-              />
-              This is a repeat failure inside 12 months
-            </label>
-          </div>
-
-          <div
-            className={`mt-4 rounded-2xl border p-4 ${
-              repairDecision.verdict === 'repair'
-                ? 'bg-tint-mint border-brand-200 text-brand-950'
-                : repairDecision.verdict === 'borderline'
-                ? 'bg-tint-cream border-amber-300/80 text-amber-950'
-                : 'bg-tint-coral border-rose-200 text-rose-950'
-            }`}
-          >
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-display text-sm font-extrabold">{repairDecision.headline}</span>
-              <span className="font-display text-xl font-extrabold tabular-nums">
-                {repairDecision.score}/100
-              </span>
-            </div>
-            <ul className="mt-2 list-disc pl-4 text-xs space-y-1">
-              {repairDecision.reasons.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
-          </div>
-
-          {assetAttachments.some((a) => a.data_url) && (
-            <div className="mt-5 pt-4 border-t border-line">
-              <div className="text-[11px] font-bold uppercase tracking-widest text-ink-subtle mb-2">
-                Attached Receipt Preview
-              </div>
+          {assetAttachments.some((a) => a.data_url) ? (
+            <div className="mt-4 space-y-3">
               {assetAttachments
                 .filter((a) => a.data_url)
                 .map((att) => (
-                  <img
-                    key={att.id}
-                    src={att.data_url}
-                    alt={att.file_name}
-                    className="max-h-60 rounded-2xl border border-line bg-canvas object-contain"
-                  />
+                  <figure key={att.id} className="space-y-2">
+                    <img
+                      src={att.data_url}
+                      alt={att.file_name}
+                      className="max-h-80 w-full rounded-md border border-line bg-canvas object-contain"
+                    />
+                    <figcaption className="text-xs text-ink-muted tabular-nums">
+                      {att.file_name} · {(att.size_bytes / 1024).toFixed(0)} KB
+                    </figcaption>
+                  </figure>
                 ))}
             </div>
+          ) : (
+            <div className="mt-4 rounded-md border border-line bg-canvas p-4">
+              <p className="text-sm font-semibold text-ink">
+                {asset.seller_name ?? 'Seller not recorded'}
+              </p>
+              <p className="mt-1 font-mono text-xs text-ink-muted">
+                {asset.gstin
+                  ? `GSTIN: ${asset.gstin} (${asset.gstin_valid ? 'Valid' : 'Check digits'})`
+                  : 'GSTIN not recorded'}
+              </p>
+              <div className="mt-3 pt-3 border-t border-line flex items-baseline justify-between gap-2 text-sm">
+                <span className="text-ink-muted truncate">{asset.name}</span>
+                <span className="font-bold text-ink tabular-nums shrink-0">
+                  {formatInrFromPaise(asset.amount_paise)}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-ink-muted">
+                {assetAttachments.length > 0
+                  ? `${assetAttachments.length} attachment(s) on file${assetAttachments[0]?.file_name ? ` (${assetAttachments[0].file_name})` : ''}.`
+                  : 'No photo or PDF attached yet.'}
+              </p>
+            </div>
           )}
-        </section>
-      </div>
+
+          {/* Primary Actions */}
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            <Link
+              to={`/app/something-broke?assetId=${encodeURIComponent(asset.id)}`}
+              className="bs-btn-lime"
+            >
+              Something broke
+            </Link>
+            <button type="button" onClick={handleStartClaim} className="bs-btn-secondary">
+              Open claim tracker
+            </button>
+            {matchingGuide && (
+              <Link to={`/guides/warranties/${matchingGuide.slug}`} className="bs-btn-secondary">
+                <FileText className="h-4 w-4" /> {matchingGuide.brand} contact
+              </Link>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Hairline Key-Value Ledger */}
+      <section aria-labelledby="details-heading">
+        <h2
+          id="details-heading"
+          className="pb-2 border-b border-line-strong text-[11px] font-bold uppercase tracking-widest text-secondary-text"
+        >
+          Bill details
+        </h2>
+        <dl className="divide-y divide-line border-b border-line bg-white">
+          <LedgerRow label="Amount paid" value={formatInrFromPaise(asset.amount_paise)} strong />
+          <LedgerRow label="Purchased" value={formatDisplayDate(asset.purchase_date)} />
+          <LedgerRow label="Warranty ends" value={formatDisplayDate(asset.warranty_expires_on)} />
+          <LedgerRow label="Day-300 cutoff" value={formatDisplayDate(ws.extendedCutoffDate)} />
+          <LedgerRow label="Invoice number" value={asset.invoice_number ?? 'Not set'} mono />
+          <LedgerRow label="Serial / IMEI" value={asset.serial_number ?? 'Not set'} mono />
+          <LedgerRow
+            label="Seller GSTIN"
+            value={
+              asset.gstin
+                ? `${asset.gstin} (${asset.gstin_valid ? 'Valid' : 'Check'})`
+                : 'Missing'
+            }
+            mono
+          />
+          <LedgerRow
+            label="Category"
+            value={ASSET_BENCHMARKS[asset.category]?.label ?? asset.category}
+          />
+          <LedgerRow
+            label="Cost per day so far"
+            value={`${formatInrFromPaise(health.costPerDayPaise)}/day (${health.ageMonths} of ${asset.expected_lifespan_months} mo)`}
+          />
+        </dl>
+
+        {readiness.flags.length > 0 && (
+          <div className="mt-4 divide-y divide-[#E5C56D] border border-[#E5C56D] rounded-lg bg-[#FFF9E6]">
+            {readiness.flags.map((f) => (
+              <div key={f.code} className="p-3.5 text-xs">
+                <p className="font-bold text-[#8A4B00]">{f.title}</p>
+                <p className="text-ink-muted mt-0.5">{f.action}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Reminders & Cutoffs */}
+      <section aria-labelledby="schedules-heading">
+        <h2
+          id="schedules-heading"
+          className="pb-2 border-b border-line-strong text-[11px] font-bold uppercase tracking-widest text-secondary-text"
+        >
+          Reminders &amp; cutoffs
+        </h2>
+        {assetLifecycles.length === 0 ? (
+          <p className="py-4 border-b border-line text-sm text-ink-muted">
+            No reminders attached yet.
+          </p>
+        ) : (
+          <ul className="divide-y divide-line border-b border-line bg-white">
+            {assetLifecycles.map((lc) => (
+              <li
+                key={lc.id}
+                className="flex items-center justify-between gap-3 py-3 px-4 text-sm"
+              >
+                <div className={lc.done_at ? 'line-through text-ink-muted' : 'text-ink'}>
+                  <p className="font-semibold">{lc.title}</p>
+                  <p className="text-xs text-ink-muted tabular-nums">
+                    Due {formatDisplayDate(lc.due_date)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleLifecycleDone(lc.id);
+                    showToast(lc.done_at ? 'Reminder reopened' : 'Reminder marked done');
+                  }}
+                  className="shrink-0 min-h-[38px] rounded-md border border-line-strong bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-secondary-text hover:text-secondary-text"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5 inline mr-1" />
+                  {lc.done_at ? 'Undo' : 'Done'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Repair vs. Replace Quote Check */}
+      <section className="bento-card p-5 space-y-4">
+        <div>
+          <h2 className="font-display text-base font-bold text-ink">
+            Repair vs. replace check
+          </h2>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            Enter a service estimate to compare against age and replacement cost.
+          </p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="repair-quote" className="block text-xs font-semibold text-ink mb-1">
+              Repair quote (₹)
+            </label>
+            <input
+              id="repair-quote"
+              type="number"
+              value={repairQuoteRs}
+              onChange={(e) => setRepairQuoteRs(e.target.value)}
+              className="bs-input tabular-nums"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-ink sm:pt-6 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={repeatFailure}
+              onChange={(e) => setRepeatFailure(e.target.checked)}
+              className="h-4 w-4 accent-[#005B85]"
+            />
+            Repeat failure inside 12 months
+          </label>
+        </div>
+
+        <div
+          className={`rounded-md border p-4 ${
+            repairDecision.verdict === 'repair'
+              ? 'bg-[#DCFAF0] border-[#006644]/30 text-[#061820]'
+              : repairDecision.verdict === 'borderline'
+              ? 'bg-[#FFF9E6] border-[#E5C56D] text-[#061820]'
+              : 'bg-[#FCE8EA] border-[#F2BAC0] text-[#061820]'
+          }`}
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="font-display text-sm font-bold">{repairDecision.headline}</span>
+            <span className="font-display text-lg font-bold tabular-nums">
+              {repairDecision.score}/100
+            </span>
+          </div>
+          <ul className="mt-2 list-disc pl-4 text-xs text-ink-muted space-y-1">
+            {repairDecision.reasons.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </div>
+      </section>
     </div>
   );
 }
 
-function MetaRow({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+function LedgerRow({
+  label,
+  value,
+  mono = false,
+  strong = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+  strong?: boolean;
+}) {
   return (
-    <div className="rounded-xl bg-canvas/60 px-3 py-2">
-      <dt className="text-[10px] font-bold uppercase tracking-wider text-ink-subtle">{label}</dt>
-      <dd className={`mt-0.5 font-bold text-ink break-all ${mono ? 'font-mono text-xs' : 'text-xs sm:text-sm'}`}>
+    <div className="flex items-baseline justify-between gap-4 py-3 px-4">
+      <dt className="text-xs sm:text-sm text-ink-muted shrink-0">{label}</dt>
+      <dd
+        className={`text-right break-all tabular-nums ${
+          mono ? 'font-mono text-xs sm:text-[13px]' : 'text-sm'
+        } ${strong ? 'font-bold text-ink' : 'font-semibold text-ink'}`}
+      >
         {value}
       </dd>
     </div>

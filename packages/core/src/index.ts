@@ -11,3 +11,4 @@ export * from './complaintPdf.js';
 export * from './vaultSchema.js';
 export * from './emailIngest.js';
 export * from './reminders.js';
+export * from './designTokens.js';

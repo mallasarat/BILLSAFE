@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,7 +55,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -64,22 +64,40 @@ import `in`.billsafe.app.core.ReadinessStatus
 import `in`.billsafe.app.core.WarrantyStatus
 import `in`.billsafe.app.ui.theme.BillSafeColors
 
-/** No-op in Minimalist Swiss (kept for call-site compatibility across secondary screens). */
+/** No-op in Direction A (flat archival paper surfaces, zero hard offset shadows). */
 fun Modifier.hardOffsetShadow(
     color: Color = BillSafeColors.Ink,
-    cornerRadius: Dp = 2.dp,
+    cornerRadius: Dp = 8.dp,
     offsetX: Dp = 0.dp,
     offsetY: Dp = 0.dp
 ): Modifier = this
 
-/** No-op in Minimalist Swiss — pure gallery alabaster canvas with zero dot-grid clutter. */
+/** No-op in Direction A — calm neutral canvas. */
 fun Modifier.popDotGrid(
     dotColor: Color = Color.Transparent,
     spacing: Dp = 20.dp,
     dotRadius: Dp = 1.dp
 ): Modifier = this
 
-/** Whisper-thin Swiss horizontal grid rule. */
+/** Exact 4-stop 10% signal hairline (#00FFFF | #00AEFF | #00DE94 | #00FF52). */
+@Composable
+fun SignalStripeBar(
+    modifier: Modifier = Modifier,
+    height: Dp = 4.dp
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+    ) {
+        Box(Modifier.weight(2f).fillMaxHeight().background(BillSafeColors.SignalCyan))
+        Box(Modifier.weight(2f).fillMaxHeight().background(BillSafeColors.SignalBlue))
+        Box(Modifier.weight(1f).fillMaxHeight().background(BillSafeColors.SignalMint))
+        Box(Modifier.weight(1f).fillMaxHeight().background(BillSafeColors.SignalGreenRaw))
+    }
+}
+
+/** Crisp horizontal hairline divider. */
 @Composable
 fun SwissRule(
     modifier: Modifier = Modifier,
@@ -94,7 +112,7 @@ fun SwissRule(
     )
 }
 
-/** Minimalist Swiss section header: quiet monospaced index (`01`) + clean title + subtle trailing label. */
+/** Clean section header using Direction A SecondaryText (#005B85). */
 @Composable
 fun SwissSectionHeader(
     index: String,
@@ -113,29 +131,20 @@ fun SwissSectionHeader(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = index,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.6.sp,
-                color = BillSafeColors.SignalRed
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                color = BillSafeColors.SecondaryText
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 text = title.uppercase(),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.1.sp,
-                color = BillSafeColors.InkMuted
+                style = MaterialTheme.typography.labelMedium,
+                color = BillSafeColors.SecondaryText
             )
         }
         if (trailing != null) {
             Text(
-                text = trailing.uppercase(),
-                fontFamily = FontFamily.Monospace,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 0.7.sp,
+                text = trailing,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = trailingColor
             )
         }
@@ -143,11 +152,8 @@ fun SwissSectionHeader(
 }
 
 /**
- * Minimalist Swiss "Verified Pocket Vault" Logo Mark.
- *
- * Crisp carbon-black tile with a stark white bill peeking above an alabaster pocket,
- * a single Swiss Signal Red registration square, and a calm emerald verification check.
- * Flat, geometric, timeless, and completely shadow-free.
+ * BillSafe Brand Mark — Direction A (matches Web BrandMark.tsx 1:1).
+ * Deep #07222E tile with flat #00AEFF bill-shield, #00FFFF folded corner, and #061820 check.
  */
 @Composable
 fun BillSafeMark(
@@ -156,75 +162,70 @@ fun BillSafeMark(
     showShadow: Boolean = false
 ) {
     Canvas(modifier = modifier.size(size)) {
-        val u = this.size.minDimension / 100f
-        val strokeW = (4.8f * u).coerceAtLeast(1.3.dp.toPx())
-        val tileRad = 14f * u
+        val u = this.size.minDimension / 64f
+        val strokeW = (5.2f * u).coerceAtLeast(1.4.dp.toPx())
 
-        // Clean carbon black base tile
         drawRoundRect(
-            color = BillSafeColors.Ink,
+            color = BillSafeColors.Header,
             topLeft = Offset.Zero,
-            size = Size(100f * u, 100f * u),
-            cornerRadius = CornerRadius(tileRad, tileRad)
+            size = Size(64f * u, 64f * u),
+            cornerRadius = CornerRadius(12f * u, 12f * u)
         )
 
-        // Subtle stone peeking bill sheet
-        drawRoundRect(
-            color = Color(0xFFE5E5DF),
-            topLeft = Offset(24f * u, 18f * u),
-            size = Size(52f * u, 32f * u),
-            cornerRadius = CornerRadius(3f * u, 3f * u)
-        )
+        val shield = Path().apply {
+            moveTo(21.5f * u, 12f * u)
+            lineTo(36f * u, 12f * u)
+            lineTo(48f * u, 24f * u)
+            lineTo(48f * u, 32f * u)
+            cubicTo(48f * u, 43f * u, 40.5f * u, 49f * u, 32f * u, 52.5f * u)
+            cubicTo(23.5f * u, 49f * u, 16f * u, 43f * u, 16f * u, 32f * u)
+            lineTo(16f * u, 17.5f * u)
+            cubicTo(16f * u, 14.46f * u, 18.46f * u, 12f * u, 21.5f * u, 12f * u)
+            close()
+        }
+        drawPath(path = shield, color = BillSafeColors.SignalBlue)
 
-        // Swiss Signal Red registration dot (tiny square)
-        drawRect(
-            color = BillSafeColors.SignalRed,
-            topLeft = Offset(61f * u, 24f * u),
-            size = Size(9f * u, 9f * u)
-        )
+        val ear = Path().apply {
+            moveTo(36f * u, 12f * u)
+            lineTo(36f * u, 20f * u)
+            cubicTo(36f * u, 22.21f * u, 37.79f * u, 24f * u, 40f * u, 24f * u)
+            lineTo(48f * u, 24f * u)
+            close()
+        }
+        drawPath(path = ear, color = BillSafeColors.SignalCyan)
 
-        // Crisp white vault pocket
-        drawRoundRect(
-            color = Color.White,
-            topLeft = Offset(18f * u, 38f * u),
-            size = Size(64f * u, 44f * u),
-            cornerRadius = CornerRadius(4f * u, 4f * u)
-        )
-
-        // Precision checkmark inside pocket
         val checkPath = Path().apply {
-            moveTo(39f * u, 60f * u)
-            lineTo(46.8f * u, 67.8f * u)
-            lineTo(61.5f * u, 52.5f * u)
+            moveTo(24.2f * u, 33.4f * u)
+            lineTo(29.6f * u, 38.8f * u)
+            lineTo(40.4f * u, 27.8f * u)
         }
         drawPath(
             path = checkPath,
-            color = BillSafeColors.Emerald,
+            color = BillSafeColors.Ink,
             style = Stroke(
-                width = strokeW * 1.15f,
-                cap = StrokeCap.Square,
-                join = StrokeJoin.Miter
+                width = strokeW,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
             )
         )
     }
 }
 
-/** Clean flat Swiss container with whisper-thin 1.dp hairline border (zero shadow). */
+/** Calm white paper sheet with crisp hairline border (zero shadow). */
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
     containerColor: Color = BillSafeColors.Surface,
-    borderColor: Color = BillSafeColors.LineSoft,
-    cornerRadius: Dp = 4.dp,
+    borderColor: Color = BillSafeColors.LineStrong,
+    cornerRadius: Dp = 10.dp,
     contentPadding: Dp = 16.dp,
     popShadow: Boolean = false,
     shadowColor: Color = Color.Transparent,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val effectiveRadius = if (cornerRadius > 4.dp) 4.dp else cornerRadius
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(effectiveRadius),
+        shape = RoundedCornerShape(cornerRadius),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -233,83 +234,105 @@ fun SectionCard(
     }
 }
 
-/** Light-only Minimalist Swiss hero surface: clean white slab with hairline rule (zero dark bg). */
+/**
+ * Light paper hero sheet with exact 4-stop 10% signal hairline on top.
+ * Keeps existing call-sites passing dark ink text 100% readable (17.18:1).
+ */
 @Composable
 fun DarkHeroCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 4.dp,
+    cornerRadius: Dp = 12.dp,
     contentPadding: Dp = 20.dp,
     accentShadow: Color = Color.Transparent,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val effectiveRadius = if (cornerRadius > 4.dp) 4.dp else cornerRadius
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(effectiveRadius),
+        shape = RoundedCornerShape(cornerRadius),
         colors = CardDefaults.cardColors(containerColor = BillSafeColors.Surface),
-        border = BorderStroke(1.dp, BillSafeColors.LineSoft),
+        border = BorderStroke(1.dp, BillSafeColors.LineStrong),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp)
-                .background(BillSafeColors.Ink)
-        )
+        SignalStripeBar(height = 4.dp)
         Column(modifier = Modifier.padding(contentPadding), content = content)
     }
 }
 
-/** Crisp flat Minimalist Swiss button — carbon black primary or hairline secondary. */
+/**
+ * 30% Secondary dark ink header anchor (#07222E) with exact 4-stop 10% signal stripe.
+ * Use explicitly with white / SignalCyan / HeaderMuted text for AAA contrast.
+ */
+@Composable
+fun SignalHeaderCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 12.dp,
+    contentPadding: Dp = 20.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(cornerRadius),
+        colors = CardDefaults.cardColors(containerColor = BillSafeColors.Header),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(modifier = Modifier.padding(contentPadding), content = content)
+        SignalStripeBar(height = 4.dp)
+    }
+}
+
+/** Crisp flat button with guaranteed WCAG AA/AAA foreground contrast and 44.dp+ touch target. */
 @Composable
 fun PopButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = BillSafeColors.Ink,
-    contentColor: Color = Color.White,
+    containerColor: Color = BillSafeColors.SignalBlue,
+    contentColor: Color = BillSafeColors.Ink,
     shadowColor: Color = Color.Transparent,
-    cornerRadius: Dp = 3.dp,
+    cornerRadius: Dp = 8.dp,
     enabled: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val effectiveRadius = if (cornerRadius > 4.dp) 3.dp else cornerRadius
-    val shape = RoundedCornerShape(effectiveRadius)
+    val shape = RoundedCornerShape(cornerRadius)
 
     val pressAlpha by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.82f else 1f,
+        targetValue = if (pressed && enabled) 0.85f else 1f,
         animationSpec = tween(durationMillis = 80),
-        label = "swissBtnAlpha"
+        label = "btnAlpha"
     )
 
     val resolvedBg = if (!enabled) BillSafeColors.SurfaceMuted else containerColor
     val resolvedFg = when {
         !enabled -> BillSafeColors.InkSubtle
-        resolvedBg == BillSafeColors.Ink -> Color.White
+        resolvedBg == BillSafeColors.Header || resolvedBg == BillSafeColors.Ink -> Color.White
         resolvedBg == BillSafeColors.SignalRed -> Color.White
         resolvedBg == BillSafeColors.Emerald -> Color.White
+        resolvedBg == BillSafeColors.SignalBlue ||
+            resolvedBg == BillSafeColors.SignalMint ||
+            resolvedBg == BillSafeColors.SignalCyan ||
+            resolvedBg == BillSafeColors.SignalGreenRaw -> BillSafeColors.Ink
+        resolvedBg == BillSafeColors.SecondaryTint -> BillSafeColors.SecondaryText
         else -> contentColor
     }
-    val hasHairline = resolvedBg == Color.White ||
-        resolvedBg == BillSafeColors.Surface ||
-        resolvedBg == BillSafeColors.Canvas ||
-        resolvedBg == BillSafeColors.SurfaceMuted ||
-        resolvedBg == BillSafeColors.PopLime
+    val borderColor = when {
+        !enabled -> BillSafeColors.LineSoft
+        resolvedBg == BillSafeColors.SecondaryTint -> BillSafeColors.SecondaryText
+        resolvedBg == Color.White ||
+            resolvedBg == BillSafeColors.Surface ||
+            resolvedBg == BillSafeColors.Canvas ||
+            resolvedBg == BillSafeColors.SurfaceMuted -> BillSafeColors.LineStrong
+        else -> null
+    }
 
     Box(
         modifier = modifier
+            .defaultMinSize(minHeight = 44.dp)
             .graphicsLayer { alpha = if (enabled) pressAlpha else 0.7f }
             .clip(shape)
             .background(resolvedBg, shape)
-            .then(
-                if (hasHairline) Modifier.border(
-                    1.dp,
-                    if (enabled) BillSafeColors.LineStrong else BillSafeColors.LineSoft,
-                    shape
-                ) else Modifier
-            )
+            .then(if (borderColor != null) Modifier.border(1.dp, borderColor, shape) else Modifier)
             .clickable(
                 enabled = enabled,
                 interactionSource = interaction,
@@ -329,31 +352,36 @@ fun PopButton(
     }
 }
 
-/** Quiet Swiss metadata tag with optional status dot (flat, hairline, no shadow). */
+/** Quiet flat tag with high-contrast label. */
 @Composable
 fun StickerBadge(
     text: String,
-    background: Color = BillSafeColors.Surface,
+    background: Color = BillSafeColors.SurfaceMuted,
     contentColor: Color = BillSafeColors.InkMuted,
     dotColor: Color? = null,
     rotationDegrees: Float = 0f,
     modifier: Modifier = Modifier
 ) {
-    val isDarkBg = background == BillSafeColors.SignalRed || background == BillSafeColors.Ink
-    val resolvedFg = if (isDarkBg) Color.White else contentColor
+    val resolvedFg = when (background) {
+        BillSafeColors.SignalRed, BillSafeColors.Header, BillSafeColors.Ink -> Color.White
+        BillSafeColors.SignalBlue, BillSafeColors.SignalMint, BillSafeColors.SignalCyan -> BillSafeColors.Ink
+        else -> contentColor
+    }
     val borderColor = when (background) {
         BillSafeColors.SignalRed -> BillSafeColors.SignalRed
+        BillSafeColors.SignalMint, BillSafeColors.SignalBlue -> Color.Transparent
         BillSafeColors.EmeraldSoft -> BillSafeColors.EmeraldBorder
+        BillSafeColors.WarningSoft -> BillSafeColors.WarningBorder
         BillSafeColors.SignalRedSoft -> BillSafeColors.SignalRedBorder
-        BillSafeColors.Ink -> BillSafeColors.Ink
+        BillSafeColors.Header, BillSafeColors.Ink -> background
         else -> BillSafeColors.LineSoft
     }
-    val shape = RoundedCornerShape(2.dp)
+    val shape = RoundedCornerShape(4.dp)
     Row(
         modifier = modifier
             .background(background, shape)
             .border(1.dp, borderColor, shape)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (dotColor != null) {
@@ -365,11 +393,8 @@ fun StickerBadge(
             Spacer(Modifier.width(5.dp))
         }
         Text(
-            text = text.uppercase(),
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.7.sp,
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = resolvedFg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -384,15 +409,15 @@ fun TintedIconBadge(
     tint: Color,
     size: Dp = 36.dp,
     iconSize: Dp = 18.dp,
-    cornerRadius: Dp = 3.dp,
+    cornerRadius: Dp = 8.dp,
     outlined: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(if (cornerRadius > 4.dp) 3.dp else cornerRadius)
+    val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
             .size(size)
-            .background(BillSafeColors.SurfaceMuted, shape)
+            .background(BillSafeColors.SecondaryTint, shape)
             .then(
                 if (outlined) Modifier.border(1.dp, BillSafeColors.LineSoft, shape)
                 else Modifier
@@ -402,7 +427,7 @@ fun TintedIconBadge(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = BillSafeColors.Ink,
+            tint = BillSafeColors.SecondaryText,
             modifier = Modifier.size(iconSize)
         )
     }
@@ -417,28 +442,25 @@ fun PillBadge(
     dotColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(2.dp)
+    val shape = RoundedCornerShape(4.dp)
     Row(
         modifier = modifier
             .background(background, shape)
             .border(1.dp, border, shape)
-            .padding(horizontal = 6.dp, vertical = 2.5.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (dotColor != null) {
             Box(
                 modifier = Modifier
-                    .size(4.5.dp)
+                    .size(5.dp)
                     .background(dotColor, CircleShape)
             )
             Spacer(Modifier.width(4.dp))
         }
         Text(
-            text = text.uppercase(),
-            fontFamily = FontFamily.Monospace,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.6.sp,
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -457,25 +479,25 @@ private data class BadgeStyle(
 fun WarrantyBadge(status: WarrantyStatus, label: String, modifier: Modifier = Modifier) {
     val style = when (status) {
         WarrantyStatus.COVERED -> BadgeStyle(
-            BillSafeColors.EmeraldSoft,
-            BillSafeColors.EmeraldBorder,
-            BillSafeColors.EmeraldDeep,
-            BillSafeColors.Emerald
+            BillSafeColors.SignalMint,
+            Color.Transparent,
+            BillSafeColors.Ink,
+            null
         )
         WarrantyStatus.EXPIRING_SOON -> BadgeStyle(
+            BillSafeColors.WarningSoft,
+            BillSafeColors.WarningBorder,
+            BillSafeColors.WarningText,
+            null
+        )
+        WarrantyStatus.EXPIRED -> BadgeStyle(
             BillSafeColors.SignalRedSoft,
             BillSafeColors.SignalRedBorder,
             BillSafeColors.SignalRed,
-            BillSafeColors.SignalRed
-        )
-        WarrantyStatus.EXPIRED -> BadgeStyle(
-            BillSafeColors.SurfaceMuted,
-            BillSafeColors.LineSoft,
-            BillSafeColors.InkMuted,
             null
         )
         WarrantyStatus.UNKNOWN -> BadgeStyle(
-            BillSafeColors.Surface,
+            BillSafeColors.SurfaceMuted,
             BillSafeColors.LineSoft,
             BillSafeColors.InkMuted,
             null
@@ -497,7 +519,7 @@ fun ReadinessBadge(status: ReadinessStatus, score: Int, modifier: Modifier = Mod
         ReadinessStatus.READY -> BadgeStyle(
             BillSafeColors.EmeraldSoft,
             BillSafeColors.EmeraldBorder,
-            BillSafeColors.EmeraldDeep,
+            BillSafeColors.Emerald,
             null
         )
         ReadinessStatus.REVIEW -> BadgeStyle(
@@ -523,16 +545,17 @@ fun ReadinessBadge(status: ReadinessStatus, score: Int, modifier: Modifier = Mod
     )
 }
 
-/** Razor-thin flat Swiss progress bar (3.dp default, zero heavy outline). */
+/** Clean flat lifespan progress bar (4.dp). */
 @Composable
 fun AnimatedLifespanBar(
     percent: Int,
     modifier: Modifier = Modifier,
-    height: Dp = 3.dp,
+    height: Dp = 4.dp,
     trackColor: Color = BillSafeColors.LineSoft,
     fillColor: Color = when {
         percent >= 80 -> BillSafeColors.SignalRed
-        else -> BillSafeColors.Emerald
+        percent >= 60 -> BillSafeColors.WarningText
+        else -> BillSafeColors.SignalMint
     }
 ) {
     val targetFraction = (percent / 100f).coerceIn(0f, 1f)
@@ -542,14 +565,14 @@ fun AnimatedLifespanBar(
     }
     val progress by animateFloatAsState(
         targetValue = animatedTarget,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-        label = "swissBar"
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "lifespanBar"
     )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .background(trackColor, RectangleShape)
+            .background(trackColor, RoundedCornerShape(2.dp))
     ) {
         Box(
             modifier = Modifier
@@ -559,7 +582,7 @@ fun AnimatedLifespanBar(
                     scaleX = progress.coerceAtLeast(if (percent > 0) 0.03f else 0f)
                     transformOrigin = TransformOrigin(0f, 0.5f)
                 }
-                .background(fillColor, RectangleShape)
+                .background(fillColor, RoundedCornerShape(2.dp))
         )
     }
 }
@@ -570,16 +593,16 @@ fun StatTile(
     value: String,
     subtitle: String,
     icon: ImageVector,
-    tint: Color = BillSafeColors.InkMuted,
+    tint: Color = BillSafeColors.SecondaryText,
     containerColor: Color = BillSafeColors.Surface,
-    borderColor: Color = BillSafeColors.LineSoft,
+    borderColor: Color = BillSafeColors.LineStrong,
     modifier: Modifier = Modifier
 ) {
     SectionCard(
         modifier = modifier,
         containerColor = containerColor,
         borderColor = borderColor,
-        cornerRadius = 4.dp,
+        cornerRadius = 10.dp,
         contentPadding = 14.dp
     ) {
         Row(
@@ -588,7 +611,7 @@ fun StatTile(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = label.uppercase(),
+                text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = BillSafeColors.InkMuted
             )
@@ -599,12 +622,11 @@ fun StatTile(
                 modifier = Modifier.size(14.dp)
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.titleLarge.copy(
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 fontFeatureSettings = "tnum"
             ),
             color = BillSafeColors.Ink,

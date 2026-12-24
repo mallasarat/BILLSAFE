@@ -150,8 +150,9 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            val lockSettings by viewModel.cloudSettings.collectAsState()
             BillSafeTheme {
-                if (!appUnlocked && viewModel.cloudSettings.value.appLockEnabled) {
+                if (!appUnlocked && lockSettings.appLockEnabled) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -334,7 +335,7 @@ private fun BillSafeRootApp(
                                         modifier = Modifier
                                             .padding(start = 3.dp, top = 7.dp)
                                             .size(5.dp)
-                                            .background(BillSafeColors.SignalRed)
+                                            .background(BillSafeColors.SignalBlue)
                                     )
                                 }
                             },
@@ -345,19 +346,16 @@ private fun BillSafeRootApp(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(6.dp)
+                                            .size(7.dp)
                                             .background(
-                                                if (cloudConfig.isSyncing) BillSafeColors.PopOrange else BillSafeColors.Emerald,
+                                                if (cloudConfig.isSyncing) BillSafeColors.WarningText else BillSafeColors.SignalGreenRaw,
                                                 androidx.compose.foundation.shape.CircleShape
                                             )
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (cloudConfig.isSyncing) "SYNCING" else "SYNCED",
-                                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        letterSpacing = 0.8.sp,
+                                        text = if (cloudConfig.isSyncing) "Syncing" else "Synced",
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = BillSafeColors.InkMuted
                                     )
                                 }
@@ -737,30 +735,30 @@ private fun FloatingBottomDock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height(64.dp)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            DockTab(item = home, shortLabel = "HOME", selected = currentRoute == home.route, onClick = { onNavigate(home.route) }, modifier = Modifier.weight(1f))
-            DockTab(item = vault, shortLabel = "BILLS", selected = currentRoute == vault.route, onClick = { onNavigate(vault.route) }, modifier = Modifier.weight(1f))
+            DockTab(item = home, shortLabel = "Home", selected = currentRoute == home.route, onClick = { onNavigate(home.route) }, modifier = Modifier.weight(1f))
+            DockTab(item = vault, shortLabel = "Bills", selected = currentRoute == vault.route, onClick = { onNavigate(vault.route) }, modifier = Modifier.weight(1f))
             Box(
                 modifier = Modifier
                     .padding(horizontal = 6.dp)
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(if (addSelected) BillSafeColors.SignalRed else BillSafeColors.Ink)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (addSelected) BillSafeColors.SignalMint else BillSafeColors.SignalBlue)
                     .clickable { onNavigate(BillSafeRoutes.ADD) },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (addSelected) Icons.Rounded.Close else Icons.Rounded.Add,
-                    contentDescription = "Add Bill",
-                    tint = Color.White,
-                    modifier = Modifier.size(21.dp)
+                    contentDescription = "Add bill",
+                    tint = BillSafeColors.Ink,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            DockTab(item = analyzer, shortLabel = "ANALYZE", selected = currentRoute == analyzer.route, onClick = { onNavigate(analyzer.route) }, modifier = Modifier.weight(1f))
-            DockTab(item = settings, shortLabel = "SETTINGS", selected = currentRoute == settings.route, onClick = { onNavigate(settings.route) }, modifier = Modifier.weight(1f))
+            DockTab(item = analyzer, shortLabel = "Analyze", selected = currentRoute == analyzer.route, onClick = { onNavigate(analyzer.route) }, modifier = Modifier.weight(1f))
+            DockTab(item = settings, shortLabel = "Settings", selected = currentRoute == settings.route, onClick = { onNavigate(settings.route) }, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -775,31 +773,31 @@ private fun DockTab(
 ) {
     Column(
         modifier = modifier
-            .height(60.dp)
+            .height(64.dp)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Box(
             modifier = Modifier
-                .width(26.dp)
-                .height(2.dp)
-                .background(if (selected) BillSafeColors.Ink else Color.Transparent)
+                .width(34.dp)
+                .height(3.dp)
+                .background(if (selected) BillSafeColors.SignalBlue else Color.Transparent)
         )
         Icon(
             imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
             contentDescription = item.label,
-            tint = if (selected) BillSafeColors.Ink else BillSafeColors.InkSubtle,
-            modifier = Modifier.size(19.dp)
+            tint = if (selected) BillSafeColors.SecondaryText else BillSafeColors.InkMuted,
+            modifier = Modifier.size(20.dp)
         )
         Text(
             text = shortLabel,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                fontSize = 8.5.sp,
-                letterSpacing = 0.6.sp
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 10.5.sp,
+                letterSpacing = 0.sp
             ),
-            color = if (selected) BillSafeColors.Ink else BillSafeColors.InkSubtle,
+            color = if (selected) BillSafeColors.SecondaryText else BillSafeColors.InkMuted,
             maxLines = 1
         )
         Spacer(Modifier.height(6.dp))

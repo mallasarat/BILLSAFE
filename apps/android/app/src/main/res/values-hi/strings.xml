@@ -17,4 +17,15 @@
     <string name="language_label">भाषा</string>
     <string name="export_json">JSON बैकअप एक्सपोर्ट</string>
     <string name="restore_json">JSON बैकअप रीस्टोर</string>
+    <string name="home_attention_title">जिस पर ध्यान देना है</string>
+    <string name="home_household_file">घरेलू फ़ाइल</string>
+    <string name="home_add_bill">बिल जोड़ें</string>
+    <string name="home_all_bills">सभी बिल</string>
+    <string name="home_empty_title">अभी कोई बिल नहीं है</string>
+    <string name="home_empty_body">वारंटी और रिमाइंडर (IST) ट्रैक करने के लिए बिल की फ़ोटो या PDF जोड़ें।</string>
+    <string name="home_section_due">आने वाले रिमाइंडर</string>
+    <string name="home_section_recent">हाल ही में जोड़े गए</string>
+    <string name="home_section_tools">संदर्भ और टूल</string>
+    <string name="home_warranty_ends">वारंटी समाप्त: %1$s</string>
+    <string name="home_mark_done">पूरा हुआ</string>
 </resources>

@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { m } from 'framer-motion';
-import { AlertTriangle, Camera, CheckCircle2, FileUp, Loader2, RotateCw } from 'lucide-react';
+import { Camera, Check, FileUp, Loader2, RotateCw } from 'lucide-react';
 import {
   ASSET_BENCHMARKS,
   type AssetCategory,
   addDays,
   computeWarrantyExpiry,
+  formatDisplayDate,
   getPresetsForCategory,
   getTodayIstIso,
   parseIndianInvoiceText,
@@ -16,8 +16,9 @@ import {
 import { compressAndRotateImage } from '../lib/imageCompress';
 import { extractPdfText } from '../lib/pdfExtract';
 import { useBillSafe } from '../lib/store';
-import { BS_EASE, MorphButton, type MorphStatus } from '../components/ui/MotionPrimitives';
 import { useToast } from '../components/ui/Toast';
+
+type AddStep = 1 | 2 | 3;
 
 export function AddAssetPage() {
   const navigate = useNavigate();
@@ -29,6 +30,7 @@ export function AddAssetPage() {
   const sharedTitle = params.get('title') ?? '';
   const sharedText = params.get('text') ?? '';
 
+  const [step, setStep] = useState<AddStep>(isFromShare ? 2 : 1);
   const [name, setName] = useState(sharedTitle);
   const [brand, setBrand] = useState('');
   const [category, setCategory] = useState<AssetCategory>('ac');
@@ -42,6 +44,7 @@ export function AddAssetPage() {
   const [notes, setNotes] = useState(sharedText);
   const [selectedPresetIds, setSelectedPresetIds] = useState<string[]>([]);
 
+  const [uncertainFields, setUncertainFields] = useState<string[]>([]);
   const [rawFile, setRawFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [compressedBlob, setCompressedBlob] = useState<Blob | null>(null);
@@ -50,22 +53,33 @@ export function AddAssetPage() {
   const [extractedText, setExtractedText] = useState('');
   const [extracting, setExtracting] = useState(false);
   const [extractNote, setExtractNote] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<MorphStatus>('idle');
+  const [saving, setSaving] = useState(false);
 
   const gstinResult = gstin.trim() ? validateGstin(gstin) : null;
-  const presets = getPresetsForCategory(category).filter((p) => p.kind !== 'extended_warranty_cutoff');
+  const presets = getPresetsForCategory(category).filter(
+    (p) => p.kind !== 'extended_warranty_cutoff'
+  );
 
   useEffect(() => {
     const bm = ASSET_BENCHMARKS[category];
     setWarrantyMonths(String(bm.defaultWarrantyMonths));
   }, [category]);
 
+  const warrantyExpiry = computeWarrantyExpiry(
+    purchaseDate || null,
+    Math.max(0, Number(warrantyMonths) || 0)
+  );
+
+  const markFieldChecked = (field: string) => {
+    setUncertainFields((prev) => prev.filter((f) => f !== field));
+  };
+
   const handleFileChange = async (file: File | null) => {
     if (!file) return;
     setRawFile(file);
     setRotation(0);
     setExtractNote(null);
+    setUncertainFields([]);
 
     if (file.type === 'application/pdf') {
       setPreviewUrl(null);
@@ -77,24 +91,45 @@ export function AddAssetPage() {
         setExtractedText(text);
         if (text.length > 30) {
           const parsed = parseIndianInvoiceText(text);
+          const flagged: string[] = [];
           if (parsed.sellerName && !sellerName) setSellerName(parsed.sellerName);
           if (parsed.brand && !brand) setBrand(parsed.brand);
           if (parsed.category !== 'other') setCategory(parsed.category);
           if (parsed.invoiceNumber && !invoiceNumber) setInvoiceNumber(parsed.invoiceNumber);
           if (parsed.gstin && !gstin) setGstin(parsed.gstin);
           if (parsed.purchaseDate) setPurchaseDate(parsed.purchaseDate);
-          if (parsed.amountPaise && !amountRs) setAmountRs(String(Math.round(parsed.amountPaise / 100)));
-          if (parsed.serialNumber && !serialNumber) setSerialNumber(parsed.serialNumber);
-          if (!name && parsed.brand) setName(`${parsed.brand} ${ASSET_BENCHMARKS[parsed.category].label}`);
-          setExtractNote(`Auto-filled from digital PDF (${parsed.confidence}% match). Verify below.`);
-          showToast('Invoice auto-filled from PDF!');
+          if (parsed.amountPaise && !amountRs) {
+            setAmountRs(String(Math.round(parsed.amountPaise / 100)));
+            if (parsed.confidence < 80) flagged.push('amount');
+          } else if (!parsed.amountPaise) {
+            flagged.push('amount');
+          }
+          if (parsed.serialNumber && !serialNumber) {
+            setSerialNumber(parsed.serialNumber);
+          } else if (!parsed.serialNumber) {
+            flagged.push('serial');
+          }
+          if (!name && parsed.brand) {
+            setName(`${parsed.brand} ${ASSET_BENCHMARKS[parsed.category].label}`);
+          } else if (!name) {
+            flagged.push('name');
+          }
+          setUncertainFields(flagged);
+          setExtractNote(
+            flagged.length > 0
+              ? `Read PDF (${parsed.confidence}% match). Please check ${flagged.length} highlighted field${flagged.length === 1 ? '' : 's'}.`
+              : `Read PDF (${parsed.confidence}% match). Review the fields below.`
+          );
         } else {
-          setExtractNote('Scanned PDF attached — fill in key fields below and save.');
+          setUncertainFields(['name', 'amount', 'serial']);
+          setExtractNote('Scanned PDF attached. Please fill in the highlighted fields below.');
         }
       } catch {
-        setExtractNote('Could not read PDF text locally — file is attached.');
+        setUncertainFields(['name', 'amount']);
+        setExtractNote('Could not read PDF text locally. File is attached — enter details below.');
       } finally {
         setExtracting(false);
+        setStep(2);
       }
       return;
     }
@@ -103,8 +138,11 @@ export function AddAssetPage() {
     setCompressedBlob(compressed.blob);
     setCompressedSize(compressed.sizeBytes);
     setPreviewUrl(compressed.dataUrl);
-    setExtractNote(`Compressed to ${(compressed.sizeBytes / 1024).toFixed(0)} KB WebP. Tap Rotate if sideways.`);
-    showToast({ message: `Image shrunk to ${(compressed.sizeBytes / 1024).toFixed(0)} KB`, tone: 'info' });
+    setUncertainFields(['name', 'amount', 'serial']);
+    setExtractNote(
+      `Photo attached (${(compressed.sizeBytes / 1024).toFixed(0)} KB). Enter or confirm the highlighted details below.`
+    );
+    setStep(2);
   };
 
   const handleRotate = async () => {
@@ -118,16 +156,16 @@ export function AddAssetPage() {
   };
 
   const togglePreset = (id: string) => {
-    setSelectedPresetIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setSelectedPresetIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaveStatus('loading');
+  const handleSave = async () => {
+    setSaving(true);
     try {
       const bm = ASSET_BENCHMARKS[category];
       const wMonths = Math.max(0, Number(warrantyMonths) || 0);
-      const warrantyExpiry = computeWarrantyExpiry(purchaseDate || null, wMonths);
       const today = getTodayIstIso();
 
       const extraLifecycles = selectedPresetIds
@@ -154,7 +192,11 @@ export function AddAssetPage() {
         warranty_expires_on: warrantyExpiry,
         expected_lifespan_months: bm.expectedLifespanMonths,
         serial_number: serialNumber.trim() || null,
-        ingest_source: isFromShare ? 'share' : rawFile?.type.startsWith('image/') ? 'camera' : 'upload',
+        ingest_source: isFromShare
+          ? 'share'
+          : rawFile?.type.startsWith('image/')
+          ? 'camera'
+          : 'upload',
         notes: notes.trim() || null,
         attachment:
           rawFile && compressedBlob
@@ -164,7 +206,8 @@ export function AddAssetPage() {
                   rawFile.type === 'application/pdf'
                     ? rawFile.name
                     : `${rawFile.name.replace(/\.[^.]+$/, '')}.webp`,
-                mime_type: rawFile.type === 'application/pdf' ? 'application/pdf' : 'image/webp',
+                mime_type:
+                  rawFile.type === 'application/pdf' ? 'application/pdf' : 'image/webp',
                 size_bytes: compressedSize ?? compressedBlob.size,
                 data_url: previewUrl ?? undefined,
                 extracted_text: extractedText,
@@ -173,77 +216,48 @@ export function AddAssetPage() {
         extraLifecycles,
       });
 
-      setSaveStatus('success');
-      showToast(duplicateWarning ? 'Saved (possible duplicate flagged)' : 'Saved to your vault!');
-      window.setTimeout(() => {
-        navigate(`/app/assets/${asset.id}${duplicateWarning ? '?dup=1' : ''}`);
-      }, 260);
+      showToast(duplicateWarning ? 'Saved (possible duplicate flagged)' : 'Saved to your file');
+      navigate(`/app/assets/${asset.id}${duplicateWarning ? '?dup=1' : ''}`);
     } catch {
-      setSaveStatus('idle');
+      setSaving(false);
       showToast({ message: 'Could not save bill. Please try again.', tone: 'error' });
     }
   };
 
   return (
-    <div className="max-w-3xl space-y-5">
-      <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
-          Add Bill &amp; Track Asset
-        </h1>
-        <p className="mt-0.5 text-sm text-ink-muted">
-          Drop a digital PDF (auto-fills locally) or snap a bill photo (shrunk to &lt;250 KB WebP).
-        </p>
-      </div>
+    <div className="space-y-6">
+      {/* Header + 3-Step Rail (Scan -> Confirm -> Save) */}
+      <section className="bento-card-dark p-5 sm:p-6">
+        <h1 className="font-display text-2xl font-bold text-white">Add bill</h1>
+        <ol className="mt-3 flex items-center gap-2 text-xs font-semibold" aria-label="Add bill steps">
+          <StepCrumb number={1} label="Scan" active={step === 1} done={step > 1} onClick={() => setStep(1)} />
+          <span className="h-[1px] w-6 bg-[#2D5566]" aria-hidden="true" />
+          <StepCrumb number={2} label="Confirm" active={step === 2} done={step > 2} onClick={() => setStep(2)} />
+          <span className="h-[1px] w-6 bg-[#2D5566]" aria-hidden="true" />
+          <StepCrumb number={3} label="Save" active={step === 3} done={false} onClick={() => setStep(3)} />
+        </ol>
+      </section>
 
-      {/* Bouncy Dashed Dropzone */}
-      <m.div
-        animate={dragging ? { scale: 1.015 } : { scale: 1 }}
-        transition={{ duration: 0.18, ease: BS_EASE }}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragging(false);
-          const f = e.dataTransfer.files?.[0] ?? null;
-          handleFileChange(f);
-        }}
-        className={`rounded-3xl border-2 border-dashed p-5 sm:p-6 transition-colors ${
-          dragging
-            ? 'border-brand-600 bg-tint-mint'
-            : rawFile
-            ? 'border-brand-200 bg-white'
-            : 'border-brand-600/35 bg-white hover:border-brand-600/60'
-        }`}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
-              {extracting ? (
-                <Loader2 className="h-5 w-5 animate-spin" />
-              ) : rawFile ? (
-                <CheckCircle2 className="h-5 w-5 text-brand-600" />
-              ) : (
-                <FileUp className="h-5 w-5" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <p className="font-display text-sm font-extrabold text-ink truncate">
-                {rawFile ? rawFile.name : 'Drop PDF invoice or snap a photo'}
-              </p>
-              <p className="text-xs text-ink-muted">
-                {compressedSize
-                  ? `Ready to save (${(compressedSize / 1024).toFixed(0)} KB)`
-                  : 'PDF up to 10 MB, or JPG/PNG/WebP auto-compressed'}
-              </p>
-            </div>
+      {/* Step 1: Scan */}
+      {step === 1 && (
+        <section className="bento-card p-6 space-y-5">
+          <div>
+            <h2 className="font-display text-lg font-bold text-ink">
+              Choose a bill PDF or take a photo
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Digital PDFs are read on your device. Photos are compressed before saving.
+            </p>
           </div>
 
-          <div className="flex gap-2 shrink-0">
-            <label className="cursor-pointer bs-btn-primary !text-xs !py-2 !px-3.5">
-              <FileUp className="h-3.5 w-3.5" /> PDF / File
+          <div className="flex flex-col sm:flex-row gap-3">
+            <label className="cursor-pointer bs-btn-primary">
+              {extracting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileUp className="h-4 w-4" />
+              )}
+              {extracting ? 'Reading PDF…' : 'Upload PDF or file'}
               <input
                 type="file"
                 accept="application/pdf,image/*"
@@ -251,8 +265,9 @@ export function AddAssetPage() {
                 onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
               />
             </label>
-            <label className="cursor-pointer bs-btn-secondary !text-xs !py-2 !px-3.5">
-              <Camera className="h-3.5 w-3.5" /> Camera
+
+            <label className="cursor-pointer bs-btn-secondary">
+              <Camera className="h-4 w-4" /> Take photo
               <input
                 type="file"
                 accept="image/*"
@@ -262,222 +277,389 @@ export function AddAssetPage() {
               />
             </label>
           </div>
-        </div>
 
-        {extractNote && (
-          <p className="mt-3.5 rounded-2xl bg-tint-mint border border-brand-200 px-3.5 py-2 text-xs font-medium text-brand-900">
-            {extractNote}
-          </p>
-        )}
-
-        {previewUrl && (
-          <div className="mt-4 flex flex-col sm:flex-row items-start gap-4">
-            <img
-              src={previewUrl}
-              alt="Compressed bill preview"
-              className="max-h-52 rounded-2xl border border-line object-contain bg-canvas"
-            />
-            <button type="button" onClick={handleRotate} className="bs-btn-secondary !text-xs !py-2">
-              <RotateCw className="h-3.5 w-3.5" /> Rotate 90°
+          <div className="pt-4 border-t border-line">
+            <button
+              type="button"
+              onClick={() => {
+                setUncertainFields(['name', 'amount']);
+                setStep(2);
+              }}
+              className="text-sm font-semibold text-secondary-text hover:underline"
+            >
+              Skip scan and enter details manually →
             </button>
           </div>
-        )}
-      </m.div>
+        </section>
+      )}
 
-      {/* Form Card */}
-      <form onSubmit={handleSave} className="bento-card p-5 sm:p-6 space-y-5">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-bold text-ink mb-1.5">Product / Asset Name *</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Daikin 1.5 Ton 5 Star Inverter AC"
-              className="bs-input"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-ink mb-1.5">Category</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as AssetCategory)}
-              className="bs-input"
+      {/* Step 2: Confirm */}
+      {step === 2 && (
+        <div className="space-y-4">
+          {uncertainFields.length > 0 && (
+            <div
+              role="status"
+              className="rounded-lg border border-[#E5C56D] bg-[#FFF2CC] px-4 py-3 text-sm font-semibold text-[#8A4B00]"
             >
-              {Object.values(ASSET_BENCHMARKS).map((b) => (
-                <option key={b.category} value={b.category}>
-                  {b.label}
-                </option>
-              ))}
-            </select>
-          </div>
+              Check {uncertainFields.length} highlighted field
+              {uncertainFields.length === 1 ? '' : 's'} below.
+            </div>
+          )}
 
-          <div>
-            <label className="block text-xs font-bold text-ink mb-1.5">Brand</label>
-            <input
-              type="text"
-              value={brand}
-              onChange={(e) => setBrand(e.target.value)}
-              placeholder="e.g., Daikin, LG, Apple"
-              className="bs-input"
-            />
-          </div>
+          {extractNote && uncertainFields.length === 0 && (
+            <div className="rounded-lg border border-line-strong bg-white px-4 py-3 text-xs font-medium text-ink-muted">
+              {extractNote}
+            </div>
+          )}
 
-          <div>
-            <label className="block text-xs font-bold text-ink mb-1.5">Amount Paid (₹)</label>
-            <input
-              type="number"
-              min={0}
-              value={amountRs}
-              onChange={(e) => setAmountRs(e.target.value)}
-              placeholder="39990"
-              className="bs-input tabular-nums"
-            />
-          </div>
+          {previewUrl && (
+            <div className="bento-card p-4 flex flex-col sm:flex-row items-start gap-4">
+              <img
+                src={previewUrl}
+                alt="Bill preview"
+                className="max-h-48 rounded-md border border-line object-contain bg-canvas"
+              />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={handleRotate} className="bs-btn-secondary !text-xs">
+                  <RotateCw className="h-3.5 w-3.5" /> Rotate 90°
+                </button>
+                <button type="button" onClick={() => setStep(1)} className="bs-btn-secondary !text-xs">
+                  Retake photo
+                </button>
+              </div>
+            </div>
+          )}
 
-          <div>
-            <label className="block text-xs font-bold text-ink mb-1.5">Purchase Date</label>
-            <input
-              type="date"
-              value={purchaseDate}
-              onChange={(e) => setPurchaseDate(e.target.value)}
-              className="bs-input"
-            />
-          </div>
+          <div className="bento-card overflow-hidden divide-y divide-line">
+            <FieldRow
+              label="Item name"
+              uncertain={uncertainFields.includes('name')}
+              uncertainNote="Please enter or confirm"
+            >
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  markFieldChecked('name');
+                }}
+                placeholder="e.g., Voltas 1.5T Inverter Split AC"
+                className="bs-input"
+              />
+            </FieldRow>
 
-          <div>
-            <label className="block text-xs font-bold text-ink mb-1.5">Warranty (Months)</label>
-            <input
-              type="number"
-              min={0}
-              value={warrantyMonths}
-              onChange={(e) => setWarrantyMonths(e.target.value)}
-              className="bs-input tabular-nums"
-            />
-          </div>
+            <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line">
+              <FieldRow label="Category">
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as AssetCategory)}
+                  className="bs-input"
+                >
+                  {Object.values(ASSET_BENCHMARKS).map((b) => (
+                    <option key={b.category} value={b.category}>
+                      {b.label}
+                    </option>
+                  ))}
+                </select>
+              </FieldRow>
+              <FieldRow label="Brand">
+                <input
+                  type="text"
+                  value={brand}
+                  onChange={(e) => setBrand(e.target.value)}
+                  placeholder="e.g., Voltas, Samsung, Apple"
+                  className="bs-input"
+                />
+              </FieldRow>
+            </div>
 
-          <div>
-            <label className="block text-xs font-bold text-ink mb-1.5">Serial / IMEI Number</label>
-            <input
-              type="text"
-              value={serialNumber}
-              onChange={(e) => setSerialNumber(e.target.value.toUpperCase())}
-              placeholder="Optional but recommended"
-              className="bs-input font-mono"
-            />
-          </div>
+            <FieldRow
+              label="Amount paid (₹)"
+              uncertain={uncertainFields.includes('amount')}
+              uncertainNote="Low scan confidence"
+            >
+              <input
+                type="number"
+                min={0}
+                value={amountRs}
+                onChange={(e) => {
+                  setAmountRs(e.target.value);
+                  markFieldChecked('amount');
+                }}
+                placeholder="41990"
+                className="bs-input tabular-nums"
+              />
+            </FieldRow>
 
-          <div>
-            <label className="block text-xs font-bold text-ink mb-1.5">Seller / Marketplace</label>
-            <input
-              type="text"
-              value={sellerName}
-              onChange={(e) => setSellerName(e.target.value)}
-              placeholder="Appario Retail / Croma / Flipkart"
-              className="bs-input"
-            />
-          </div>
+            <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line">
+              <FieldRow label="Purchase date">
+                <input
+                  type="date"
+                  value={purchaseDate}
+                  onChange={(e) => setPurchaseDate(e.target.value)}
+                  className="bs-input tabular-nums"
+                />
+              </FieldRow>
+              <FieldRow label="Warranty (months)">
+                <input
+                  type="number"
+                  min={0}
+                  value={warrantyMonths}
+                  onChange={(e) => setWarrantyMonths(e.target.value)}
+                  className="bs-input tabular-nums"
+                />
+              </FieldRow>
+            </div>
 
-          <div>
-            <label className="block text-xs font-bold text-ink mb-1.5">Invoice Number</label>
-            <input
-              type="text"
-              value={invoiceNumber}
-              onChange={(e) => setInvoiceNumber(e.target.value)}
-              placeholder="BLR8-449021"
-              className="bs-input"
-            />
-          </div>
+            <FieldRow
+              label="Serial / IMEI number"
+              uncertain={uncertainFields.includes('serial')}
+              uncertainNote="Confirm digits from box or bill"
+            >
+              <input
+                type="text"
+                value={serialNumber}
+                onChange={(e) => {
+                  setSerialNumber(e.target.value.toUpperCase());
+                  markFieldChecked('serial');
+                }}
+                placeholder="Optional but recommended for claims"
+                className="bs-input font-mono"
+              />
+            </FieldRow>
 
-          <div className="sm:col-span-2">
-            <label className="block text-xs font-bold text-ink mb-1.5">
-              Seller GSTIN (non-blocking check)
-            </label>
-            <input
-              type="text"
-              value={gstin}
-              onChange={(e) => setGstin(e.target.value.toUpperCase())}
-              placeholder="15-character GSTIN from tax invoice"
-              className="bs-input font-mono"
-            />
-            {gstinResult && (
-              <p
-                className={`mt-1.5 flex items-center gap-1.5 text-xs font-semibold ${
-                  gstinResult.valid ? 'text-brand-700' : 'text-amber-800'
-                }`}
-              >
-                {gstinResult.valid ? (
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                ) : (
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                )}
-                {gstinResult.valid
-                  ? `Valid GSTIN · ${gstinResult.stateName} (${gstinResult.entityType ?? 'Entity'})`
-                  : gstinResult.issues[0]}
+            <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line">
+              <FieldRow label="Seller / store">
+                <input
+                  type="text"
+                  value={sellerName}
+                  onChange={(e) => setSellerName(e.target.value)}
+                  placeholder="Reliance Digital / Amazon"
+                  className="bs-input"
+                />
+              </FieldRow>
+              <FieldRow label="Invoice number">
+                <input
+                  type="text"
+                  value={invoiceNumber}
+                  onChange={(e) => setInvoiceNumber(e.target.value)}
+                  placeholder="INV-RD-2026-4812"
+                  className="bs-input font-mono"
+                />
+              </FieldRow>
+            </div>
+
+            <FieldRow label="Seller GSTIN (optional check)">
+              <input
+                type="text"
+                value={gstin}
+                onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                placeholder="15-character GSTIN from tax invoice"
+                className="bs-input font-mono"
+              />
+              {gstinResult && (
+                <p
+                  className={`mt-1.5 text-xs font-semibold ${
+                    gstinResult.valid ? 'text-[#006644]' : 'text-[#8A4B00]'
+                  }`}
+                >
+                  {gstinResult.valid
+                    ? `Valid GSTIN · ${gstinResult.stateName}`
+                    : gstinResult.issues[0]}
+                </p>
+              )}
+            </FieldRow>
+
+            <div className="p-4 bg-canvas">
+              <p className="text-xs font-semibold text-ink-muted">Computed warranty end date</p>
+              <p className="mt-0.5 text-sm font-bold text-ink tabular-nums">
+                {warrantyExpiry ? `Warranty ends ${formatDisplayDate(warrantyExpiry)}` : 'Not set'}
               </p>
-            )}
-          </div>
-        </div>
-
-        {/* Maintenance Presets */}
-        {presets.length > 0 && (
-          <div className="border-t border-line pt-4">
-            <h3 className="text-[11px] font-bold uppercase tracking-widest text-ink-muted">
-              Optional 1-Tap Maintenance Alerts
-            </h3>
-            <div className="mt-2.5 grid gap-2 sm:grid-cols-2">
-              {presets.map((p) => {
-                const selected = selectedPresetIds.includes(p.id);
-                return (
-                  <label
-                    key={p.id}
-                    className={`flex items-start gap-2.5 rounded-2xl border p-3 text-xs cursor-pointer transition-colors ${
-                      selected
-                        ? 'border-brand-600 bg-tint-mint'
-                        : 'border-line bg-canvas/50 hover:bg-white'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selected}
-                      onChange={() => togglePreset(p.id)}
-                      className="mt-0.5 accent-brand-700"
-                    />
-                    <div>
-                      <div className="font-bold text-ink">{p.title}</div>
-                      <div className="text-ink-muted mt-0.5">
-                        Every {p.repeatIntervalDays}d · {p.estimatedCostHint}
-                      </div>
-                    </div>
-                  </label>
-                );
-              })}
             </div>
           </div>
-        )}
 
-        <div>
-          <label className="block text-xs font-bold text-ink mb-1.5">Notes</label>
-          <textarea
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            placeholder="Installation job sheet ID, extended cover notes, etc."
-            className="bs-input"
-          />
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              onClick={() => setStep(3)}
+              className="bs-btn-primary flex-1"
+            >
+              Confirm &amp; continue to Save
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="bs-btn-secondary"
+            >
+              Change file
+            </button>
+          </div>
         </div>
+      )}
 
-        <MorphButton
-          type="submit"
-          status={saveStatus}
-          idleLabel="Save Asset & Set Warranty Alerts"
-          loadingLabel="Saving to Vault…"
-          successLabel="Saved!"
-          className="bs-btn-dark w-full !py-3.5 !rounded-2xl"
-        />
-      </form>
+      {/* Step 3: Save */}
+      {step === 3 && (
+        <div className="space-y-4">
+          <section className="bento-card overflow-hidden">
+            <div className="p-5 border-b border-line">
+              <h2 className="font-display text-lg font-bold text-ink">Ready to save</h2>
+              <p className="mt-0.5 text-sm text-ink-muted">
+                Review once before adding this bill to your file.
+              </p>
+            </div>
+            <dl className="divide-y divide-line">
+              <SummaryRow label="Item" value={name.trim() || `${brand || 'Household'} ${ASSET_BENCHMARKS[category].label}`} />
+              <SummaryRow label="Amount paid" value={amountRs ? `₹${Number(amountRs).toLocaleString('en-IN')}` : 'Not entered'} />
+              <SummaryRow label="Purchased" value={formatDisplayDate(purchaseDate)} />
+              <SummaryRow
+                label="Warranty ends"
+                value={warrantyExpiry ? formatDisplayDate(warrantyExpiry) : 'Not set'}
+              />
+              <SummaryRow label="Attachment" value={rawFile ? rawFile.name : 'None'} />
+            </dl>
+          </section>
+
+          {presets.length > 0 && (
+            <section className="bento-card p-5 space-y-3">
+              <h3 className="text-[11px] font-bold uppercase tracking-widest text-secondary-text">
+                Optional maintenance reminders
+              </h3>
+              <div className="space-y-2">
+                {presets.map((p) => {
+                  const selected = selectedPresetIds.includes(p.id);
+                  return (
+                    <label
+                      key={p.id}
+                      className={`flex items-start gap-2.5 rounded-md border p-3 text-xs cursor-pointer ${
+                        selected ? 'border-secondary-text bg-[#DCF2FF]/50' : 'border-line bg-canvas'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={() => togglePreset(p.id)}
+                        className="mt-0.5 h-4 w-4 accent-[#005B85]"
+                      />
+                      <div>
+                        <p className="font-semibold text-ink">{p.title}</p>
+                        <p className="text-ink-muted mt-0.5">
+                          Every {p.repeatIntervalDays} days · {p.estimatedCostHint}
+                        </p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          <div className="bento-card p-5">
+            <label htmlFor="bill-notes" className="block text-xs font-semibold text-ink mb-1.5">
+              Notes (optional)
+            </label>
+            <textarea
+              id="bill-notes"
+              rows={2}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Installation job sheet ID, extended warranty note, etc."
+              className="bs-input"
+            />
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSave}
+              className="bs-btn-primary flex-1"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {saving ? 'Saving bill…' : 'Save bill to file'}
+            </button>
+            <button type="button" onClick={() => setStep(2)} className="bs-btn-secondary">
+              Back to Confirm
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StepCrumb({
+  number,
+  label,
+  active,
+  done,
+  onClick,
+}: {
+  number: number;
+  label: string;
+  active: boolean;
+  done: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        className={`inline-flex items-center gap-1.5 ${
+          done
+            ? 'text-[#00FF52]'
+            : active
+            ? 'text-[#00FFFF] font-bold'
+            : 'text-[#BBD8E4]'
+        }`}
+      >
+        {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : null}
+        <span>
+          {number} {label}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function FieldRow({
+  label,
+  uncertain = false,
+  uncertainNote,
+  children,
+}: {
+  label: string;
+  uncertain?: boolean;
+  uncertainNote?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={`p-4 ${
+        uncertain ? 'bg-[#FFF9E6] border-l-4 border-l-[#8A4B00]' : 'bg-white'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+        <label className={`text-xs font-bold ${uncertain ? 'text-[#8A4B00]' : 'text-ink-muted'}`}>
+          {label}
+        </label>
+        {uncertain && uncertainNote && (
+          <span className="rounded bg-[#FFF2CC] px-2 py-0.5 text-[10px] font-bold text-[#8A4B00]">
+            {uncertainNote}
+          </span>
+        )}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-3 px-5 text-sm">
+      <dt className="text-ink-muted shrink-0">{label}</dt>
+      <dd className="font-semibold text-ink text-right tabular-nums break-all">{value}</dd>
     </div>
   );
 }

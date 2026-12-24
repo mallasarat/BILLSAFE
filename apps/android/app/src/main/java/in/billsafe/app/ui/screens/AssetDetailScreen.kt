@@ -75,9 +75,9 @@ import `in`.billsafe.app.core.RepairVerdict
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.core.WarrantyStatus
 import `in`.billsafe.app.ui.components.AnimatedLifespanBar
-import `in`.billsafe.app.ui.components.DarkHeroCard
 import `in`.billsafe.app.ui.components.ReadinessBadge
 import `in`.billsafe.app.ui.components.SectionCard
+import `in`.billsafe.app.ui.components.SignalHeaderCard
 import `in`.billsafe.app.ui.components.TintedIconBadge
 import `in`.billsafe.app.ui.components.WarrantyBadge
 import `in`.billsafe.app.ui.theme.BillSafeColors
@@ -239,15 +239,15 @@ fun AssetDetailScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Light Emerald Hero summary card
+            // Direction A 30% secondary header anchor focusing on item + warranty end date
             item {
-                DarkHeroCard(contentPadding = 20.dp) {
-                    Text(asset.name, style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink)
+                SignalHeaderCard(contentPadding = 20.dp) {
+                    Text(asset.name, style = MaterialTheme.typography.titleLarge, color = Color.White)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "${asset.sellerName ?: "Store not added"} · Bought ${DateUtilsIst.formatDisplayDate(asset.purchaseDate)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = BillSafeColors.InkMuted
+                        color = BillSafeColors.HeaderMuted
                     )
                     Spacer(Modifier.height(14.dp))
                     Row(
@@ -257,30 +257,45 @@ fun AssetDetailScreen(
                     ) {
                         Text(
                             MoneyFormat.formatInrFromPaise(asset.amountPaise),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = BillSafeColors.Ink
+                            style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+                            color = Color.White
                         )
                         WarrantyBadge(ws.status, ws.label)
                     }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = asset.warrantyExpiresOn?.let {
+                            "Warranty ends ${DateUtilsIst.formatDisplayDate(it)}"
+                        } ?: "Warranty end date not set",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        color = BillSafeColors.SignalCyan
+                    )
+                    Spacer(Modifier.height(12.dp))
                     AnimatedLifespanBar(
                         percent = health.lifespanUsedPercent,
-                        height = 8.dp,
-                        trackColor = Color.White,
+                        height = 6.dp,
+                        trackColor = BillSafeColors.HeaderRule,
                         fillColor = when {
-                            health.lifespanUsedPercent >= 90 -> BillSafeColors.SignalRed
-                            health.lifespanUsedPercent >= 70 -> BillSafeColors.WarningText
-                            else -> BillSafeColors.Emerald
+                            health.lifespanUsedPercent >= 90 -> Color(0xFFFF7B85)
+                            health.lifespanUsedPercent >= 70 -> Color(0xFFFFC857)
+                            else -> BillSafeColors.SignalMint
                         }
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(
                             "About ${health.remainingMonths} mo of typical life left",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BillSafeColors.InkMuted
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = BillSafeColors.HeaderMuted
                         )
-                        Text(health.healthBand.label, style = MaterialTheme.typography.labelSmall, color = BillSafeColors.EmeraldDeep)
+                        Text(
+                            health.healthBand.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BillSafeColors.SignalGreenRaw
+                        )
                     }
                 }
             }

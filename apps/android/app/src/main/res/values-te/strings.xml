@@ -17,4 +17,15 @@
     <string name="language_label">భాష</string>
     <string name="export_json">JSON బ్యాకప్ ఎగుమతి</string>
     <string name="restore_json">JSON బ్యాకప్ పునరుద్ధరణ</string>
+    <string name="home_attention_title">దృష్టి పెట్టాల్సినవి</string>
+    <string name="home_household_file">ఇంటి ఫైల్</string>
+    <string name="home_add_bill">బిల్లు జోడించు</string>
+    <string name="home_all_bills">అన్ని బిల్లులు</string>
+    <string name="home_empty_title">ఇంకా బిల్లులు లేవు</string>
+    <string name="home_empty_body">వారంటీ తేదీలు మరియు రిమైండర్‌ల (IST) కోసం బిల్లు ఫోటో లేదా PDF జోడించండి.</string>
+    <string name="home_section_due">రాబోయేవి</string>
+    <string name="home_section_recent">ఇటీవల చేర్చినవి</string>
+    <string name="home_section_tools">సమాచారం &amp; టూల్స్</string>
+    <string name="home_warranty_ends">వారంటీ ముగింపు: %1$s</string>
+    <string name="home_mark_done">పూర్తయింది</string>
 </resources>

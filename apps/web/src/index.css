@@ -1,47 +1,64 @@
 @import "tailwindcss";
 
 @theme {
-  /* Core Neo-Bento / Swiss-Pop Emerald Palette */
-  --color-canvas: #F7F6F2;
+  /* Direction A — Light 60-30-10 Design System
+   * 60% Dominant Neutral: #F4FAFB / #FFFFFF / #061820 / #2C4A57
+   * 30% Secondary:        #07222E / #005B85 / #DCF2FF / #CFE0E8
+   * 10% Raw Accents:      #00FFFF / #00AEFF / #00DE94 / #00FF52
+   */
+  --color-canvas: #F4FAFB;
   --color-surface: #FFFFFF;
-  --color-line: #E2E6E2;
-  --color-line-strong: #CDD4CF;
+  --color-surface-muted: #EBF4F7;
+  --color-line: #CFE0E8;
+  --color-line-strong: #B6CDD6;
 
-  --color-ink: #0B1A18;
-  --color-ink-muted: #526562;
-  --color-ink-subtle: #788B87;
+  --color-ink: #061820;
+  --color-ink-muted: #2C4A57;
+  --color-ink-subtle: #4E6A77;
 
-  /* Primary Electric Emerald */
-  --color-brand-50: #ECFDF5;
-  --color-brand-100: #D1FAE5;
-  --color-brand-200: #A7F3D0;
-  --color-brand-500: #10B981;
-  --color-brand-600: #059669;
-  --color-brand-700: #0A7B64;
-  --color-brand-800: #075F4D;
-  --color-brand-900: #0B1A18;
+  /* 30% Secondary header & readable tonal blues */
+  --color-header: #07222E;
+  --color-header-muted: #BBD8E4;
+  --color-header-rule: #2D5566;
+  --color-secondary-text: #005B85;
+  --color-secondary-tint: #DCF2FF;
 
-  /* Mint Spark Highlight */
-  --color-mint: #34D399;
-  --color-mint-soft: #B8F5DA;
+  /* 10% Exact user signal accents (use on dark surfaces or with #061820 ink) */
+  --color-signal-cyan: #00FFFF;
+  --color-signal-blue: #00AEFF;
+  --color-signal-mint: #00DE94;
+  --color-signal-green: #00FF52;
 
-  /* Soft Tinted Bento Surfaces */
-  --color-tint-mint: #EFF5F2;
-  --color-tint-cream: #FFF8EE;
-  --color-tint-violet: #F3F1FF;
-  --color-tint-coral: #FFF1F3;
+  /* Existing token aliases mapped cleanly for full-app consistency */
+  --color-brand-50: #DCFAF0;
+  --color-brand-100: #DCF2FF;
+  --color-brand-200: #B6CDD6;
+  --color-brand-500: #00DE94;
+  --color-brand-600: #005B85;
+  --color-brand-700: #005B85;
+  --color-brand-800: #006644;
+  --color-brand-900: #07222E;
 
-  /* Restrained Funky Micro-Accents */
-  --color-pop-lime: #D4FF5E;
-  --color-tint-lime: #F4FFE0;
-  --color-pop-orange: #FF6B35;
-  --color-pop-butter: #F5B700;
-  --color-pop-violet: #7C5CFC;
-  --color-pop-coral: #F43F5E;
+  --color-mint: #00DE94;
+  --color-mint-soft: #DCFAF0;
 
-  /* Font families */
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* Quiet flat tinted surfaces */
+  --color-tint-mint: #DCFAF0;
+  --color-tint-cream: #FFF9E6;
+  --color-tint-violet: #DCF2FF;
+  --color-tint-coral: #FCE8EA;
+  --color-tint-lime: #DDFCE6;
+
+  /* Semantic caution / ended (reserved strictly for real status with text) */
+  --color-pop-lime: #00DE94;
+  --color-pop-orange: #8A4B00;
+  --color-pop-butter: #8A4B00;
+  --color-pop-violet: #005B85;
+  --color-pop-coral: #9E1C28;
+
+  /* Single multilingual font family supporting Latin, Devanagari & Telugu */
+  --font-display: "Noto Sans", "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Noto Sans", "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 @layer base {
@@ -61,7 +78,7 @@
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.025em;
+    letter-spacing: -0.015em;
   }
 
   .tabular-nums {
@@ -70,76 +87,109 @@
 
   /* Crisp keyboard focus rings */
   :focus-visible {
-    outline: 2px solid var(--color-brand-600);
+    outline: 2px solid var(--color-secondary-text);
     outline-offset: 2px;
   }
 }
 
 @layer components {
+  /* Calm archival paper sheet: hairline border, zero loud shadow */
   .bento-card {
     background-color: var(--color-surface);
-    border: 1.5px solid var(--color-line);
-    border-radius: 1.5rem;
-    box-shadow: 0 2px 0 rgba(11, 26, 24, 0.04);
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.75rem;
   }
 
   .bento-card-pop {
     background-color: var(--color-surface);
-    border: 1.5px solid var(--color-ink);
-    border-radius: 1.5rem;
-    box-shadow: 4px 4px 0 var(--color-ink);
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.75rem;
   }
 
+  /* 30% Secondary dark ink header block with exact 4-stop 10% signal hairline */
   .bento-card-dark {
-    background-color: var(--color-ink);
+    position: relative;
+    background-color: var(--color-header);
     color: #FFFFFF;
-    border: 1.5px solid var(--color-ink);
-    border-radius: 1.5rem;
-    box-shadow: 5px 5px 0 var(--color-brand-500);
+    border: 1px solid var(--color-header);
+    border-radius: 0.875rem;
+    overflow: hidden;
+  }
+
+  .bento-card-dark::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 4px;
+    background: linear-gradient(
+      to right,
+      #00FFFF 0%,
+      #00FFFF 33.33%,
+      #00AEFF 33.33%,
+      #00AEFF 66.66%,
+      #00DE94 66.66%,
+      #00DE94 83.33%,
+      #00FF52 83.33%,
+      #00FF52 100%
+    );
+  }
+
+  .bs-header-band {
+    position: relative;
+    background-color: var(--color-header);
+    color: #FFFFFF;
+    overflow: hidden;
+  }
+
+  .bs-header-band::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 4px;
+    background: linear-gradient(
+      to right,
+      #00FFFF 0%,
+      #00FFFF 33.33%,
+      #00AEFF 33.33%,
+      #00AEFF 66.66%,
+      #00DE94 66.66%,
+      #00DE94 83.33%,
+      #00FF52 83.33%,
+      #00FF52 100%
+    );
   }
 
   .bento-interactive {
-    transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), border-color 170ms ease, box-shadow 170ms ease;
-    will-change: transform;
+    transition: border-color 140ms ease, background-color 140ms ease;
   }
 
   .bento-interactive:hover {
-    transform: translate(-1.5px, -2px);
-    border-color: var(--color-ink);
-    box-shadow: 3px 4px 0 var(--color-ink);
-  }
-
-  .bento-interactive:active {
-    transform: translate(1px, 1px);
-    box-shadow: 0 0 0 var(--color-ink);
+    border-color: var(--color-secondary-text);
+    background-color: var(--color-surface);
   }
 
   .bs-sticker {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    border-radius: 9999px;
-    border: 1.5px solid var(--color-ink);
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    box-shadow: 2px 2px 0 var(--color-ink);
-    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .bs-sticker:hover {
-    transform: rotate(-1.5deg) translateY(-1px);
+    border-radius: 0.375rem;
+    border: 1px solid var(--color-line-strong);
+    font-weight: 700;
   }
 
   .bs-input {
     width: 100%;
-    border-radius: 0.9rem;
-    border: 1px solid var(--color-line);
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-line-strong);
     background-color: #FFFFFF;
-    padding: 0.65rem 0.9rem;
+    padding: 0.65rem 0.85rem;
     font-size: 0.875rem;
     line-height: 1.4;
     color: var(--color-ink);
-    transition: border-color 160ms ease, background-color 160ms ease;
+    min-height: 44px;
+    transition: border-color 140ms ease;
   }
 
   .bs-input::placeholder {
@@ -148,130 +198,114 @@
 
   .bs-input:focus {
     outline: none;
-    border-color: var(--color-brand-600);
-    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
+    border-color: var(--color-secondary-text);
+    box-shadow: 0 0 0 3px rgba(0, 174, 255, 0.22);
   }
 
+  /* Primary 10% Signal CTA (#00AEFF fill + #061820 dark ink = 7.33:1 AAA) */
   .bs-btn-primary {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
-    border-radius: 1rem;
-    border: 1.5px solid var(--color-ink);
-    background-color: var(--color-brand-500);
+    gap: 0.45rem;
+    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    background-color: var(--color-signal-blue);
     color: var(--color-ink);
-    font-weight: 800;
+    font-weight: 700;
     font-size: 0.875rem;
-    padding: 0.68rem 1.15rem;
-    box-shadow: 0 3px 0 var(--color-ink);
-    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, box-shadow 140ms ease;
+    min-height: 44px;
+    padding: 0.625rem 1.1rem;
+    transition: background-color 140ms ease, opacity 140ms ease;
   }
 
   .bs-btn-primary:hover:not(:disabled) {
-    background-color: var(--color-mint);
-    transform: translateY(-1px);
-    box-shadow: 0 4px 0 var(--color-ink);
-  }
-
-  .bs-btn-primary:active:not(:disabled) {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 var(--color-ink);
+    background-color: #29BCFF;
   }
 
   .bs-btn-primary:disabled {
     opacity: 0.55;
     cursor: not-allowed;
-    box-shadow: none;
   }
 
+  /* Signal mint CTA (#00DE94 fill + #061820 dark ink = 10.24:1 AAA) */
   .bs-btn-lime {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
-    border-radius: 1rem;
-    border: 1.5px solid var(--color-ink);
-    background-color: var(--color-pop-lime);
+    gap: 0.45rem;
+    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    background-color: var(--color-signal-mint);
     color: var(--color-ink);
-    font-weight: 800;
+    font-weight: 700;
     font-size: 0.875rem;
-    padding: 0.68rem 1.15rem;
-    box-shadow: 0 3px 0 var(--color-ink);
-    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, box-shadow 140ms ease;
+    min-height: 44px;
+    padding: 0.625rem 1.1rem;
+    transition: background-color 140ms ease, opacity 140ms ease;
   }
 
   .bs-btn-lime:hover:not(:disabled) {
-    background-color: #DCFF7A;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 0 var(--color-ink);
+    background-color: #24E8A7;
   }
 
-  .bs-btn-lime:active:not(:disabled) {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 var(--color-ink);
+  .bs-btn-lime:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
+  /* Deep secondary button (#07222E fill + #FFFFFF ink = 16.44:1 AAA) */
   .bs-btn-dark {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
-    border-radius: 1rem;
-    border: 1.5px solid var(--color-ink);
-    background-color: var(--color-ink);
+    gap: 0.45rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-header);
+    background-color: var(--color-header);
     color: #FFFFFF;
-    font-weight: 800;
+    font-weight: 700;
     font-size: 0.875rem;
-    padding: 0.68rem 1.15rem;
-    box-shadow: 0 3px 0 var(--color-brand-500);
-    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, box-shadow 140ms ease;
+    min-height: 44px;
+    padding: 0.625rem 1.1rem;
+    transition: background-color 140ms ease, opacity 140ms ease;
   }
 
   .bs-btn-dark:hover:not(:disabled) {
-    background-color: #142B27;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 0 var(--color-mint);
+    background-color: #0D3344;
   }
 
-  .bs-btn-dark:active:not(:disabled) {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 var(--color-brand-500);
+  .bs-btn-dark:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
   }
 
+  /* Secondary tint button (#DCF2FF fill + #005B85 text = 6.42:1 AA+) */
   .bs-btn-secondary {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.5rem;
-    border-radius: 1rem;
-    background-color: #FFFFFF;
-    border: 1.5px solid var(--color-line-strong);
-    color: var(--color-ink);
+    gap: 0.45rem;
+    border-radius: 0.5rem;
+    background-color: var(--color-secondary-tint);
+    border: 1px solid var(--color-secondary-text);
+    color: var(--color-secondary-text);
     font-weight: 700;
     font-size: 0.875rem;
-    padding: 0.65rem 1.05rem;
-    box-shadow: 0 2px 0 rgba(11, 26, 24, 0.08);
-    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+    min-height: 44px;
+    padding: 0.6rem 1.0rem;
+    transition: background-color 140ms ease, opacity 140ms ease;
   }
 
   .bs-btn-secondary:hover:not(:disabled) {
-    border-color: var(--color-ink);
-    background-color: var(--color-tint-lime);
-    transform: translateY(-1px);
-    box-shadow: 0 3px 0 var(--color-ink);
+    background-color: #C7E8FF;
   }
 
-  .bs-btn-secondary:active:not(:disabled) {
-    transform: translateY(1px);
-    box-shadow: 0 0 0 var(--color-ink);
-  }
-
-  /* Pure GPU transform shimmer (zero layout thrash) */
+  /* Static hairline skeleton (quiet loading, no harsh flash) */
   .skeleton-shimmer {
     position: relative;
     overflow: hidden;
-    background-color: #E9ECE9;
+    background-color: #E3EFF4;
   }
 
   .skeleton-shimmer::after {
@@ -282,10 +316,10 @@
     background: linear-gradient(
       90deg,
       rgba(255, 255, 255, 0) 0%,
-      rgba(255, 255, 255, 0.65) 50%,
+      rgba(255, 255, 255, 0.55) 50%,
       rgba(255, 255, 255, 0) 100%
     );
-    animation: bs-shimmer 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    animation: bs-shimmer 1.4s ease-in-out infinite;
     will-change: transform;
   }
 
@@ -298,11 +332,6 @@
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
-  }
-
-  .dot-grid {
-    background-image: radial-gradient(rgba(11, 26, 24, 0.09) 1.25px, transparent 1.25px);
-    background-size: 22px 22px;
   }
 }
 
@@ -324,37 +353,9 @@
   }
 }
 
-@keyframes bs-splash-ring {
-  0% {
-    transform: scale(0.78);
-    opacity: 0;
-  }
-  45% {
-    opacity: 0.55;
-  }
-  100% {
-    transform: scale(1.65);
-    opacity: 0;
-  }
-}
-
-@keyframes bs-float-subtle {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-4px);
-  }
-}
-
 .animate-bs-progress {
   animation: bs-progress-slide 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform;
-}
-
-.animate-bs-splash-ring {
-  animation: bs-splash-ring 780ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -363,22 +364,7 @@
   }
 
   .skeleton-shimmer::after,
-  .animate-bs-progress,
-  .animate-bs-splash-ring {
+  .animate-bs-progress {
     animation: none !important;
-  }
-
-  .bento-interactive:hover,
-  .bento-interactive:active,
-  .bs-sticker:hover,
-  .bs-btn-primary:hover,
-  .bs-btn-primary:active,
-  .bs-btn-lime:hover,
-  .bs-btn-lime:active,
-  .bs-btn-dark:hover,
-  .bs-btn-dark:active,
-  .bs-btn-secondary:hover,
-  .bs-btn-secondary:active {
-    transform: none !important;
   }
 }

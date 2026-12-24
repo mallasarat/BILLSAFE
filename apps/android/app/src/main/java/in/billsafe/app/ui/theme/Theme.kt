@@ -14,79 +14,99 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Minimalist Swiss — Clean Light-Only Editorial System.
+ * BillSafe Design Tokens — Direction A: Light 60-30-10
+ * Mirrored from packages/core/src/designTokens.ts
  *
- * Gallery alabaster canvas, whisper-thin 1.dp hairlines, strict typographic hierarchy,
- * tabular numerals, monospaced index labels, carbon black ink, restrained Swiss Red
- * signal accent, and calm emerald verification tone. Zero hard shadows or loud fills.
+ *   60% Dominant (Neutral): #F4FAFB canvas, #FFFFFF surface, #061820 ink, #2C4A57 muted
+ *   30% Secondary:          #07222E header, #005B85 readable blue, #DCF2FF tint, #CFE0E8 rule
+ *   10% Raw Signal Accents: #00FFFF, #00AEFF, #00DE94, #00FF52
+ *
+ * WCAG AA/AAA contract:
+ *   Raw neon hexes are used strictly on dark surfaces (#07222E) or as fills paired
+ *   with dark ink (#061820). Derived darker hues handle text on light surfaces.
  */
 object BillSafeColors {
-    // Core Swiss Gallery Canvas & Carbon Ink
-    val Canvas = Color(0xFFF8F8F6)          // Quiet alabaster paper
-    val Surface = Color(0xFFFFFFFF)         // Pure white elevated/input surface
-    val SurfaceMuted = Color(0xFFF0F0EC)    // Subtle neutral stone tint
-    val Ink = Color(0xFF111111)             // Precision carbon black
-    val InkSoft = Color(0xFF2C2C2A)         // Strong secondary ink
-    val InkMuted = Color(0xFF666662)        // Swiss neutral grey metadata
-    val InkSubtle = Color(0xFF94948E)       // Quiet caption grey
-    val Line = Color(0xFF111111)            // Strong emphasis rule (used sparingly)
-    val LineSoft = Color(0xFFE2E2DC)        // Default whisper-thin 1.dp hairline
-    val LineStrong = Color(0xFFC8C8C0)      // Slightly firmer hairline
+    // 60% Dominant Neutrals
+    val Canvas = Color(0xFFF4FAFB)          // Cool sunlit neutral paper
+    val Surface = Color(0xFFFFFFFF)         // Pure white sheet surface
+    val SurfaceMuted = Color(0xFFEBF4F7)    // Soft neutral tint
+    val Ink = Color(0xFF061820)             // High-contrast ink (17.18:1 on Canvas)
+    val InkSoft = Color(0xFF16323F)         // Strong secondary ink
+    val InkMuted = Color(0xFF2C4A57)        // Readable metadata (8.95:1 on Canvas)
+    val InkSubtle = Color(0xFF4E6A77)       // Caption grey (5.45:1 on Canvas)
+    val Line = Color(0xFF07222E)            // Strong emphasis rule
+    val LineSoft = Color(0xFFCFE0E8)        // Hairline divider
+    val LineStrong = Color(0xFFB6CDD6)      // Firm sheet border
 
-    // Restrained Accents
-    val Emerald = Color(0xFF047857)         // Verified / active warranty
-    val EmeraldDeep = Color(0xFF065F46)
-    val EmeraldSoft = Color(0xFFEBF5F1)
-    val EmeraldBorder = Color(0xFFBBDCD0)
-    val EmeraldMint = Color(0xFF059669)
+    // 30% Secondary Cyan-Blue Tonal Ramp
+    val Header = Color(0xFF07222E)          // Deep ink header anchor
+    val HeaderText = Color(0xFFFFFFFF)      // 16.44:1 on Header
+    val HeaderMuted = Color(0xFFBBD8E4)     // 11.00:1 on Header
+    val HeaderRule = Color(0xFF2D5566)      // Subtle divider inside header
+    val SecondaryText = Color(0xFF005B85)   // 7.02:1 on Canvas, 6.42:1 on SecondaryTint
+    val SecondaryTint = Color(0xFFDCF2FF)   // Soft sky tint
 
-    val SignalGreen = Color(0xFF047857)
-    val SignalGreenSoft = Color(0xFFEBF5F1)
-    val SignalRed = Color(0xFFDC2626)       // Swiss Signal Red (sparingly used)
-    val SignalRedSoft = Color(0xFFFEF2F2)
-    val SignalRedBorder = Color(0xFFFECACA)
+    // 10% Exact User Signal Accents
+    val SignalCyan = Color(0xFF00FFFF)      // 13.11:1 on Header
+    val SignalBlue = Color(0xFF00AEFF)      // 7.33:1 with Ink text fill
+    val SignalMint = Color(0xFF00DE94)      // 10.24:1 with Ink text fill
+    val SignalGreenRaw = Color(0xFF00FF52)  // 12.08:1 on Header
 
-    val WarningText = Color(0xFF9A3412)
-    val WarningSoft = Color(0xFFFFF7ED)
-    val WarningBorder = Color(0xFFFED7AA)
+    // Derived readable light-mode values
+    val Emerald = Color(0xFF006644)         // 6.36:1 on MintSoft
+    val EmeraldDeep = Color(0xFF005E22)     // 7.29:1 on GreenSoft
+    val EmeraldSoft = Color(0xFFDCFAF0)
+    val EmeraldBorder = Color(0xFF9EDBC4)
+    val EmeraldMint = SignalMint
 
-    // Neutralized compatibility tokens (zero Neo-Brutalist Pop fills)
-    val PopLime = Color(0xFFEEEEEA)
-    val PopLimeSoft = Color(0xFFF4F4F1)
-    val PopButter = Color(0xFFF2F1EC)
-    val PopButterSoft = Color(0xFFF7F7F4)
+    val SignalGreen = Emerald
+    val SignalGreenSoft = EmeraldSoft
+    val SignalRed = Color(0xFF9E1C28)       // 6.74:1 on SignalRedSoft
+    val SignalRedSoft = Color(0xFFFCE8EA)
+    val SignalRedBorder = Color(0xFFF2BAC0)
+
+    val WarningText = Color(0xFF8A4B00)     // 6.10:1 on WarningSoft
+    val WarningSoft = Color(0xFFFFF2CC)
+    val WarningRow = Color(0xFFFFF9E6)
+    val WarningBorder = Color(0xFFE5C56D)
+
+    // Compatibility tokens mapped cleanly into Direction A Light 60-30-10
+    val PopLime = SignalMint
+    val PopLimeSoft = EmeraldSoft
+    val PopButter = WarningSoft
+    val PopButterSoft = WarningRow
     val PopCoral = SignalRed
     val PopCoralSoft = SignalRedSoft
-    val PopViolet = Color(0xFFEEEEEC)
-    val PopVioletSoft = Color(0xFFF5F5F2)
-    val PopMint = EmeraldSoft
-    val PopMintSoft = Color(0xFFF1F8F5)
-    val PopSky = Color(0xFFEAF1F6)
-    val PopSkySoft = Color(0xFFF3F7FA)
-    val PopOrange = Color(0xFFB45309)
+    val PopViolet = SecondaryTint
+    val PopVioletSoft = SurfaceMuted
+    val PopMint = SignalMint
+    val PopMintSoft = EmeraldSoft
+    val PopSky = SecondaryTint
+    val PopSkySoft = SurfaceMuted
+    val PopOrange = WarningText
 
     // Brand tokens
-    val Brand50 = EmeraldSoft
-    val Brand100 = Color(0xFFD5EDE4)
-    val Brand200 = EmeraldBorder
-    val Brand500 = EmeraldMint
-    val Brand600 = Emerald
-    val Brand700 = EmeraldDeep
-    val Brand800 = Ink
+    val Brand50 = SecondaryTint
+    val Brand100 = Color(0xFFC7E8FF)
+    val Brand200 = LineStrong
+    val Brand500 = SignalBlue
+    val Brand600 = SecondaryText
+    val Brand700 = SecondaryText
+    val Brand800 = Header
     val Brand900 = Ink
-    val Mint = EmeraldMint
+    val Mint = SignalMint
     val MintSoft = EmeraldSoft
 
     val TintMint = EmeraldSoft
-    val TintLime = SurfaceMuted
-    val TintCream = SurfaceMuted
-    val TintViolet = SurfaceMuted
+    val TintLime = Color(0xFFDDFCE6)
+    val TintCream = WarningRow
+    val TintViolet = SecondaryTint
     val TintCoral = SignalRedSoft
 
-    // Status tag tokens (clean hairline-framed quiet tags)
-    val EmeraldBg = EmeraldSoft
+    // Status tag tokens
+    val EmeraldBg = SignalMint
     val EmeraldBorderLegacy = EmeraldBorder
-    val EmeraldText = EmeraldDeep
+    val EmeraldText = Ink
 
     val AmberBg = WarningSoft
     val AmberBorder = WarningBorder
@@ -96,9 +116,9 @@ object BillSafeColors {
     val OrangeBorder = WarningBorder
     val OrangeText = WarningText
 
-    val VioletBg = SurfaceMuted
-    val VioletBorder = LineSoft
-    val VioletText = InkSoft
+    val VioletBg = SecondaryTint
+    val VioletBorder = LineStrong
+    val VioletText = SecondaryText
 
     val RoseBg = SignalRedSoft
     val RoseBorder = SignalRedBorder
@@ -108,90 +128,89 @@ object BillSafeColors {
     val SlateBorder = LineSoft
     val SlateText = InkMuted
 
-    // Light-safe aliases (never dark surfaces)
-    val DarkBorder = LineSoft
-    val DarkSubtleFill = Surface
+    val DarkBorder = HeaderRule
+    val DarkSubtleFill = Header
 }
 
-private val MinimalistSwissColorScheme = lightColorScheme(
-    primary = BillSafeColors.Ink,
-    onPrimary = Color.White,
-    primaryContainer = BillSafeColors.SurfaceMuted,
-    onPrimaryContainer = BillSafeColors.Ink,
-    secondary = BillSafeColors.SignalRed,
+private val DirectionAColorScheme = lightColorScheme(
+    primary = BillSafeColors.SignalBlue,
+    onPrimary = BillSafeColors.Ink,
+    primaryContainer = BillSafeColors.SecondaryTint,
+    onPrimaryContainer = BillSafeColors.SecondaryText,
+    secondary = BillSafeColors.Header,
     onSecondary = Color.White,
-    secondaryContainer = BillSafeColors.SignalRedSoft,
-    onSecondaryContainer = BillSafeColors.SignalRed,
-    tertiary = BillSafeColors.Emerald,
-    onTertiary = Color.White,
+    secondaryContainer = BillSafeColors.EmeraldSoft,
+    onSecondaryContainer = BillSafeColors.Emerald,
+    tertiary = BillSafeColors.SignalMint,
+    onTertiary = BillSafeColors.Ink,
     tertiaryContainer = BillSafeColors.EmeraldSoft,
-    onTertiaryContainer = BillSafeColors.EmeraldDeep,
+    onTertiaryContainer = BillSafeColors.Emerald,
     background = BillSafeColors.Canvas,
     onBackground = BillSafeColors.Ink,
     surface = BillSafeColors.Surface,
     onSurface = BillSafeColors.Ink,
     surfaceVariant = BillSafeColors.SurfaceMuted,
     onSurfaceVariant = BillSafeColors.InkMuted,
-    outline = BillSafeColors.LineSoft,
+    outline = BillSafeColors.LineStrong,
     outlineVariant = BillSafeColors.LineSoft,
     error = BillSafeColors.SignalRed,
     errorContainer = BillSafeColors.SignalRedSoft,
     onErrorContainer = BillSafeColors.SignalRed
 )
 
-private val MinimalistSwissShapes = Shapes(
-    extraSmall = RoundedCornerShape(2.dp),
-    small = RoundedCornerShape(2.dp),
-    medium = RoundedCornerShape(4.dp),
-    large = RoundedCornerShape(4.dp),
-    extraLarge = RoundedCornerShape(6.dp)
+private val DirectionAShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(8.dp),
+    large = RoundedCornerShape(10.dp),
+    extraLarge = RoundedCornerShape(14.dp)
 )
 
-private val MinimalistSwissTypography = Typography(
+private val DirectionATypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 40.sp,
-        lineHeight = 42.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-1.6).sp,
+        fontSize = 32.sp,
+        lineHeight = 36.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.8).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 28.sp,
+        fontSize = 26.sp,
         lineHeight = 32.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.9).sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontSize = 22.sp,
-        lineHeight = 26.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.6).sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.3).sp,
         fontFeatureSettings = "tnum"
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontSize = 18.sp,
-        lineHeight = 22.sp,
+        lineHeight = 24.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.3).sp
+        letterSpacing = (-0.2).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 15.5.sp,
-        lineHeight = 20.sp,
+        fontSize = 15.sp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.2).sp
+        letterSpacing = 0.sp
     ),
     titleSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontSize = 13.5.sp,
         lineHeight = 18.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.1).sp
+        letterSpacing = 0.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -203,22 +222,22 @@ private val MinimalistSwissTypography = Typography(
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontSize = 12.sp,
-        lineHeight = 16.sp,
+        lineHeight = 18.sp,
         fontWeight = FontWeight.Normal,
-        letterSpacing = 0.1.sp
+        letterSpacing = 0.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontSize = 10.5.sp,
-        lineHeight = 13.sp,
-        fontWeight = FontWeight.Medium,
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Bold,
         letterSpacing = 0.7.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
-        fontSize = 9.5.sp,
-        lineHeight = 12.sp,
-        fontWeight = FontWeight.Medium,
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 10.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.Bold,
         letterSpacing = 0.6.sp
     )
 )
@@ -226,9 +245,9 @@ private val MinimalistSwissTypography = Typography(
 @Composable
 fun BillSafeTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = MinimalistSwissColorScheme,
-        typography = MinimalistSwissTypography,
-        shapes = MinimalistSwissShapes,
+        colorScheme = DirectionAColorScheme,
+        typography = DirectionATypography,
+        shapes = DirectionAShapes,
         content = content
     )
 }

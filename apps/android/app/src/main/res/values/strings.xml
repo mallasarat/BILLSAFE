@@ -17,4 +17,15 @@
     <string name="language_label">Language</string>
     <string name="export_json">Export JSON backup</string>
     <string name="restore_json">Restore JSON backup</string>
+    <string name="home_attention_title">What needs attention</string>
+    <string name="home_household_file">Household File</string>
+    <string name="home_add_bill">Add bill</string>
+    <string name="home_all_bills">All bills</string>
+    <string name="home_empty_title">No bills filed yet</string>
+    <string name="home_empty_body">Add a bill photo or PDF to track warranty dates and reminders in IST.</string>
+    <string name="home_section_due">Due &amp; Upcoming</string>
+    <string name="home_section_recent">Recently filed</string>
+    <string name="home_section_tools">Reference &amp; Tools</string>
+    <string name="home_warranty_ends">Warranty ends %1$s</string>
+    <string name="home_mark_done">Mark done</string>
 </resources>
