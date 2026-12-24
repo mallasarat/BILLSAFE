@@ -1,5 +1,6 @@
 {
   "firestore": {
+    "database": "ai-studio-billsafeindia-dc7f6de7-d923-4459-8001-8452a4cd8ec7",
     "rules": "apps/android/firestore.rules"
   },
   "storage": {
