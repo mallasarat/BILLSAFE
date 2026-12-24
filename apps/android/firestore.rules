@@ -20,6 +20,12 @@ rules_version = '2';
 //   - updatedAt: timestamp (required, server timestamp == request.time)
 //   - schemaVersion: int (required, must be 1)
 //
+// Collection: inbound_tokens (server-enforced unique inbound email tokens)
+// Document ID: {token} (must match ^bs-[0-9a-f]{32}$)
+// Fields:
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - createdAt: timestamp (required, server timestamp == request.time)
+//
 // Collection: feedback (signed-in submissions from Web/Android)
 // Fields:
 //   - uid: string (required, must equal request.auth.uid)
@@ -84,6 +90,16 @@ service cloud.firestore {
         request.resource.data.createdAt == request.time;
     }
 
+    function isValidInboundToken(token) {
+      return token.matches('^bs-[0-9a-f]{32}$') &&
+        hasRequiredFields(['uid', 'createdAt']) &&
+        hasOnlyAllowedFields(['uid', 'createdAt']) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.createdAt == request.time;
+    }
+
     match /vault_states/{userId} {
       allow read: if isOwner(userId);
       allow create: if isOwner(userId) && isValidVaultState(userId);
@@ -96,6 +112,14 @@ service cloud.firestore {
       allow create: if isOwner(userId) && isValidVaultState(userId);
       allow update: if isOwner(userId) && isValidVaultState(userId) && uidNotModified();
       allow delete: if isOwner(userId);
+    }
+
+    match /inbound_tokens/{token} {
+      allow get: if isAuthenticated() && (resource == null || resource.data.uid == request.auth.uid);
+      allow list: if false;
+      allow create: if isAuthenticated() && !exists(/databases/$(database)/documents/inbound_tokens/$(token)) && isValidInboundToken(token);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
     }
 
     match /feedback/{feedbackId} {
