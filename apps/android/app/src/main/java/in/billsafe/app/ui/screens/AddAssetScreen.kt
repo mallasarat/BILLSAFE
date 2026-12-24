@@ -5,71 +5,26 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.RotateRight
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.FileUpload
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -80,20 +35,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import `in`.billsafe.app.core.AssetCategory
 import `in`.billsafe.app.core.AssetRecord
 import `in`.billsafe.app.core.BillValidity
@@ -113,53 +58,14 @@ import `in`.billsafe.app.ui.IncomingSharePayload
 import `in`.billsafe.app.ui.components.PopButton
 import `in`.billsafe.app.ui.components.SectionCard
 import `in`.billsafe.app.ui.components.StickerBadge
-import `in`.billsafe.app.ui.components.TintedIconBadge
-import `in`.billsafe.app.ui.components.hardOffsetShadow
 import `in`.billsafe.app.ui.theme.BillSafeColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.time.ZoneOffset
 import java.util.Locale
 
-private val WARRANTY_PRESETS = listOf(
-    0 to "None",
-    6 to "6m",
-    12 to "1y",
-    24 to "2y",
-    36 to "3y",
-    60 to "5y"
-)
-
-private fun shortCategoryLabel(category: AssetCategory): String = when (category) {
-    AssetCategory.AC -> "AC"
-    AssetCategory.REFRIGERATOR -> "Fridge"
-    AssetCategory.WASHING_MACHINE -> "Washer"
-    AssetCategory.RO_PURIFIER -> "RO"
-    AssetCategory.WATER_HEATER -> "Geyser"
-    AssetCategory.TV -> "TV"
-    AssetCategory.SMARTPHONE -> "Phone"
-    AssetCategory.LAPTOP -> "Laptop"
-    AssetCategory.TABLET -> "Tablet"
-    AssetCategory.INVERTER_BATTERY -> "Inverter"
-    AssetCategory.TYRES -> "Tyres"
-    AssetCategory.VEHICLE -> "Vehicle"
-    AssetCategory.AUDIO -> "Audio"
-    AssetCategory.MICROWAVE -> "Microwave"
-    AssetCategory.OTHER -> "Other"
-}
-
-@Composable
-private fun neoFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = Color.White,
-    unfocusedContainerColor = BillSafeColors.Canvas,
-    focusedBorderColor = BillSafeColors.Ink,
-    unfocusedBorderColor = BillSafeColors.LineStrong
-)
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddAssetScreen(
     existingAsset: AssetRecord? = null,
@@ -391,137 +297,55 @@ fun AddAssetScreen(
         }
     }
 
-    if (invalidBillDialog != null) {
-        val info = invalidBillDialog!!
-        val isNoText = info.validity == BillValidity.NO_TEXT
-        AlertDialog(
-            onDismissRequest = { invalidBillDialog = null },
-            containerColor = Color.White,
-            shape = RoundedCornerShape(12.dp),
-            icon = {
-                TintedIconBadge(
-                    icon = if (isNoText) Icons.Rounded.ErrorOutline else Icons.Rounded.WarningAmber,
-                    background = if (isNoText) BillSafeColors.PopCoral else BillSafeColors.PopButter,
-                    tint = if (isNoText) Color.White else BillSafeColors.Ink,
-                    size = 48.dp,
-                    iconSize = 24.dp,
-                    cornerRadius = 0.dp,
-                    outlined = true
-                )
+    invalidBillDialog?.let { info ->
+        InvalidBillDialog(
+            info = info,
+            onDismiss = { invalidBillDialog = null },
+            onClickPicture = {
+                invalidBillDialog = null
+                onOpenCameraScan()
             },
-            title = {
-                Text(
-                    if (isNoText) "No bill data found" else "Doesn't look like a bill",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = BillSafeColors.Ink
-                )
-            },
-            text = {
-                Text(
-                    info.validityMessage,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BillSafeColors.InkMuted
-                )
-            },
-            confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PopButton(
-                        onClick = {
-                            invalidBillDialog = null
-                            onOpenCameraScan()
-                        },
-                        containerColor = BillSafeColors.SignalRed,
-                        contentColor = Color.White,
-                        cornerRadius = 0.dp,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Text("Click a picture", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold))
-                    }
-                    PopButton(
-                        onClick = {
-                            invalidBillDialog = null
-                            picker.launch(arrayOf("application/pdf", "image/*"))
-                        },
-                        containerColor = BillSafeColors.Emerald,
-                        contentColor = Color.White,
-                        shadowColor = BillSafeColors.Brand500,
-                        cornerRadius = 0.dp,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Text("Upload", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold), color = Color.White)
-                    }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { invalidBillDialog = null }) {
-                    Text("Enter manually", color = BillSafeColors.Ink, fontWeight = FontWeight.Bold)
-                }
+            onUpload = {
+                invalidBillDialog = null
+                picker.launch(arrayOf("application/pdf", "image/*"))
             }
         )
     }
 
     if (showDatePicker) {
-        val initialMillis = DateUtilsIst.normalizeDateInput(purchaseDate)
-            ?.let { DateUtilsIst.parseIsoOrNull(it)?.atStartOfDay()?.toInstant(ZoneOffset.UTC)?.toEpochMilli() }
-            ?: System.currentTimeMillis()
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { millis ->
-                        val local = Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate()
-                        purchaseDate = local.toString()
-                        errorMessage = null
-                    }
-                    showDatePicker = false
-                }) { Text("Use date") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+        PurchaseDatePickerDialog(
+            purchaseDate = purchaseDate,
+            onDismiss = { showDatePicker = false },
+            onDateSelected = { selectedIso ->
+                purchaseDate = selectedIso
+                errorMessage = null
             }
-        ) {
-            DatePicker(state = pickerState)
-        }
+        )
     }
 
-    if (duplicateMatch != null) {
-        val dup = duplicateMatch!!
-        AlertDialog(
-            onDismissRequest = { duplicateMatch = null },
-            containerColor = Color.White,
-            shape = RoundedCornerShape(12.dp),
-            title = { Text("Possible duplicate bill", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Text(
-                    "You already have “${dup.name}” with the same store, bill number, and date. Save this one anyway?",
-                    color = BillSafeColors.InkMuted
+    duplicateMatch?.let { dup ->
+        DuplicateBillDialog(
+            duplicate = dup,
+            onDismiss = { duplicateMatch = null },
+            onConfirmSave = {
+                duplicateMatch = null
+                onSave(
+                    name.trim(),
+                    brand,
+                    category,
+                    sellerName,
+                    invoiceNumber,
+                    gstin,
+                    DateUtilsIst.normalizeDateInput(purchaseDate),
+                    MoneyFormat.rupeesToPaise(amountRs),
+                    warrantyMonths.toIntOrNull() ?: 0,
+                    serialNumber,
+                    notes,
+                    ingestSource,
+                    pickedUri,
+                    rotation,
+                    selectedPresetIds.toList()
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    duplicateMatch = null
-                    onSave(
-                        name.trim(),
-                        brand,
-                        category,
-                        sellerName,
-                        invoiceNumber,
-                        gstin,
-                        DateUtilsIst.normalizeDateInput(purchaseDate),
-                        MoneyFormat.rupeesToPaise(amountRs),
-                        warrantyMonths.toIntOrNull() ?: 0,
-                        serialNumber,
-                        notes,
-                        ingestSource,
-                        pickedUri,
-                        rotation,
-                        selectedPresetIds.toList()
-                    )
-                }) { Text("Save anyway", color = BillSafeColors.Brand700, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { duplicateMatch = null }) { Text("Cancel", color = BillSafeColors.Ink) }
             }
         )
     }
@@ -622,567 +446,109 @@ fun AddAssetScreen(
                         contentPadding = 12.dp,
                         popShadow = true
                     ) {
-                        Text(errorMessage!!, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = BillSafeColors.RoseText)
-                    }
-                }
-            }
-
-            // Primary Upload & Scanning Card
-            item {
-                SectionCard(
-                    containerColor = when {
-                        isScanning -> BillSafeColors.Surface
-                        lastParsed?.validity == BillValidity.VALID_BILL -> BillSafeColors.TintLime
-                        lastParsed?.validity == BillValidity.NO_TEXT || lastParsed?.validity == BillValidity.NOT_A_BILL -> BillSafeColors.TintCoral
-                        lastParsed?.validity == BillValidity.PARTIAL_BILL -> BillSafeColors.TintCream
-                        pickedUri != null -> BillSafeColors.TintMint
-                        else -> BillSafeColors.Surface
-                    },
-                    cornerRadius = 0.dp,
-                    contentPadding = 16.dp,
-                    popShadow = true
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        TintedIconBadge(
-                            icon = when {
-                                isScanning -> Icons.Rounded.DocumentScanner
-                                lastParsed?.validity == BillValidity.VALID_BILL -> Icons.Rounded.CheckCircle
-                                lastParsed?.validity == BillValidity.NO_TEXT || lastParsed?.validity == BillValidity.NOT_A_BILL -> Icons.Rounded.ErrorOutline
-                                pickedIsPdf -> Icons.Rounded.PictureAsPdf
-                                else -> Icons.Rounded.FileUpload
-                            },
-                            background = when {
-                                isScanning -> BillSafeColors.Ink
-                                lastParsed?.validity == BillValidity.VALID_BILL -> BillSafeColors.SignalGreen
-                                lastParsed?.validity == BillValidity.NO_TEXT || lastParsed?.validity == BillValidity.NOT_A_BILL -> BillSafeColors.PopCoral
-                                else -> BillSafeColors.Brand500
-                            },
-                            tint = when {
-                                isScanning -> BillSafeColors.SignalRed
-                                lastParsed?.validity == BillValidity.NO_TEXT || lastParsed?.validity == BillValidity.NOT_A_BILL -> Color.White
-                                else -> BillSafeColors.Ink
-                            },
-                            size = 44.dp,
-                            iconSize = 22.dp,
-                            cornerRadius = 0.dp,
-                            outlined = true
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = when {
-                                    isScanning -> scanProgress.stageLabel
-                                    pickedUri != null -> "Bill ready & scanned"
-                                    isEdit -> "Add another photo or PDF"
-                                    else -> "Snap or upload your bill"
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                                color = BillSafeColors.Ink,
-                                maxLines = 1
-                            )
-                            Text(
-                                text = when {
-                                    isScanning && scanProgress.totalPages > 1 -> "Page ${scanProgress.currentPage} of ${scanProgress.totalPages}"
-                                    isScanning -> "Reading top to bottom on-device"
-                                    lastOcrResult != null -> "${lastOcrResult!!.pageCount} page(s) · ${lastOcrResult!!.scanDurationMs}ms" +
-                                        if (lastOcrResult!!.usedEnhancedPass) " · enhanced" else ""
-                                    else -> "Auto-fills name, price, date, store & GST"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = BillSafeColors.InkMuted,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    // Preview box + Silky 60fps Top-to-Bottom Laser Scanning Overlay
-                    if (previewBitmap != null || isScanning || pickedIsPdf) {
-                        Spacer(Modifier.height(12.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(210.dp)
-                                .hardOffsetShadow(BillSafeColors.Ink, 18.dp, 2.dp, 2.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(BillSafeColors.Ink)
-                                .border(1.5.dp, BillSafeColors.Ink, RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (previewBitmap != null) {
-                                Image(
-                                    bitmap = previewBitmap!!.asImageBitmap(),
-                                    contentDescription = "Bill preview",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(6.dp)
-                                        .graphicsLayer { rotationZ = rotation.toFloat() }
-                                )
-                            } else {
-                                // Stylized PDF placeholder frame while scanning/previewing PDFs
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.PictureAsPdf,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(46.dp)
-                                    )
-                                    Spacer(Modifier.height(8.dp))
-                                    Text(
-                                        text = if (isScanning) "Scanning PDF (${scanProgress.currentPage}/${scanProgress.totalPages})" else "PDF bill attached",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-
-                            if (isScanning) {
-                                BillScanOverlay(
-                                    stageLabel = scanProgress.stageLabel,
-                                    progress = scanProgress.fraction
-                                )
-                            }
-                        }
-                    }
-
-                    // Scan Result Summary + Autofilled Field Stickers
-                    val parsed = lastParsed
-                    if (!isScanning && parsed != null) {
-                        Spacer(Modifier.height(12.dp))
                         Text(
-                            text = parsed.validityMessage,
+                            errorMessage!!,
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                            color = when (parsed.validity) {
-                                BillValidity.VALID_BILL -> BillSafeColors.Ink
-                                BillValidity.PARTIAL_BILL -> BillSafeColors.AmberText
-                                BillValidity.NO_TEXT, BillValidity.NOT_A_BILL -> BillSafeColors.RoseText
-                            }
+                            color = BillSafeColors.RoseText
                         )
-                        if (parsed.filledFieldLabels.isNotEmpty() || lastOcrResult != null) {
-                            Spacer(Modifier.height(8.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                lastOcrResult?.let { ocr ->
-                                    if (ocr.usedAiVision) {
-                                        StickerBadge(
-                                            text = "AI VISION",
-                                            background = BillSafeColors.Ink,
-                                            contentColor = Color.White
-                                        )
-                                    }
-                                    if (ocr.isHandwritten || ocr.usedHandwrittenPass) {
-                                        StickerBadge(
-                                            text = "HANDWRITTEN",
-                                            background = BillSafeColors.TintCream,
-                                            contentColor = BillSafeColors.Ink
-                                        )
-                                    }
-                                    ocr.detectedLanguages.take(3).forEach { lang ->
-                                        StickerBadge(
-                                            text = lang.uppercase(),
-                                            background = BillSafeColors.TintMint,
-                                            contentColor = BillSafeColors.Ink
-                                        )
-                                    }
-                                }
-                                parsed.filledFieldLabels.forEach { label ->
-                                    StickerBadge(
-                                        text = "✓ $label",
-                                        background = Color.White,
-                                        contentColor = BillSafeColors.Ink
-                                    )
-                                }
-                            }
-                        }
-                        if (lastOcrResult?.needsAiHint == true) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = "Telugu or cursive handwritten bill? Add a Gemini API key in Settings for AI Deep Scan.",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = BillSafeColors.Brand700
-                            )
-                        }
-                        if (lastOcrResult?.rawText?.isNotBlank() == true) {
-                            Spacer(Modifier.height(6.dp))
-                            TextButton(
-                                onClick = { showRawOcr = !showRawOcr },
-                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
-                            ) {
-                                Text(
-                                    if (showRawOcr) "Hide scanned text" else "View scanned text",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = BillSafeColors.Ink
-                                )
-                            }
-                            AnimatedVisibility(visible = showRawOcr) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(BillSafeColors.Ink)
-                                        .padding(10.dp)
-                                ) {
-                                    Text(
-                                        text = lastOcrResult!!.rawText.take(1500),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 10.sp,
-                                            lineHeight = 14.sp
-                                        ),
-                                        color = Color(0xFFD2D2CC)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        PopButton(
-                            onClick = onOpenCameraScan,
-                            containerColor = BillSafeColors.SignalRed,
-                            contentColor = Color.White,
-                            shadowColor = BillSafeColors.Ink,
-                            enabled = !isScanning,
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 13.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.CameraAlt,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                if (isScanning) "Scanning…" else "Click a picture",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-                        PopButton(
-                            onClick = { picker.launch(arrayOf("application/pdf", "image/*")) },
-                            containerColor = BillSafeColors.Emerald,
-                            contentColor = Color.White,
-                            shadowColor = BillSafeColors.Brand500,
-                            enabled = !isScanning,
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(vertical = 13.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.FileUpload,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                if (isScanning) "Wait…" else "Upload",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    if (pickedUri != null && !isScanning) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = { startOcrScan(pickedUri!!, rotDeg = rotation, forceOverwrite = true) },
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Icon(Icons.Rounded.Refresh, contentDescription = "Scan again", modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Scan again")
-                            }
-                            if (pickedIsImage) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val nextRot = (rotation + 90) % 360
-                                        rotation = nextRot
-                                        startOcrScan(pickedUri!!, rotDeg = nextRot, forceOverwrite = true)
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.RotateRight, contentDescription = "Rotate photo", modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(if (rotation == 0) "Rotate & scan" else "${rotation}°")
-                                }
-                            }
-                        }
-                    }
-
-                    if (!isEdit) {
-                        Spacer(Modifier.height(4.dp))
-                        TextButton(
-                            onClick = { showPaste = !showPaste },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                if (showPaste) "Hide email text" else "Paste email text instead?",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                color = BillSafeColors.Ink
-                            )
-                        }
-
-                        AnimatedVisibility(visible = showPaste) {
-                            Column(modifier = Modifier.padding(top = 6.dp)) {
-                                OutlinedTextField(
-                                    value = rawPaste,
-                                    onValueChange = { rawPaste = it },
-                                    placeholder = { Text("Paste Amazon, Flipkart, Croma invoice text…") },
-                                    minLines = 2,
-                                    maxLines = 4,
-                                    shape = fieldShape,
-                                    colors = fieldColors,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        val p = InvoiceParser.parse(rawPaste)
-                                        lastParsed = p
-                                        if (p.validity == BillValidity.NO_TEXT || p.validity == BillValidity.NOT_A_BILL) {
-                                            invalidBillDialog = p
-                                            onNotify(p.validityMessage)
-                                        } else {
-                                            applyParsedFields(p, forceOverwrite = true)
-                                            onNotify("Filled ${p.filledFieldLabels.size} details from text.")
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Extract from text")
-                                }
-                            }
-                        }
                     }
                 }
             }
 
-            // Core fields + DatePicker + Category chips
             item {
-                SectionCard(cornerRadius = 0.dp) {
-                    Text("Category", style = MaterialTheme.typography.labelMedium, color = BillSafeColors.InkMuted)
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        AssetCategory.entries.forEach { cat ->
-                            val selected = category == cat
-                            Box(
-                                modifier = Modifier
-                                    .then(
-                                        if (selected) Modifier.hardOffsetShadow(BillSafeColors.Ink, 50.dp, 1.5.dp, 1.5.dp) else Modifier
-                                    )
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) BillSafeColors.Ink else BillSafeColors.Canvas)
-                                    .border(1.5.dp, if (selected) BillSafeColors.Ink else BillSafeColors.LineStrong, RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        category = cat
-                                        if (!isEdit) {
-                                            warrantyMonths = LifespanEngine.benchmark(cat).defaultWarrantyMonths.toString()
-                                        }
-                                    }
-                                    .padding(horizontal = 13.dp, vertical = 7.dp)
-                            ) {
-                                Text(
-                                    text = shortCategoryLabel(cat),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted
-                                )
-                            }
+                BillUploadScanCard(
+                    isEdit = isEdit,
+                    isScanning = isScanning,
+                    scanProgress = scanProgress,
+                    lastOcrResult = lastOcrResult,
+                    lastParsed = lastParsed,
+                    pickedUri = pickedUri,
+                    pickedIsPdf = pickedIsPdf,
+                    pickedIsImage = pickedIsImage,
+                    previewBitmap = previewBitmap,
+                    rotation = rotation,
+                    showRawOcr = showRawOcr,
+                    showPaste = showPaste,
+                    rawPaste = rawPaste,
+                    fieldShape = fieldShape,
+                    fieldColors = fieldColors,
+                    onToggleRawOcr = { showRawOcr = !showRawOcr },
+                    onOpenCameraScan = onOpenCameraScan,
+                    onLaunchPicker = { picker.launch(arrayOf("application/pdf", "image/*")) },
+                    onRescan = { startOcrScan(pickedUri!!, rotDeg = rotation, forceOverwrite = true) },
+                    onRotateAndScan = {
+                        val nextRot = (rotation + 90) % 360
+                        rotation = nextRot
+                        startOcrScan(pickedUri!!, rotDeg = nextRot, forceOverwrite = true)
+                    },
+                    onTogglePaste = { showPaste = !showPaste },
+                    onRawPasteChange = { rawPaste = it },
+                    onExtractFromText = {
+                        val p = InvoiceParser.parse(rawPaste)
+                        lastParsed = p
+                        if (p.validity == BillValidity.NO_TEXT || p.validity == BillValidity.NOT_A_BILL) {
+                            invalidBillDialog = p
+                            onNotify(p.validityMessage)
+                        } else {
+                            applyParsedFields(p, forceOverwrite = true)
+                            onNotify("Filled ${p.filledFieldLabels.size} details from text.")
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it; errorMessage = null },
-                        label = { Text("Product name *") },
-                        placeholder = { Text("e.g. LG 1.5 Ton Split AC") },
-                        singleLine = true,
-                        shape = fieldShape,
-                        colors = fieldColors,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(Modifier.height(10.dp))
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = amountRs,
-                            onValueChange = { amountRs = it },
-                            label = { Text("Price (₹)") },
-                            singleLine = true,
-                            shape = fieldShape,
-                            colors = fieldColors,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.weight(0.95f)
-                        )
-                        OutlinedTextField(
-                            value = purchaseDate,
-                            onValueChange = { purchaseDate = it; errorMessage = null },
-                            label = { Text("Bought on") },
-                            placeholder = { Text("DD-MM-YYYY") },
-                            trailingIcon = {
-                                IconButton(onClick = { showDatePicker = true }) {
-                                    Icon(Icons.Rounded.CalendarMonth, contentDescription = "Pick date", tint = BillSafeColors.Brand700)
-                                }
-                            },
-                            singleLine = true,
-                            isError = purchaseDate.isNotBlank() && normalizedDate == null,
-                            shape = fieldShape,
-                            colors = fieldColors,
-                            modifier = Modifier.weight(1.25f)
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-
-                    Text("Warranty", style = MaterialTheme.typography.labelMedium, color = BillSafeColors.InkMuted)
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        WARRANTY_PRESETS.forEach { (months, label) ->
-                            val isSelected = warrantyMonths == months.toString()
-                            Box(
-                                modifier = Modifier
-                                    .then(
-                                        if (isSelected) Modifier.hardOffsetShadow(BillSafeColors.Ink, 14.dp, 1.5.dp, 1.5.dp) else Modifier
-                                    )
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (isSelected) BillSafeColors.Brand500 else BillSafeColors.Canvas)
-                                    .border(1.5.dp, if (isSelected) BillSafeColors.Ink else BillSafeColors.LineStrong, RoundedCornerShape(12.dp))
-                                    .clickable { warrantyMonths = months.toString() }
-                                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = if (isSelected) BillSafeColors.Ink else BillSafeColors.InkMuted
-                                )
-                            }
-                        }
-                    }
-                }
+                )
             }
 
-            // Optional details
             item {
-                SectionCard(cornerRadius = 0.dp) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showMoreDetails = !showMoreDetails }
-                            .padding(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("More details", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
-                            Text(
-                                "Brand, store, bill #, GST, serial, reminders",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = BillSafeColors.InkMuted
-                            )
+                CoreBillFieldsCard(
+                    category = category,
+                    name = name,
+                    amountRs = amountRs,
+                    purchaseDate = purchaseDate,
+                    normalizedDate = normalizedDate,
+                    warrantyMonths = warrantyMonths,
+                    fieldShape = fieldShape,
+                    fieldColors = fieldColors,
+                    onCategorySelected = { cat ->
+                        category = cat
+                        if (!isEdit) {
+                            warrantyMonths = LifespanEngine.benchmark(cat).defaultWarrantyMonths.toString()
                         }
-                        Icon(
-                            imageVector = if (showMoreDetails) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = if (showMoreDetails) "Collapse" else "Expand",
-                            tint = BillSafeColors.Ink
-                        )
-                    }
+                    },
+                    onNameChange = { name = it; errorMessage = null },
+                    onAmountChange = { amountRs = it },
+                    onPurchaseDateChange = { purchaseDate = it; errorMessage = null },
+                    onOpenDatePicker = { showDatePicker = true },
+                    onWarrantyPresetSelected = { months -> warrantyMonths = months.toString() }
+                )
+            }
 
-                    AnimatedVisibility(visible = showMoreDetails) {
-                        Column(modifier = Modifier.padding(top = 12.dp)) {
-                            OutlinedTextField(value = brand, onValueChange = { brand = it }, label = { Text("Brand") }, singleLine = true, shape = fieldShape, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(value = sellerName, onValueChange = { sellerName = it }, label = { Text("Store or app") }, placeholder = { Text("Amazon, Croma, local shop…") }, singleLine = true, shape = fieldShape, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                            Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(value = invoiceNumber, onValueChange = { invoiceNumber = it }, label = { Text("Bill number") }, singleLine = true, shape = fieldShape, colors = fieldColors, modifier = Modifier.weight(1.3f))
-                                OutlinedTextField(value = warrantyMonths, onValueChange = { warrantyMonths = it }, label = { Text("Warranty (mo)") }, singleLine = true, shape = fieldShape, colors = fieldColors, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(0.7f))
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = gstin,
-                                onValueChange = { gstin = it.uppercase() },
-                                label = { Text("Shop GST number") },
-                                singleLine = true,
-                                shape = fieldShape,
-                                colors = fieldColors,
-                                supportingText = {
-                                    gstinCheck?.let { res ->
-                                        Text(
-                                            text = if (res.valid) "Valid format · ${res.stateName}" else "Check digits look mistyped",
-                                            color = if (res.valid) BillSafeColors.EmeraldText else BillSafeColors.RoseText
-                                        )
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(value = serialNumber, onValueChange = { serialNumber = it.uppercase() }, label = { Text("Serial or IMEI number") }, singleLine = true, shape = fieldShape, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, minLines = 2, shape = fieldShape, colors = fieldColors, modifier = Modifier.fillMaxWidth())
-
-                            if (!isEdit && presets.isNotEmpty()) {
-                                Spacer(Modifier.height(12.dp))
-                                Text("Helpful reminders", style = MaterialTheme.typography.labelMedium, color = BillSafeColors.InkMuted)
-                                Spacer(Modifier.height(4.dp))
-                                presets.forEach { preset ->
-                                    val checked = selectedPresetIds.contains(preset.id)
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                selectedPresetIds = if (checked) selectedPresetIds - preset.id else selectedPresetIds + preset.id
-                                            }
-                                            .padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.Top
-                                    ) {
-                                        Checkbox(
-                                            checked = checked,
-                                            onCheckedChange = {
-                                                selectedPresetIds = if (it) selectedPresetIds + preset.id else selectedPresetIds - preset.id
-                                            },
-                                            colors = CheckboxDefaults.colors(checkedColor = BillSafeColors.Brand600)
-                                        )
-                                        Column(modifier = Modifier.weight(1f).padding(top = 8.dp)) {
-                                            Text(preset.title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold))
-                                            Text("${preset.estimatedCostHint} · ${preset.whyItMatters}", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+            item {
+                MoreBillDetailsCard(
+                    isEdit = isEdit,
+                    showMoreDetails = showMoreDetails,
+                    brand = brand,
+                    sellerName = sellerName,
+                    invoiceNumber = invoiceNumber,
+                    warrantyMonths = warrantyMonths,
+                    gstin = gstin,
+                    gstinCheck = gstinCheck,
+                    serialNumber = serialNumber,
+                    notes = notes,
+                    presets = presets,
+                    selectedPresetIds = selectedPresetIds,
+                    fieldShape = fieldShape,
+                    fieldColors = fieldColors,
+                    onToggleExpanded = { showMoreDetails = !showMoreDetails },
+                    onBrandChange = { brand = it },
+                    onSellerChange = { sellerName = it },
+                    onInvoiceNumberChange = { invoiceNumber = it },
+                    onWarrantyMonthsChange = { warrantyMonths = it },
+                    onGstinChange = { gstin = it },
+                    onSerialChange = { serialNumber = it },
+                    onNotesChange = { notes = it },
+                    onTogglePreset = { presetId, checked ->
+                        selectedPresetIds = if (checked) selectedPresetIds + presetId else selectedPresetIds - presetId
                     }
-                }
+                )
             }
 
             item {
@@ -1223,93 +589,5 @@ fun AddAssetScreen(
         )
     } else {
         bodyContent(PaddingValues(0.dp))
-    }
-}
-
-/** Silky 60fps top-to-bottom Swiss-Pop laser scanning overlay with lime corner brackets. */
-@Composable
-private fun BillScanOverlay(
-    stageLabel: String,
-    progress: Float
-) {
-    val infinite = rememberInfiniteTransition(label = "billScan")
-    val sweep by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1250, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "scanLaser"
-    )
-
-    Box(modifier = Modifier.fillMaxSize().background(Color(0x520B1A18))) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val pad = 16.dp.toPx()
-            val arm = 22.dp.toPx()
-            val stroke = 3.5.dp.toPx()
-            val lime = BillSafeColors.SignalRed
-
-            // Four Electric Lime targeting corner brackets
-            drawLine(lime, Offset(pad, pad), Offset(pad + arm, pad), stroke, StrokeCap.Round)
-            drawLine(lime, Offset(pad, pad), Offset(pad, pad + arm), stroke, StrokeCap.Round)
-
-            drawLine(lime, Offset(w - pad, pad), Offset(w - pad - arm, pad), stroke, StrokeCap.Round)
-            drawLine(lime, Offset(w - pad, pad), Offset(w - pad, pad + arm), stroke, StrokeCap.Round)
-
-            drawLine(lime, Offset(pad, h - pad), Offset(pad + arm, h - pad), stroke, StrokeCap.Round)
-            drawLine(lime, Offset(pad, h - pad), Offset(pad, h - pad - arm), stroke, StrokeCap.Round)
-
-            drawLine(lime, Offset(w - pad, h - pad), Offset(w - pad - arm, h - pad), stroke, StrokeCap.Round)
-            drawLine(lime, Offset(w - pad, h - pad), Offset(w - pad, h - pad - arm), stroke, StrokeCap.Round)
-
-            // Moving top-to-bottom scan laser + soft mint sweep trail
-            val beamY = pad + (h - pad * 2f) * sweep
-            val trailTop = (beamY - 46.dp.toPx()).coerceAtLeast(pad)
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color(0x4534D399), Color(0x90D4FF5E)),
-                    startY = trailTop,
-                    endY = beamY
-                ),
-                topLeft = Offset(pad, trailTop),
-                size = androidx.compose.ui.geometry.Size(w - pad * 2f, (beamY - trailTop).coerceAtLeast(1f))
-            )
-            drawLine(
-                color = lime,
-                start = Offset(pad - 4.dp.toPx(), beamY),
-                end = Offset(w - pad + 4.dp.toPx(), beamY),
-                strokeWidth = 3.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-        }
-
-        // Bottom floating stage pill + thin progress bar
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(BillSafeColors.Ink)
-                    .border(1.5.dp, BillSafeColors.SignalRed, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "$stageLabel  ${(progress * 100).toInt().coerceIn(5, 100)}%",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = Color.White
-                )
-            }
-        }
     }
 }

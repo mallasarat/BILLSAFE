@@ -1,10 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { User as FirebaseUser } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
-import type { FirebaseStorage, StorageReference } from 'firebase/storage';
 import {
-  USERS_COLLECTION,
-  VAULT_SUBCOLLECTIONS,
   addDays,
   buildDuplicateInvoiceKey,
   createDefaultProfileDoc,
@@ -14,11 +11,8 @@ import {
 } from '@billsafe/core';
 import { buildDemoSeed } from './demoData';
 import {
-  FIREBASE_ANDROID_VAULT_COLLECTION,
   FIREBASE_FEEDBACK_COLLECTION,
-  FIREBASE_INBOUND_TOKENS_COLLECTION,
   FIREBASE_STORAGE_ROOT,
-  FIREBASE_WEB_VAULT_COLLECTION,
   getFirebaseAuthAsync,
   getFirebaseDbAsync,
   getFirebaseStorageAsync,
@@ -38,252 +32,31 @@ import type {
   LifecycleRecord,
   UserProfile,
 } from './types';
+import {
+  deleteCloudAccountAndData,
+  fetchLegacyCloudVault,
+  saveLegacyCloudVault,
+} from './store/cloudAccountOps';
+import {
+  DEMO_STORAGE_KEY,
+  REAUTH_REQUIRED_CODE,
+  claimUniqueInboundToken,
+  deleteStorageObjectSafe,
+  generateInboundEmailToken,
+  getFirebaseErrorCode,
+  loadDemoState,
+  makeEmptyProfile,
+  saveDemoState,
+} from './store/storeHelpers';
+import type {
+  AddAssetInput,
+  BillSafeContextValue,
+  DemoState,
+  VaultData,
+} from './store/types';
 
-const DEMO_STORAGE_KEY = 'billsafe_demo_state_v1';
-const MAX_FIRESTORE_STATE_CHARS = 950_000;
-const SCHEMA_VERSION = 1;
-
-interface VaultData {
-  profile: UserProfile;
-  assets: AssetRecord[];
-  attachments: AttachmentRecord[];
-  lifecycles: LifecycleRecord[];
-  claims: ClaimRecord[];
-}
-
-interface DemoState extends VaultData {
-  signedIn: boolean;
-}
-
-function loadDemoState(): DemoState {
-  try {
-    const raw = localStorage.getItem(DEMO_STORAGE_KEY);
-    if (raw) {
-      return JSON.parse(raw) as DemoState;
-    }
-  } catch {
-    // ignore corrupt local state
-  }
-  return { ...buildDemoSeed(), signedIn: false };
-}
-
-function saveDemoState(state: DemoState) {
-  try {
-    localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // quota overflow fallback (skip large base64 data URLs if needed)
-  }
-}
-
-const REAUTH_WINDOW_MS = 5 * 60 * 1000;
-export const REAUTH_REQUIRED_CODE = 'billsafe/reauth-required';
-
-export function generateInboundEmailToken(): string {
-  const bytes = new Uint8Array(16); // 128-bit CSPRNG entropy
-  if (typeof globalThis.crypto?.getRandomValues !== 'function') {
-    throw new Error('Secure random generator is unavailable in this environment.');
-  }
-  globalThis.crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `bs-${hex}`;
-}
-
-function getFirebaseErrorCode(err: unknown): string {
-  if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
-    return err.code;
-  }
-  return '';
-}
-
-function isRecentLogin(user: FirebaseUser): boolean {
-  const lastSignIn = user.metadata.lastSignInTime;
-  if (!lastSignIn) return false;
-  const parsed = Date.parse(lastSignIn);
-  if (!Number.isFinite(parsed)) return false;
-  return Date.now() - parsed <= REAUTH_WINDOW_MS;
-}
-
-async function deleteStorageObjectSafe(storage: FirebaseStorage, path: string): Promise<void> {
-  const { deleteObject, ref: storageRef } = await loadStorageSdk();
-  try {
-    await deleteObject(storageRef(storage, path));
-  } catch (err) {
-    if (getFirebaseErrorCode(err) === 'storage/object-not-found') {
-      return;
-    }
-    throw err;
-  }
-}
-
-async function collectAllStorageRefs(ref: StorageReference): Promise<StorageReference[]> {
-  const { listAll } = await loadStorageSdk();
-  const listed = await listAll(ref);
-  const nested = await Promise.all(listed.prefixes.map((prefix) => collectAllStorageRefs(prefix)));
-  return [...listed.items, ...nested.flat()];
-}
-
-function extractStoragePathsFromStateJson(raw: unknown): string[] {
-  if (typeof raw !== 'string') return [];
-  try {
-    const parsed = JSON.parse(raw) as {
-      attachments?: Array<{ storage_path?: unknown; remoteStoragePath?: unknown; cloudStoragePath?: unknown }>;
-    };
-    if (!Array.isArray(parsed.attachments)) return [];
-    const paths: string[] = [];
-    for (const att of parsed.attachments) {
-      for (const candidate of [att.storage_path, att.remoteStoragePath, att.cloudStoragePath]) {
-        if (typeof candidate === 'string' && candidate.trim()) {
-          paths.push(candidate.trim());
-        }
-      }
-    }
-    return paths;
-  } catch {
-    return [];
-  }
-}
-
-async function claimUniqueInboundToken(
-  db: Firestore,
-  uid: string,
-  previousToken?: string | null
-): Promise<{ token: string; serverEnforced: boolean }> {
-  const { doc, runTransaction, serverTimestamp } = await loadFirestoreSdk();
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const candidate = generateInboundEmailToken();
-    try {
-      await runTransaction(db, async (tx) => {
-        const tokenRef = doc(db, FIREBASE_INBOUND_TOKENS_COLLECTION, candidate);
-        const existing = await tx.get(tokenRef);
-        if (existing.exists()) {
-          const conflict = new Error('Inbound token collision');
-          (conflict as Error & { code?: string }).code = 'already-exists';
-          throw conflict;
-        }
-        if (previousToken && previousToken !== candidate) {
-          const prevRef = doc(db, FIREBASE_INBOUND_TOKENS_COLLECTION, previousToken);
-          const prevSnap = await tx.get(prevRef);
-          if (prevSnap.exists() && prevSnap.data().uid === uid) {
-            tx.delete(prevRef);
-          }
-        }
-        tx.set(tokenRef, {
-          uid,
-          createdAt: serverTimestamp(),
-        });
-      });
-      return { token: candidate, serverEnforced: true };
-    } catch (err) {
-      const code = getFirebaseErrorCode(err);
-      if (code === 'already-exists') {
-        continue;
-      }
-      if (code === 'permission-denied') {
-        // Firestore rules for inbound_tokens may not be deployed yet; keep CSPRNG token
-        // so the user isn't blocked, and let caller warn the user.
-        return { token: candidate, serverEnforced: false };
-      }
-      throw err;
-    }
-  }
-  throw new Error('Could not allocate a unique inbound email token. Please retry.');
-}
-
-function makeEmptyProfile(uid: string, email: string, token?: string): UserProfile {
-  return {
-    user_id: uid,
-    email,
-    inbound_email_token: token ?? generateInboundEmailToken(),
-    last_verification_code: null,
-    last_verification_at: null,
-    plan_tier: 'free',
-    email_reminders: true,
-    push_reminders: false,
-    default_remind_days: [30, 7, 1],
-    timezone: 'Asia/Kolkata',
-  };
-}
-
-function makeEmptyCloudVault(uid: string, email: string): VaultData {
-  return {
-    profile: makeEmptyProfile(uid, email),
-    assets: [],
-    attachments: [],
-    lifecycles: [],
-    claims: [],
-  };
-}
-
-function stripDataUrlsForCloud(data: VaultData): VaultData {
-  return {
-    ...data,
-    attachments: data.attachments.map(({ data_url: _omit, ...rest }) => rest),
-  };
-}
-
-export interface AddAssetInput {
-  name: string;
-  brand: string | null;
-  category: AssetRecord['category'];
-  seller_name: string | null;
-  invoice_number: string | null;
-  gstin: string | null;
-  purchase_date: string | null;
-  amount_paise: number;
-  warranty_months: number;
-  warranty_expires_on: string | null;
-  expected_lifespan_months: number;
-  serial_number: string | null;
-  ingest_source: AssetRecord['ingest_source'];
-  notes: string | null;
-  attachment?: {
-    file: File | Blob;
-    file_name: string;
-    mime_type: string;
-    size_bytes: number;
-    data_url?: string;
-    extracted_text?: string;
-  };
-  extraLifecycles?: Array<{
-    kind: LifecycleRecord['kind'];
-    title: string;
-    due_date: string;
-    repeat_interval_days: number | null;
-    remind_days: number[];
-  }>;
-}
-
-interface BillSafeContextValue {
-  mode: 'firebase' | 'demo';
-  syncProtocol: 'v2' | 'legacy_fallback' | 'demo';
-  loading: boolean;
-  vaultLoaded: boolean;
-  vaultLoadError: string | null;
-  isAuthenticated: boolean;
-  profile: UserProfile | null;
-  assets: AssetRecord[];
-  attachments: AttachmentRecord[];
-  lifecycles: LifecycleRecord[];
-  claims: ClaimRecord[];
-  enterDemoMode: () => void;
-  signInWithEmail: (email: string, password: string) => Promise<void>;
-  signUpWithEmail: (email: string, password: string) => Promise<void>;
-  resetPassword: (email: string) => Promise<void>;
-  signOut: () => Promise<void>;
-  deleteAccountAndData: (password?: string) => Promise<void>;
-  refreshData: () => Promise<void>;
-  addAsset: (input: AddAssetInput) => Promise<{ asset: AssetRecord; duplicateWarning: boolean }>;
-  deleteAsset: (id: string) => Promise<void>;
-  toggleLifecycleDone: (id: string) => Promise<void>;
-  addLifecycle: (input: Omit<LifecycleRecord, 'id' | 'done_at' | 'last_completed_at'>) => Promise<void>;
-  createClaim: (input: Omit<ClaimRecord, 'id' | 'created_at' | 'timeline_json' | 'tier'>) => Promise<ClaimRecord>;
-  updateClaimStage: (id: string, stage: ClaimRecord['stage'], note?: string) => Promise<void>;
-  updateProfile: (patch: Partial<Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days'>>) => Promise<void>;
-  rotateInboundToken: () => Promise<{ serverEnforced: boolean }>;
-  restoreBackup: (backup: VaultJsonBackup) => Promise<{ addedAssets: number; addedLifecycles: number; addedClaims: number }>;
-  submitFeedback: (entry: FeedbackEntry) => Promise<void>;
-  resetAndDeleteDemo: () => void;
-}
+export { REAUTH_REQUIRED_CODE, generateInboundEmailToken };
+export type { AddAssetInput };
 
 const BillSafeContext = createContext<BillSafeContextValue | null>(null);
 
@@ -300,38 +73,8 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const usingFirebase = Boolean(fbUser);
 
   const loadLegacyCloudVault = useCallback(async (db: Firestore, user: FirebaseUser): Promise<void> => {
-    const { doc, getDoc } = await loadFirestoreSdk();
-    const snap = await getDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, user.uid));
-    if (snap.exists()) {
-      const raw = snap.data().stateJson;
-      if (typeof raw !== 'string') {
-        throw new Error('Your cloud vault record is in an unexpected format.');
-      }
-      const parsed = JSON.parse(raw) as Partial<VaultData>;
-      const fallback = makeEmptyCloudVault(user.uid, user.email ?? '');
-      setFbVault({
-        profile: parsed.profile
-          ? {
-              ...fallback.profile,
-              ...parsed.profile,
-              user_id: user.uid,
-              email: user.email ?? parsed.profile.email,
-            }
-          : fallback.profile,
-        assets: Array.isArray(parsed.assets) ? parsed.assets : [],
-        attachments: Array.isArray(parsed.attachments) ? parsed.attachments : [],
-        lifecycles: Array.isArray(parsed.lifecycles) ? parsed.lifecycles : [],
-        claims: Array.isArray(parsed.claims) ? parsed.claims : [],
-      });
-      setFbV2Snapshot(null);
-      setSyncProtocol('legacy_fallback');
-      setVaultLoaded(true);
-      setVaultLoadError(null);
-      return;
-    }
-
-    const fresh = makeEmptyCloudVault(user.uid, user.email ?? '');
-    setFbVault(fresh);
+    const legacy = await fetchLegacyCloudVault(db, user);
+    setFbVault(legacy);
     setFbV2Snapshot(null);
     setSyncProtocol('legacy_fallback');
     setVaultLoaded(true);
@@ -387,23 +130,6 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       setVaultLoadError(`${message} Saving is paused so existing cloud data cannot be overwritten.`);
     }
   }, [loadLegacyCloudVault]);
-
-  const persistCloudVault = useCallback(async (uid: string, next: VaultData) => {
-    const db = await getFirebaseDbAsync();
-    if (!db) throw new Error('Firebase Firestore is not configured.');
-    const { doc, serverTimestamp, setDoc } = await loadFirestoreSdk();
-    const sanitized = stripDataUrlsForCloud(next);
-    const encoded = JSON.stringify(sanitized);
-    if (encoded.length > MAX_FIRESTORE_STATE_CHARS) {
-      throw new Error('Vault data exceeds Firestore document size limit.');
-    }
-    await setDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, uid), {
-      uid,
-      stateJson: encoded,
-      updatedAt: serverTimestamp(),
-      schemaVersion: SCHEMA_VERSION,
-    });
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -521,13 +247,13 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         if (getFirebaseErrorCode(err) !== 'permission-denied') throw err;
       }
     }
-    await persistCloudVault(cred.user.uid, empty);
+    await saveLegacyCloudVault(cred.user.uid, empty);
     setFbV2Snapshot(null);
     setSyncProtocol('legacy_fallback');
     setFbVault(empty);
     setVaultLoaded(true);
     setVaultLoadError(null);
-  }, [persistCloudVault]);
+  }, []);
 
   const resetPassword = useCallback(async (email: string) => {
     const auth = await getFirebaseAuthAsync();
@@ -567,112 +293,11 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       resetAndDeleteDemo();
       return;
     }
-
-    // 1. Re-authenticate FIRST before deleting any files or database records.
-    const { EmailAuthProvider, deleteUser, reauthenticateWithCredential } = await loadAuthSdk();
-    if (password && password.length > 0 && fbUser.email) {
-      const credential = EmailAuthProvider.credential(fbUser.email, password);
-      await reauthenticateWithCredential(fbUser, credential);
-    } else if (!isRecentLogin(fbUser)) {
-      const err = new Error(
-        'Please enter your password to confirm account deletion before any data is removed.'
-      ) as Error & { code?: string };
-      err.code = REAUTH_REQUIRED_CODE;
-      throw err;
-    }
-
-    const db = await getFirebaseDbAsync();
-    const storage = await getFirebaseStorageAsync();
-    const pathsToDelete = new Set<string>();
-    let tokenToRelease: string | null = fbVault?.profile.inbound_email_token ?? null;
-
-    // 2. Gather storage paths from both web and Android vault docs before deleting metadata.
-    if (db) {
-      const { doc, getDoc } = await loadFirestoreSdk();
-      for (const col of [FIREBASE_WEB_VAULT_COLLECTION, FIREBASE_ANDROID_VAULT_COLLECTION]) {
-        const snap = await getDoc(doc(db, col, fbUser.uid));
-        if (snap.exists()) {
-          const raw = snap.data().stateJson;
-          for (const path of extractStoragePathsFromStateJson(raw)) {
-            pathsToDelete.add(path);
-          }
-          if (col === FIREBASE_WEB_VAULT_COLLECTION && !tokenToRelease && typeof raw === 'string') {
-            try {
-              const parsed = JSON.parse(raw) as { profile?: { inbound_email_token?: string } };
-              if (parsed.profile?.inbound_email_token) {
-                tokenToRelease = parsed.profile.inbound_email_token;
-              }
-            } catch {
-              // ignore unparseable JSON while still deleting storage prefix + doc
-            }
-          }
-        }
-      }
-    }
-
-    // 3. Delete all Firebase Storage objects belonging to this user.
-    if (storage) {
-      const { ref: storageRef } = await loadStorageSdk();
-      try {
-        const prefixRefs = await collectAllStorageRefs(
-          storageRef(storage, `${FIREBASE_STORAGE_ROOT}/${fbUser.uid}`)
-        );
-        for (const item of prefixRefs) {
-          pathsToDelete.add(item.fullPath);
-        }
-      } catch (err) {
-        const code = getFirebaseErrorCode(err);
-        if (code !== 'storage/object-not-found' && code !== 'storage/bucket-not-found') {
-          throw new Error(
-            'Could not verify stored bill files for deletion. No account data was deleted.'
-          );
-        }
-      }
-
-      for (const path of pathsToDelete) {
-        if (!path.startsWith(`${FIREBASE_STORAGE_ROOT}/${fbUser.uid}/`)) continue;
-        await deleteStorageObjectSafe(storage, path);
-      }
-    }
-
-    // 4. Release inbound email token mapping (best-effort until rules are deployed) and delete v2 + legacy docs.
-    if (db) {
-      const { collection, deleteDoc, doc, getDocs } = await loadFirestoreSdk();
-      if (tokenToRelease) {
-        try {
-          await deleteDoc(doc(db, FIREBASE_INBOUND_TOKENS_COLLECTION, tokenToRelease));
-        } catch (err) {
-          if (getFirebaseErrorCode(err) !== 'permission-denied') {
-            throw err;
-          }
-        }
-      }
-      for (const sub of Object.values(VAULT_SUBCOLLECTIONS)) {
-        try {
-          const subSnap = await getDocs(collection(db, USERS_COLLECTION, fbUser.uid, sub));
-          await Promise.all(subSnap.docs.map((d) => deleteDoc(d.ref)));
-        } catch (err) {
-          if (getFirebaseErrorCode(err) !== 'permission-denied') {
-            throw err;
-          }
-        }
-      }
-      try {
-        await deleteDoc(doc(db, USERS_COLLECTION, fbUser.uid));
-      } catch (err) {
-        if (getFirebaseErrorCode(err) !== 'permission-denied') {
-          throw err;
-        }
-      }
-      await deleteDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, fbUser.uid));
-      await deleteDoc(doc(db, FIREBASE_ANDROID_VAULT_COLLECTION, fbUser.uid));
-    }
-
-    // 5. Delete the Firebase Auth user and wipe owner-scoped local cache/outbox.
-    const deletedUid = fbUser.uid;
-    await deleteUser(fbUser);
-    const { clearLocalV2Cache } = await loadVaultV2Sync();
-    clearLocalV2Cache(deletedUid);
+    await deleteCloudAccountAndData({
+      user: fbUser,
+      initialToken: fbVault?.profile.inbound_email_token ?? null,
+      password,
+    });
     setFbUser(null);
     setFbVault(null);
     setFbV2Snapshot(null);
@@ -728,7 +353,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           setFbVault(v2ToWebView(nextWithMeta));
           return next;
         }
-        await persistCloudVault(fbUser.uid, next);
+        await saveLegacyCloudVault(fbUser.uid, next);
         setFbVault(next);
         return next;
       }
@@ -750,7 +375,6 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       syncProtocol,
       vaultLoaded,
       vaultLoadError,
-      persistCloudVault,
       demoState,
     ]
   );
