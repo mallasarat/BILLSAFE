@@ -1,6 +1,9 @@
 package `in`.billsafe.app.core
 
+import android.content.Context
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
 
 @Serializable
 enum class RequestedRemedy(val label: String) {
@@ -38,100 +41,117 @@ data class EscalationStep(
     val checklist: List<String>
 )
 
-object Cpa2019Engine {
-    const val LAST_VERIFIED = "2026-12-01"
-    private const val LAKH_PAISE = 100_000L * 100L
-    private const val CRORE_PAISE = 10_000_000L * 100L
+@Serializable
+private data class SharedJurisdictionSlab(
+    val level: String,
+    val maxPaise: Long? = null,
+    val commissionName: String,
+    val slabLabel: String
+)
 
-    val ESCALATION_LADDER: List<EscalationStep> = listOf(
-        EscalationStep(
-            step = 1,
-            stageKey = "SELLER",
-            title = "Store / Seller Support",
-            waitDays = 7,
-            channel = "Store Visit / Email / Order Chat",
-            summary = "Share your bill, defect photos, and what you need (repair, replacement, or refund).",
-            checklist = listOf(
-                "Attach invoice PDF or clear receipt photo",
-                "State exact date the issue started and bill number",
-                "Request written confirmation and a ticket ID within 7 days"
+@Serializable
+private data class SharedFilingFeeSlab(
+    val maxPaise: Long? = null,
+    val feePaise: Long
+)
+
+@Serializable
+private data class SharedEscalationStep(
+    val step: Int,
+    val stage: String,
+    val title: String,
+    val waitDays: Int,
+    val channel: String,
+    val summary: String,
+    val checklist: List<String>
+)
+
+@Serializable
+private data class SharedCpaRulesPayload(
+    val lastVerified: String,
+    val portalUrl: String,
+    val portalName: String = "e-Jagriti Portal",
+    val sourceLabel: String = "Consumer Protection Act, 2019 & e-Jagriti Portal",
+    val sourceUrl: String = "https://e-jagriti.gov.in",
+    val feeVerificationNote: String = "",
+    val limitationYears: Int = 2,
+    val jurisdictionSlabs: List<SharedJurisdictionSlab>,
+    val filingFeeSlabs: List<SharedFilingFeeSlab>,
+    val notes: List<String>,
+    val escalationLadder: List<SharedEscalationStep>
+)
+
+/**
+ * Loads CPA 2019 jurisdiction slabs, filing fees, and escalation steps from the shared JSON asset
+ * synced from `packages/core/data/cpa2019Rules.json` (single source of truth for web and Android).
+ */
+object Cpa2019Engine {
+    private const val ASSET_PATH = "shared/cpa2019Rules.json"
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Volatile
+    private var loadedPayload: SharedCpaRulesPayload? = null
+
+    val LAST_VERIFIED: String
+        get() = ensureLoaded().lastVerified
+
+    val ESCALATION_LADDER: List<EscalationStep>
+        get() = ensureLoaded().escalationLadder.map { s ->
+            EscalationStep(
+                step = s.step,
+                stageKey = s.stage.uppercase(),
+                title = s.title,
+                waitDays = s.waitDays,
+                channel = s.channel,
+                summary = s.summary,
+                checklist = s.checklist
             )
-        ),
-        EscalationStep(
-            step = 2,
-            stageKey = "BRAND",
-            title = "Brand Senior Support Team",
-            waitDays = 10,
-            channel = "Brand Support Email + Service Job Sheet",
-            summary = "Follow up beyond standard call-center support with your ticket IDs and service records.",
-            checklist = listOf(
-                "Keep every service-center job sheet and inspection note",
-                "Include serial/IMEI number and purchase bill",
-                "Request a clear 7–10 day resolution timeline"
-            )
-        ),
-        EscalationStep(
-            step = 3,
-            stageKey = "FOLLOWUP",
-            title = "Written Follow-Up Reminder",
-            waitDays = 15,
-            channel = "Service Request PDF + Email Thread",
-            summary = "Send a concise timeline PDF summarizing every visit, photo, and open ticket number.",
-            checklist = listOf(
-                "Combine bill + defect photos + job sheets into one PDF",
-                "Ask for manager review with a clear expected date",
-                "Keep all replies archived safely in BillSafe"
-            )
-        ),
-        EscalationStep(
-            step = 4,
-            stageKey = "ARCHIVE",
-            title = "Complete Warranty Record",
-            waitDays = 30,
-            channel = "Exported ZIP Backup",
-            summary = "Keep your full purchase history, service dates, and receipts backed up in one organized packet.",
-            checklist = listOf(
-                "Keep purchase bill and warranty card attached",
-                "Record technician visit dates and replaced parts",
-                "Export a ZIP summary whenever needed"
-            )
+        }
+
+    fun init(context: Context) {
+        if (loadedPayload != null) return
+        val raw = context.assets.open(ASSET_PATH).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        loadedPayload = json.decodeFromString(SharedCpaRulesPayload.serializer(), raw)
+    }
+
+    fun initFromJson(rawJson: String) {
+        loadedPayload = json.decodeFromString(SharedCpaRulesPayload.serializer(), rawJson)
+    }
+
+    private fun ensureLoaded(): SharedCpaRulesPayload {
+        loadedPayload?.let { return it }
+        val candidates = listOf(
+            File("src/main/assets/$ASSET_PATH"),
+            File("app/src/main/assets/$ASSET_PATH"),
+            File("apps/android/app/src/main/assets/$ASSET_PATH")
         )
-    )
+        val file = candidates.firstOrNull { it.isFile }
+        if (file != null) {
+            val parsed = json.decodeFromString(
+                SharedCpaRulesPayload.serializer(),
+                file.readText(Charsets.UTF_8)
+            )
+            loadedPayload = parsed
+            return parsed
+        }
+        error("Cpa2019Engine.init(context) must be called before accessing CPA rules on Android.")
+    }
 
     fun calculateJurisdiction(considerationPaidPaise: Long): CpaJurisdictionResult {
+        val data = ensureLoaded()
         val safe = considerationPaidPaise.coerceAtLeast(0L)
-        val (level, commissionName, slabLabel) = when {
-            safe <= 50 * LAKH_PAISE -> Triple(
-                CommissionLevel.DISTRICT,
-                "Standard Warranty Support",
-                "Purchase value up to Rs. 50 lakh"
-            )
-            safe <= 2 * CRORE_PAISE -> Triple(
-                CommissionLevel.STATE,
-                "Priority Brand Support",
-                "Purchase value above Rs. 50 lakh up to Rs. 2 crore"
-            )
-            else -> Triple(
-                CommissionLevel.NATIONAL,
-                "Enterprise Account Support",
-                "Purchase value above Rs. 2 crore"
-            )
+        val jSlab = data.jurisdictionSlabs.firstOrNull { it.maxPaise == null || safe <= it.maxPaise }
+            ?: data.jurisdictionSlabs.last()
+        val feeSlab = data.filingFeeSlabs.firstOrNull { it.maxPaise == null || safe <= it.maxPaise }
+            ?: data.filingFeeSlabs.last()
+
+        val level = when (jSlab.level.lowercase()) {
+            "state" -> CommissionLevel.STATE
+            "national" -> CommissionLevel.NATIONAL
+            else -> CommissionLevel.DISTRICT
         }
 
-        val filingFeePaise = when {
-            safe <= 5 * LAKH_PAISE -> 0L
-            safe <= 10 * LAKH_PAISE -> 200L * 100L
-            safe <= 20 * LAKH_PAISE -> 400L * 100L
-            safe <= 50 * LAKH_PAISE -> 1000L * 100L
-            safe <= 1 * CRORE_PAISE -> 2000L * 100L
-            safe <= 2 * CRORE_PAISE -> 2500L * 100L
-            safe <= 4 * CRORE_PAISE -> 3000L * 100L
-            safe <= 6 * CRORE_PAISE -> 4000L * 100L
-            safe <= 8 * CRORE_PAISE -> 5000L * 100L
-            safe <= 10 * CRORE_PAISE -> 6000L * 100L
-            else -> 7500L * 100L
-        }
-
+        val filingFeePaise = feeSlab.feePaise
         val filingFeeLabel = if (filingFeePaise == 0L) {
             "NIL (Free up to Rs. 5 lakh)"
         } else {
@@ -141,18 +161,18 @@ object Cpa2019Engine {
         return CpaJurisdictionResult(
             considerationPaidPaise = safe,
             level = level,
-            commissionName = commissionName,
-            slabLabel = slabLabel,
+            commissionName = jSlab.commissionName,
+            slabLabel = jSlab.slabLabel,
             filingFeePaise = filingFeePaise,
             filingFeeLabel = filingFeeLabel,
-            portalUrl = "https://e-jagriti.gov.in",
-            limitationYears = 2,
-            notes = listOf(
-                "Source: Consumer Protection Act, 2019 & e-Jagriti Portal (last recorded $LAST_VERIFIED).",
-                "Fee slabs were not re-verified against live Gazette notifications. Confirm current fees on e-jagriti.gov.in before paying.",
-                "Keep your original bill, product serial number, and written service job sheets together."
-            ),
-            lastVerified = LAST_VERIFIED
+            portalUrl = data.portalUrl,
+            limitationYears = data.limitationYears,
+            notes = buildList {
+                add("Source: ${data.sourceLabel} (last recorded ${data.lastVerified}).")
+                if (data.feeVerificationNote.isNotBlank()) add(data.feeVerificationNote)
+                addAll(data.notes)
+            },
+            lastVerified = data.lastVerified
         )
     }
 }

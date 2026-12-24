@@ -1,3 +1,5 @@
+import { SHARED_CPA_2019_RULES_DATA } from './generated/sharedData.js';
+
 export type CommissionLevel = 'district' | 'state' | 'national';
 
 export interface CpaJurisdictionResult {
@@ -27,141 +29,52 @@ export interface EscalationStep {
   checklist: string[];
 }
 
-export const CPA_LAST_VERIFIED = '2026-12-01';
+export const CPA_LAST_VERIFIED: string = SHARED_CPA_2019_RULES_DATA.lastVerified;
 
 /**
- * Consumer Protection Act, 2019 & Consumer Protection (Consumer Disputes Redressal Commissions) Rules, 2020
- * (as amended in Dec 2021 pecuniary jurisdiction revision — based on *consideration paid* for goods/services).
- * Informational guidance only; not legal advice.
+ * Consumer Protection Act, 2019 rules & escalation ladder loaded from packages/core/data/cpa2019Rules.json
+ * (single source of truth shared by web and Android).
  */
-export const ESCALATION_LADDER: EscalationStep[] = [
-  {
-    step: 1,
-    stage: 'seller',
-    title: 'Seller / Marketplace Escalation',
-    waitDays: 7,
-    channel: 'Email / Order Support Chat',
-    summary: 'Send written notice with invoice number, defect photos, and exact remedy (repair, replacement, or refund).',
-    checklist: [
-      'Attach invoice PDF or clear receipt photo',
-      'State exact date defect started and order/invoice number',
-      'Request written response and ticket ID within 7 days',
-    ],
-  },
-  {
-    step: 2,
-    stage: 'brand',
-    title: 'Brand Nodal / Grievance Officer',
-    waitDays: 10,
-    channel: 'Grievance Email + Service Job Sheet',
-    summary: 'Escalate past standard call-center support to the statutory Grievance Officer with all prior ticket IDs.',
-    checklist: [
-      'Keep every service-center job sheet / DOA denial slip',
-      'Include serial/IMEI number and GSTIN verification status',
-      'Set a clear 7–10 day deadline before statutory escalation',
-    ],
-  },
-  {
-    step: 3,
-    stage: 'nch',
-    title: 'National Consumer Helpline (NCH)',
-    waitDays: 15,
-    channel: 'Call 1915 or consumerhelpline.gov.in',
-    summary: 'Free government pre-litigation mediation docket. Most major Indian brands respond once a NCH docket is generated.',
-    checklist: [
-      'Register grievance online at consumerhelpline.gov.in or dial 1915',
-      'Upload invoice + brand denial emails under one PDF',
-      'Save the NCH docket number for your e-Jagriti filing',
-    ],
-  },
-  {
-    step: 4,
-    stage: 'ejagriti',
-    title: 'Consumer Commission via e-Jagriti',
-    waitDays: 30,
-    channel: 'e-jagriti.gov.in (Online Filing)',
-    summary: 'File a formal consumer complaint online under CPA 2019 without needing a lawyer. Generally within 2 years of cause of action (Section 69).',
-    checklist: [
-      'Verify pecuniary jurisdiction based on consideration paid',
-      'Prepare chronological List of Dates + numbered Annexures',
-      'Attach invoice, warranty terms, job sheets, and NCH docket',
-      'Pay statutory e-filing fee (NIL up to Rs. 5 lakh)',
-    ],
-  },
-];
-
-const LAKH_PAISE = 100_000 * 100;
-const CRORE_PAISE = 10_000_000 * 100;
+export const ESCALATION_LADDER: EscalationStep[] = SHARED_CPA_2019_RULES_DATA.escalationLadder.map((s) => ({
+  ...s,
+  checklist: [...s.checklist],
+}));
 
 /**
  * Calculates pecuniary jurisdiction & statutory filing fee under CPA 2019 (consideration-paid basis).
  */
 export function calculateCpaJurisdiction(considerationPaidPaise: number): CpaJurisdictionResult {
   const safe = Math.max(0, Math.round(considerationPaidPaise));
-  let level: CommissionLevel;
-  let commissionName: string;
-  let slabLabel: string;
+  const jSlab =
+    SHARED_CPA_2019_RULES_DATA.jurisdictionSlabs.find(
+      (s) => s.maxPaise === null || safe <= s.maxPaise
+    ) ?? SHARED_CPA_2019_RULES_DATA.jurisdictionSlabs[SHARED_CPA_2019_RULES_DATA.jurisdictionSlabs.length - 1]!;
 
-  if (safe <= 50 * LAKH_PAISE) {
-    level = 'district';
-    commissionName = 'District Consumer Disputes Redressal Commission (DCDRC)';
-    slabLabel = 'Consideration paid up to Rs. 50 lakh';
-  } else if (safe <= 2 * CRORE_PAISE) {
-    level = 'state';
-    commissionName = 'State Consumer Disputes Redressal Commission (SCDRC)';
-    slabLabel = 'Consideration paid above Rs. 50 lakh up to Rs. 2 crore';
-  } else {
-    level = 'national';
-    commissionName = 'National Consumer Disputes Redressal Commission (NCDRC)';
-    slabLabel = 'Consideration paid above Rs. 2 crore';
-  }
+  const feeSlab =
+    SHARED_CPA_2019_RULES_DATA.filingFeeSlabs.find(
+      (s) => s.maxPaise === null || safe <= s.maxPaise
+    ) ?? SHARED_CPA_2019_RULES_DATA.filingFeeSlabs[SHARED_CPA_2019_RULES_DATA.filingFeeSlabs.length - 1]!;
 
-  let filingFeePaise = 0;
-  if (safe <= 5 * LAKH_PAISE) {
-    filingFeePaise = 0;
-  } else if (safe <= 10 * LAKH_PAISE) {
-    filingFeePaise = 200 * 100;
-  } else if (safe <= 20 * LAKH_PAISE) {
-    filingFeePaise = 400 * 100;
-  } else if (safe <= 50 * LAKH_PAISE) {
-    filingFeePaise = 1000 * 100;
-  } else if (safe <= 1 * CRORE_PAISE) {
-    filingFeePaise = 2000 * 100;
-  } else if (safe <= 2 * CRORE_PAISE) {
-    filingFeePaise = 2500 * 100;
-  } else if (safe <= 4 * CRORE_PAISE) {
-    filingFeePaise = 3000 * 100;
-  } else if (safe <= 6 * CRORE_PAISE) {
-    filingFeePaise = 4000 * 100;
-  } else if (safe <= 8 * CRORE_PAISE) {
-    filingFeePaise = 5000 * 100;
-  } else if (safe <= 10 * CRORE_PAISE) {
-    filingFeePaise = 6000 * 100;
-  } else {
-    filingFeePaise = 7500 * 100;
-  }
-
-  const filingFeeLabel = filingFeePaise === 0 ? 'NIL (Free up to Rs. 5 lakh)' : `Rs. ${(filingFeePaise / 100).toLocaleString('en-IN')}`;
+  const filingFeePaise = feeSlab.feePaise;
+  const filingFeeLabel =
+    filingFeePaise === 0
+      ? 'NIL (Free up to Rs. 5 lakh)'
+      : `Rs. ${(filingFeePaise / 100).toLocaleString('en-IN')}`;
 
   return {
     considerationPaidPaise: safe,
-    level,
-    commissionName,
-    slabLabel,
+    level: jSlab.level,
+    commissionName: jSlab.commissionName,
+    slabLabel: jSlab.slabLabel,
     filingFeePaise,
     filingFeeLabel,
-    portalUrl: 'https://e-jagriti.gov.in',
-    portalName: 'e-Jagriti Portal',
-    sourceLabel: 'Consumer Protection Act, 2019 & e-Jagriti Portal',
-    sourceUrl: 'https://e-jagriti.gov.in',
-    feeVerificationNote:
-      'Filing fee slabs are based on the repository reference rules (last recorded 2026-12-01) and were not re-verified against live Gazette notifications. Confirm current fees on e-jagriti.gov.in before paying.',
-    limitationYears: 2,
-    notes: [
-      'Jurisdiction is determined by the actual consideration paid for the goods/service, not the compensation claimed.',
-      'Under Section 69 of the Consumer Protection Act, 2019, complaints should generally be filed within 2 years from when the defect/cause of action arose.',
-      'Informational guidance only — not legal advice. Verify current fee rules on e-jagriti.gov.in before filing.',
-    ],
+    portalUrl: SHARED_CPA_2019_RULES_DATA.portalUrl,
+    portalName: SHARED_CPA_2019_RULES_DATA.portalName,
+    sourceLabel: SHARED_CPA_2019_RULES_DATA.sourceLabel,
+    sourceUrl: SHARED_CPA_2019_RULES_DATA.sourceUrl,
+    feeVerificationNote: SHARED_CPA_2019_RULES_DATA.feeVerificationNote,
+    limitationYears: SHARED_CPA_2019_RULES_DATA.limitationYears,
+    notes: [...SHARED_CPA_2019_RULES_DATA.notes],
     lastVerified: CPA_LAST_VERIFIED,
   };
 }
