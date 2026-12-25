@@ -268,36 +268,29 @@ export function SettingsPage() {
 
       {/* Alerts with Tactile Switches */}
       <section className="bento-card p-5 sm:p-6 space-y-4">
-        <h2 className="font-display text-base font-extrabold text-ink">Reminders (Daily 08:00 IST)</h2>
+        <h2 className="font-display text-base font-extrabold text-ink">Reminders</h2>
 
         <ToggleRow
-          title="Email reminders (30 / 7 / 1 days)"
-          subtitle="Delivered via Resend with strict duplicate suppression."
-          checked={profile?.email_reminders ?? true}
+          title="Web Push alerts (IST)"
+          subtitle="Deduplicated browser alerts when the tab is open. Background delivery needs server push setup."
+          checked={profile?.push_reminders ?? false}
           onChange={(val) => {
-            updateProfile({ email_reminders: val });
-            showToast(val ? 'Email reminders enabled' : 'Email reminders paused');
+            if (val) {
+              void requestWebNotificationPermission().then((perm) => {
+                if (perm === 'denied') {
+                  showToast({ message: 'Browser blocked notifications', tone: 'error' });
+                }
+              });
+            }
+            void updateProfile({ push_reminders: val });
+            showToast(val ? 'Push alerts enabled' : 'Push alerts paused');
           }}
         />
 
-        <div className="border-t border-line pt-4">
-          <ToggleRow
-            title="Web Push alerts (IST)"
-            subtitle="Deduplicated browser alerts when the tab is open. Background delivery needs server push setup."
-            checked={profile?.push_reminders ?? false}
-            onChange={(val) => {
-              if (val) {
-                void requestWebNotificationPermission().then((perm) => {
-                  if (perm === 'denied') {
-                    showToast({ message: 'Browser blocked notifications', tone: 'error' });
-                  }
-                });
-              }
-              void updateProfile({ push_reminders: val });
-              showToast(val ? 'Push alerts enabled' : 'Push alerts paused');
-            }}
-          />
-        </div>
+        <p className="border-t border-line pt-3 text-xs text-ink-muted">
+          Scheduled email reminders are not active in this build. Use browser alerts above or
+          on-device notifications in the Android app.
+        </p>
       </section>
 
       {/* Language, App Lock & Household Sharing */}
