@@ -369,7 +369,7 @@ export function SettingsPage() {
             <Users className="h-4 w-4 text-ink-muted" /> {t('settings.household')}
           </div>
           <p className="text-xs text-ink-muted">
-            Prepare a family summary pack or share a read-only JSON export. Multi-user live household sync on Cloudflare D1 is not yet enabled.
+            Prepare a family summary pack or share a read-only JSON export. Multi-user live cloud sync requires deploying household Firestore rules (not yet enabled).
           </p>
           <div className="flex flex-wrap gap-2">
             <input

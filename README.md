@@ -8,7 +8,7 @@ Auto-forward bills to `@in.billsafe.in`, track warranties & Day-300 extended-cov
 
 ## Preview & Demo
 
-> **Live Demo Link:** *Not yet configured.* Deploy `apps/web/dist` (e.g., Cloudflare Pages or Firebase Hosting) and set `VITE_APP_URL` to add a live URL here. In the meantime, run the **Local Demo Vault** locally (`npm run dev` → `http://localhost:5173` → **Start Free → Launch Local Demo Vault**).
+> **Live Hosting Target:** Firebase Hosting (`https://direct-icon-tds98.web.app` / `https://direct-icon-tds98.firebaseapp.com`). Deploy with `npm run build && npx firebase deploy --only hosting,auth,firestore:rules`. In the meantime, run the **Local Demo Vault** locally (`npm run dev` → `http://localhost:5173` → **Start Free → Launch Local Demo Vault**).
 
 ### Design Preview (Direction A — 60-30-10 Light Palette)
 
@@ -30,19 +30,15 @@ packages/core/data/    Single source of truth JSON for both Web and Android:
                        - cpa2019Rules.json (CPA 2019 slabs, filing fees & escalation steps)
 scripts/               sync-shared-data.mjs (syncs JSON -> generated TS + Android assets)
 apps/web/              Installable mobile-first PWA (React + TypeScript + Vite + Tailwind v4)
-                       Firebase Auth only (sign-in/sign-up/reset), Cloudflare D1 + R2 API client,
-                       lazy pdf-lib & routes, static prerendered SEO routes, sitemap.xml & robots.txt
+                       Lazy-loaded Firebase Auth/Firestore/Storage, pdf-lib & routes
+                       + static prerendered SEO routes, sitemap.xml & robots.txt
                        + privacy-safe local opt-in crash reporter & ErrorBoundary
-apps/api-worker/       Cloudflare Worker mounted at /api/* (same-origin via root wrangler.jsonc)
-                       Verifies Firebase Auth RS256 ID tokens via Web Crypto JWKS
-                       Cloudflare D1 (vault, tokens, feedback, dedupe), R2 (bill files),
-                       internal email ingest handler & daily 09:00 IST cron trigger
 apps/android/          Native Android app (Kotlin + Jetpack Compose + Material 3)
-                       Firebase Auth only (Email/Password + Phone OTP), Cloudflare D1 + R2 sync client,
-                       R8 release shrinking, device app lock, Hindi/Telugu strings & local crash reporter
-apps/email-worker/     Cloudflare Email Worker (@in.billsafe.in) using postal-mime
-                       (PDF/image extraction, Gmail verification capture, Service Binding -> api-worker)
-.github/workflows/     CI: shared-data drift check, typecheck, unit, build & E2E tests
+                       Firebase Auth (Email/Password + Google Sign-In + Phone OTP),
+                       Firestore + Storage, R8 release shrinking,
+                       device app lock, Hindi/Telugu strings & local crash reporter
+tests/                 Firestore Security Rules emulator tests
+.github/workflows/     CI: shared-data drift check, typecheck, unit, E2E & rules tests
 ```
 
 ---
@@ -50,7 +46,8 @@ apps/email-worker/     Cloudflare Email Worker (@in.billsafe.in) using postal-mi
 ## Prerequisites
 
 - **Node.js** `>= 20` (with `npm`)
-- **Java 17+** / **Android Studio** (for `apps/android/`; Android Studio bundles JBR)
+- **Java 25+** (required by `firebase-tools@16` for Firestore Emulator rule tests & Android Gradle; Android Studio bundles JBR 25)
+- **Android Studio** (for `apps/android/`)
 
 ---
 
@@ -92,24 +89,12 @@ CI runs `npm run check:shared-data` automatically so Web and Android never diver
 
 ---
 
-## Production Setup (Firebase Auth Only + Cloudflare Free Tier)
+## Production Setup
 
-See [`docs/cloudflare-free-tier.md`](docs/cloudflare-free-tier.md) for the complete D1, R2, Email Routing, Cron Trigger, and Wrangler deployment guide.
-
-1. **Firebase Auth Only (`direct-icon-tds98`):**
-   - Enable **Email/Password** (and optionally **Phone** for Android SMS OTP) in Firebase Console → **Authentication → Sign-in method**.
-   - Add your Cloudflare domain and any `*.workers.dev` preview URL under **Authentication → Settings → Authorized domains**.
-   - No Firestore database or Firebase Storage bucket is used.
-
-2. **Cloudflare Free Tier (`wrangler.jsonc` + `apps/api-worker/` + `apps/email-worker/`):**
-   - Create D1 (`billsafe-db`) and R2 (`billsafe-vault`), paste the `database_id` into `wrangler.jsonc`, and apply `apps/api-worker/migrations/0001_initial.sql`.
-   - Set the shared `INGEST_WEBHOOK_SECRET` on both `billsafe` and `billsafe-email-worker`.
-   - Deploy both Workers and route catch-all `*@in.billsafe.in` → `billsafe-email-worker` in Email Routing.
-
-3. **Android App (`apps/android/`):**
-   - Place `google-services.json` (gitignored) in `apps/android/app/` for Firebase Auth.
-   - Override the API URL with `-PcloudflareApiBaseUrl=https://<your-domain>` if not using `https://billsafe.in`.
-   - Build and test:
+1. **Android App (`apps/android/` — Firebase):**
+   - Firebase project: `direct-icon-tds98` (Auth Email/Password, Cloud Firestore named database, Storage).
+   - Security rules live in `apps/android/firestore.rules` and `apps/android/storage.rules`.
+   - Set `JAVA_HOME` to Android Studio's JBR (or JDK 21), then build and test:
      ```bash
      cd apps/android
      .\gradlew.bat testDebugUnitTest assembleDebug
@@ -117,16 +102,25 @@ See [`docs/cloudflare-free-tier.md`](docs/cloudflare-free-tier.md) for the compl
      ```
    - Local crash summaries are written to app-private `last_crash.log` (PII-redacted, excluded from Android backups). Remote crash SDKs (e.g., Firebase Crashlytics) are not enabled yet pending owner approval.
 
+2. **Firebase Hosting, Auth & Firestore (`direct-icon-tds98`):**
+   - `firebase.json` configures Auth (`emailPassword` + `googleSignIn`), named Firestore DB (`ai-studio-billsafeindia-dc7f6de7-d923-4459-8001-8452a4cd8ec7`), Storage rules, and Hosting (`apps/web/dist` with SPA rewrite + security/cache headers).
+   - Build and deploy:
+     ```bash
+     npm run build
+     npx firebase deploy --only auth,firestore:rules,hosting
+     ```
+
 ---
 
 ## Verification Commands
 
 ```bash
 npm run check:shared-data   # verify Web & Android share identical JSON rules/guides
-npm run typecheck           # core + api-worker + email-worker + web TypeScript check
-npm test                    # core + api-worker + web Vitest unit tests
-npm run build               # core + web (with prerender) + api-worker + email-worker
+npm run typecheck           # core + web TypeScript check
+npm test                    # core + web Vitest unit tests
+npm run build               # core + web (with prerender)
 npm run test:e2e            # built SPA route/asset check + lifecycle + HMAC tests
+npm run test:rules          # Firestore Security Rules suite via local Emulator (requires Java 25)
 ```
 
 ---

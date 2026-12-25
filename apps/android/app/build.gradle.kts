@@ -16,12 +16,6 @@ android {
         versionCode = 2
         versionName = "2.0.0"
 
-        val cfApiBase = (project.findProperty("cloudflareApiBaseUrl") as String?)
-            ?.trim()
-            ?.trimEnd('/')
-            ?: "https://billsafe.in"
-        buildConfigField("String", "CLOUDFLARE_API_BASE_URL", "\"$cfApiBase\"")
-
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -72,8 +66,10 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.androidx.credentials)
-    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.androidx.credentials.play-services-auth)
     implementation(libs.google.id)
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.storage)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.exifinterface)
     implementation(libs.mlkit.text.recognition)

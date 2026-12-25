@@ -92,15 +92,6 @@ test('serves built SPA routes, SEO files, and every referenced asset bundle', as
   assert.match(sitemap, /<urlset/i);
   const robots = await (await fetch(`${baseUrl}/robots.txt`)).text();
   assert.match(robots, /Sitemap:/i);
-
-  const headersPath = path.join(DIST_DIR, '_headers');
-  assert.ok(fs.existsSync(headersPath), 'Expected dist/_headers for Cloudflare edge rules');
-  const headersContent = fs.readFileSync(headersPath, 'utf-8');
-  assert.match(headersContent, /Content-Security-Policy:/);
-  assert.match(headersContent, /\/assets\/\*/);
-  assert.match(headersContent, /\/app\r?\n\s+X-Robots-Tag:\s*noindex,\s*nofollow/);
-  assert.match(headersContent, /\/sitemap\.xml/);
-  assert.match(headersContent, /\/robots\.txt/);
 });
 
 test('completes full bill lifecycle journey: migrate -> remind (IST) -> delete tombstone -> reversible backup', () => {

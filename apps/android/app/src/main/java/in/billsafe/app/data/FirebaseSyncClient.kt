@@ -1,6 +1,7 @@
 package `in`.billsafe.app.data
 
 import android.app.Activity
+import android.net.Uri
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -16,9 +17,22 @@ import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.firestore
+import com.google.firebase.storage.StorageException
+import com.google.firebase.storage.StorageReference
+import com.google.firebase.storage.storage
+import com.google.firebase.storage.storageMetadata
+import `in`.billsafe.app.core.DateUtilsIst
+import `in`.billsafe.app.core.VaultState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -27,18 +41,38 @@ data class FirebaseUserInfo(
     val identifier: String
 )
 
+data class FirebaseSyncOutcome(
+    val mergedState: VaultState,
+    val directionLabel: String,
+    val syncedAtIso: String
+)
+
 class ReauthRequiredException(message: String) : IllegalStateException(message)
 
 /**
- * Identity & Cloudflare delegation layer for BillSafe Android.
+ * Firebase Auth, Cloud Firestore, and Cloud Storage client for BillSafe Android.
  *
- * - **Auth (Firebase Auth only):** Email/Password sign-up & sign-in, Phone SMS OTP, password reset
- * - **Database & Storage (Cloudflare D1 + R2):** delegated via [CloudflareSyncClient] using verified Firebase ID tokens
+ * - Auth: Email/Password sign-up & sign-in (instant login), Phone SMS OTP, password reset
+ * - Firestore: `vault_states/{uid}` (strict owner-only rules in firestore.rules)
+ * - Storage: `billsafe-vault/{uid}/{assetId}/{attId}-{fileName}` (strict owner-only rules in storage.rules)
  */
 object FirebaseSyncClient {
+    const val DATABASE_ID = "ai-studio-billsafeindia-dc7f6de7-d923-4459-8001-8452a4cd8ec7"
+    const val COLLECTION_VAULT_STATES = "vault_states"
+    const val COLLECTION_WEB_VAULT_STATES = "web_vault_states"
+    const val COLLECTION_INBOUND_TOKENS = "inbound_tokens"
     const val STORAGE_ROOT = "billsafe-vault"
-    const val MAX_UPLOAD_BYTES = CloudflareSyncClient.MAX_UPLOAD_BYTES
+    const val MAX_UPLOAD_BYTES = 10L * 1024L * 1024L // 10 MiB (matches storage.rules)
+    private const val MAX_FIRESTORE_STATE_CHARS = 950_000
+    private const val SCHEMA_VERSION = 1L
     private const val REAUTH_WINDOW_MS = 5L * 60L * 1000L
+
+    private fun db() = Firebase.firestore(DATABASE_ID)
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     /** Produces a safe URL-friendly filename while preserving its extension. */
     fun sanitizeStorageFileName(fileName: String): String {
@@ -57,7 +91,7 @@ object FirebaseSyncClient {
         return "$cleanBase$extRaw"
     }
 
-    /** Canonical R2 object path: billsafe-vault/{uid}/{assetId}/{attId}-{fileName}. */
+    /** Canonical Cloud Storage path matching storage.rules: billsafe-vault/{uid}/{assetId}/{attId}-{fileName}. */
     fun buildStorageObjectPath(
         userId: String,
         assetId: String,
@@ -91,13 +125,6 @@ object FirebaseSyncClient {
 
     fun currentUser(): FirebaseUserInfo? =
         runCatching { Firebase.auth.currentUser?.toInfo() }.getOrNull()
-
-    suspend fun getIdToken(forceRefresh: Boolean = false): String? =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                Firebase.auth.currentUser?.getIdToken(forceRefresh)?.await()?.token
-            }.getOrNull()
-        }
 
     private fun FirebaseUser.toInfo(): FirebaseUserInfo =
         FirebaseUserInfo(
@@ -234,7 +261,92 @@ object FirebaseSyncClient {
         runCatching { Firebase.auth.signOut() }
     }
 
-    // ==================== Cloudflare R2 File Operations ====================
+    // ==================== Cloud Firestore ====================
+
+    suspend fun syncVault(localState: VaultState): Result<FirebaseSyncOutcome> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val user = Firebase.auth.currentUser
+                    ?: throw IllegalStateException("Please sign in to sync your vault.")
+                val uid = user.uid
+                val nowIso = DateUtilsIst.nowIso()
+                val docRef = db().collection(COLLECTION_VAULT_STATES).document(uid)
+
+                val snap = docRef.get().await()
+                val remoteState = if (snap.exists()) {
+                    snap.getString("stateJson")?.let { raw ->
+                        runCatching { json.decodeFromString<VaultState>(raw) }.getOrNull()
+                    }
+                } else null
+                val remoteUpdated = remoteState?.lastUpdatedIso.orEmpty()
+                val localUpdated = localState.lastUpdatedIso.orEmpty()
+
+                val localHasData = localState.assets.isNotEmpty() || localState.analyzedProducts.isNotEmpty()
+                val remoteHasData = remoteState != null &&
+                    (remoteState.assets.isNotEmpty() || remoteState.analyzedProducts.isNotEmpty())
+
+                val shouldPull = when {
+                    remoteState == null -> false
+                    !localHasData && remoteHasData -> true
+                    localHasData && !remoteHasData -> false
+                    remoteUpdated > localUpdated -> true
+                    else -> false
+                }
+
+                if (shouldPull) {
+                    return@runCatching FirebaseSyncOutcome(
+                        mergedState = remoteState!!.copy(lastUpdatedIso = remoteUpdated.ifBlank { nowIso }),
+                        directionLabel = "Pulled latest from cloud",
+                        syncedAtIso = nowIso
+                    )
+                }
+
+                val stamped = localState.copy(lastUpdatedIso = nowIso)
+                val encoded = json.encodeToString(stamped)
+                if (encoded.length > MAX_FIRESTORE_STATE_CHARS) {
+                    throw IllegalStateException("Vault data exceeds Firestore document size limit.")
+                }
+                docRef.set(
+                    mapOf(
+                        "uid" to uid,
+                        "stateJson" to encoded,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                        "schemaVersion" to SCHEMA_VERSION
+                    )
+                ).await()
+
+                FirebaseSyncOutcome(
+                    mergedState = stamped,
+                    directionLabel = "Synced to cloud",
+                    syncedAtIso = nowIso
+                )
+            }
+        }
+
+    suspend fun pushVaultState(state: VaultState): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val uid = Firebase.auth.currentUser?.uid
+                    ?: throw IllegalStateException("Not signed in.")
+                val nowIso = DateUtilsIst.nowIso()
+                val stamped = state.copy(lastUpdatedIso = nowIso)
+                val encoded = json.encodeToString(stamped)
+                if (encoded.length > MAX_FIRESTORE_STATE_CHARS) {
+                    throw IllegalStateException("Vault data exceeds Firestore document size limit.")
+                }
+                db().collection(COLLECTION_VAULT_STATES).document(uid).set(
+                    mapOf(
+                        "uid" to uid,
+                        "stateJson" to encoded,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                        "schemaVersion" to SCHEMA_VERSION
+                    )
+                ).await()
+                nowIso
+            }
+        }
+
+    // ==================== Cloud Storage ====================
 
     suspend fun uploadAttachment(
         userId: String,
@@ -244,43 +356,89 @@ object FirebaseSyncClient {
         mimeType: String,
         file: File
     ): Result<String> = withContext(Dispatchers.IO) {
-        val token = getIdToken(false)
-            ?: return@withContext Result.failure(IllegalStateException("Please sign in to upload files."))
-        CloudflareSyncClient.uploadAttachment(
-            idToken = token,
-            assetId = assetId,
-            attachmentId = attachmentId,
-            fileName = fileName,
-            mimeType = mimeType,
-            file = file
-        )
+        runCatching {
+            if (!file.exists()) throw IllegalStateException("Local file missing: ${file.name}")
+            if (file.length() > MAX_UPLOAD_BYTES) {
+                throw IllegalStateException("File exceeds 10 MB Cloud Storage limit.")
+            }
+            val safeMime = when {
+                mimeType.equals("application/pdf", true) -> "application/pdf"
+                mimeType.equals("image/webp", true) -> "image/webp"
+                mimeType.equals("image/png", true) -> "image/png"
+                mimeType.startsWith("image/", true) -> "image/jpeg"
+                else -> "image/jpeg"
+            }
+            val objectPath = buildStorageObjectPath(userId, assetId, attachmentId, fileName)
+            val meta = storageMetadata { contentType = safeMime }
+            Firebase.storage.reference.child(objectPath)
+                .putFile(Uri.fromFile(file), meta)
+                .await()
+            objectPath
+        }
     }
 
     suspend fun downloadAttachment(
         storagePath: String,
         targetFile: File
     ): Result<File> = withContext(Dispatchers.IO) {
-        val token = getIdToken(false)
-            ?: return@withContext Result.failure(IllegalStateException("Please sign in to download files."))
-        CloudflareSyncClient.downloadAttachment(token, storagePath, targetFile)
+        runCatching {
+            targetFile.parentFile?.mkdirs()
+            val tmp = File(targetFile.parentFile, "${targetFile.name}.dl")
+            Firebase.storage.reference.child(storagePath)
+                .getFile(tmp)
+                .await()
+            if (targetFile.exists()) targetFile.delete()
+            tmp.renameTo(targetFile)
+            targetFile
+        }
     }
 
     suspend fun deleteAttachment(storagePath: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            val token = getIdToken(false)
-                ?: return@withContext Result.failure(IllegalStateException("Please sign in to delete files."))
-            CloudflareSyncClient.deleteAttachment(token, storagePath)
+            runCatching {
+                try {
+                    Firebase.storage.reference.child(storagePath).delete().await()
+                } catch (e: StorageException) {
+                    if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw e
+                }
+                Unit
+            }
         }
 
-    // ==================== Account Deletion (Cloudflare D1 + R2 -> Firebase Auth) ====================
+    private suspend fun collectAllStorageRefs(ref: StorageReference): List<StorageReference> {
+        val result = ref.listAll().await()
+        val nested = result.prefixes.flatMap { collectAllStorageRefs(it) }
+        return result.items + nested
+    }
 
+    private fun extractPathsFromStateJson(raw: String?): Pair<List<String>, String?> {
+        if (raw.isNullOrBlank()) return emptyList<String>() to null
+        return runCatching {
+            val obj = json.parseToJsonElement(raw).jsonObject
+            val paths = obj["attachments"]?.jsonArray?.mapNotNull { el ->
+                val item = el.jsonObject
+                item["storagePath"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    ?: item["storage_path"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+            } ?: emptyList()
+            val token = obj["profile"]?.jsonObject?.get("inbound_email_token")?.jsonPrimitive?.content
+                ?.takeIf { it.isNotBlank() }
+            paths to token
+        }.getOrElse { emptyList<String>() to null }
+    }
+
+    /**
+     * Safely deletes the user's cloud Storage files, both Android (`vault_states`) and Web
+     * (`web_vault_states`) Firestore documents, and the Firebase Auth user.
+     * Re-authenticates BEFORE deleting any data so deletion cannot half-finish.
+     */
     suspend fun deleteAccountAndCloudData(password: String?): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val user = Firebase.auth.currentUser
                     ?: throw IllegalStateException("Please sign in to delete your account.")
+                val uid = user.uid
 
-                // 1. Re-authenticate first before removing any Cloudflare data or the Auth account.
+                // 1. Re-authenticate first before removing any files or records.
                 if (!password.isNullOrEmpty() && !user.email.isNullOrBlank()) {
                     val cred = EmailAuthProvider.getCredential(user.email!!, password)
                     user.reauthenticate(cred).await()
@@ -294,12 +452,51 @@ object FirebaseSyncClient {
                     }
                 }
 
-                // 2. Refresh ID token so server sees recent auth_time, then wipe D1 + R2 data.
-                val freshToken = user.getIdToken(true).await()?.token
-                    ?: throw IllegalStateException("Could not verify session for deletion.")
-                CloudflareSyncClient.deleteAccountData(freshToken).getOrThrow()
+                // 2. Collect stored file paths from both Android and Web vault documents.
+                val pathsToDelete = linkedSetOf<String>()
+                var tokenToRelease: String? = null
+                val firestore = db()
+                for (col in listOf(COLLECTION_VAULT_STATES, COLLECTION_WEB_VAULT_STATES)) {
+                    val snap = firestore.collection(col).document(uid).get().await()
+                    if (snap.exists()) {
+                        val (paths, token) = extractPathsFromStateJson(snap.getString("stateJson"))
+                        pathsToDelete.addAll(paths)
+                        if (tokenToRelease == null && token != null) {
+                            tokenToRelease = token
+                        }
+                    }
+                }
 
-                // 3. Delete Firebase Auth account.
+                // 3. List and delete all Storage objects under billsafe-vault/{uid}.
+                val userRootPrefix = "$STORAGE_ROOT/$uid/"
+                try {
+                    val refs = collectAllStorageRefs(Firebase.storage.reference.child("$STORAGE_ROOT/$uid"))
+                    refs.forEach { pathsToDelete.add(it.path.trimStart('/')) }
+                } catch (e: StorageException) {
+                    if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND &&
+                        e.errorCode != StorageException.ERROR_BUCKET_NOT_FOUND
+                    ) {
+                        throw IllegalStateException(
+                            "Could not verify stored bill files for deletion. No account data was deleted."
+                        )
+                    }
+                }
+
+                for (path in pathsToDelete) {
+                    if (!path.startsWith(userRootPrefix)) continue
+                    deleteAttachment(path).getOrThrow()
+                }
+
+                // 4. Release inbound token mapping (best-effort if rules not yet deployed) and delete both docs.
+                if (!tokenToRelease.isNullOrBlank()) {
+                    runCatching {
+                        firestore.collection(COLLECTION_INBOUND_TOKENS).document(tokenToRelease).delete().await()
+                    }
+                }
+                firestore.collection(COLLECTION_VAULT_STATES).document(uid).delete().await()
+                firestore.collection(COLLECTION_WEB_VAULT_STATES).document(uid).delete().await()
+
+                // 5. Delete Firebase Auth account.
                 user.delete().await()
                 Unit
             }

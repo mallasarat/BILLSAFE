@@ -543,13 +543,28 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
             // Retry any pending Cloud Storage deletions first.
             val deleteFailures = flushPendingRemoteDeletes()
 
+            var usedV2 = false
             val directionLabel: String
             val syncedAtIso: String
             when (val v2Res = VaultV2SyncEngine.syncVault(repo.getCurrentState())) {
                 is V2SyncResult.Success -> {
+                    usedV2 = true
                     repo.replaceAllState(v2Res.mergedState)
                     directionLabel = v2Res.directionLabel
                     syncedAtIso = v2Res.syncedAtIso
+                }
+                is V2SyncResult.RulesPendingFallback -> {
+                    val legacy = FirebaseSyncClient.syncVault(repo.getCurrentState())
+                        .getOrElse { err ->
+                            _cloudSettings.value = cloudStore.readState(syncStatusMessage = err.message ?: "Sync failed")
+                            if (!silent) showMessage(err.message ?: "Cloud sync failed")
+                            return@launch
+                        }
+                    if (legacy.directionLabel.startsWith("Pulled")) {
+                        repo.replaceAllState(legacy.mergedState.copy(ownerUid = currentUser.uid))
+                    }
+                    directionLabel = legacy.directionLabel
+                    syncedAtIso = legacy.syncedAtIso
                 }
                 is V2SyncResult.Failure -> {
                     _cloudSettings.value = cloudStore.readState(syncStatusMessage = v2Res.message)
@@ -595,9 +610,14 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
             // 2. Push updated state if any new storagePath was recorded
             var finalSyncIso = syncedAtIso
             if (uploadedCount > 0) {
-                val pushRes = VaultV2SyncEngine.syncVault(repo.getCurrentState())
-                if (pushRes is V2SyncResult.Success) {
-                    finalSyncIso = pushRes.syncedAtIso
+                if (usedV2) {
+                    val pushRes = VaultV2SyncEngine.syncVault(repo.getCurrentState())
+                    if (pushRes is V2SyncResult.Success) {
+                        finalSyncIso = pushRes.syncedAtIso
+                    }
+                } else {
+                    FirebaseSyncClient.pushVaultState(repo.getCurrentState())
+                        .onSuccess { iso -> finalSyncIso = iso }
                 }
             }
 

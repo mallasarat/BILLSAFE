@@ -1,0 +1,206 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: vault_states (BillSafe Android)
+// Document ID: {userId} (must match Firebase Auth request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - stateJson: string (required, 2..950000 chars, serialized Android VaultState JSON)
+//   - updatedAt: timestamp (required, server timestamp == request.time)
+//   - schemaVersion: int (required, must be 1)
+//
+// Collection: web_vault_states (BillSafe Web)
+// Document ID: {userId} (must match Firebase Auth request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - stateJson: string (required, 2..950000 chars, serialized Web vault JSON)
+//   - updatedAt: timestamp (required, server timestamp == request.time)
+//   - schemaVersion: int (required, must be 1)
+//
+// Collection: users/{userId} (canonical v2 synced vault profile & subcollections)
+// Subcollections: assets, attachments, lifecycles, claims, analyzed_products
+// Common v2 record fields:
+//   - id: string (must match document ID)
+//   - uid: string (required, immutable, must equal userId and request.auth.uid)
+//   - schemaVersion: int (required, must be 2)
+//   - updatedAtMs: int (required, >= 0)
+//   - updatedAt: timestamp (required, server timestamp == request.time)
+//   - deletedAtMs: int or null (tombstone for cross-device deletion)
+//   - version: int (required, >= 1, non-decreasing on update)
+//
+// Collection: inbound_tokens (server-enforced unique inbound email tokens)
+// Document ID: {token} (must match ^bs-[0-9a-f]{32}$)
+// Fields:
+//   - uid: string (required, immutable, must equal request.auth.uid)
+//   - createdAt: timestamp (required, server timestamp == request.time)
+//
+// Collection: feedback (signed-in submissions from Web/Android)
+// Fields:
+//   - uid: string (required, must equal request.auth.uid)
+//   - category: string (required, in ['bug', 'idea', 'data_fix'])
+//   - pagePath: string (required, 1..200 chars)
+//   - message: string (required, 3..2000 chars)
+//   - createdAt: timestamp (required, server timestamp == request.time)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function uidNotModified() {
+      return request.resource.data.uid == resource.data.uid;
+    }
+
+    function isValidVaultState(userId) {
+      return hasRequiredFields(['uid', 'stateJson', 'updatedAt', 'schemaVersion']) &&
+        hasOnlyAllowedFields(['uid', 'stateJson', 'updatedAt', 'schemaVersion']) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == userId &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.stateJson is string &&
+        request.resource.data.stateJson.size() >= 2 &&
+        request.resource.data.stateJson.size() <= 950000 &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.schemaVersion is int &&
+        request.resource.data.schemaVersion == 1;
+    }
+
+    function isValidFeedback() {
+      return hasRequiredFields(['uid', 'category', 'pagePath', 'message', 'createdAt']) &&
+        hasOnlyAllowedFields(['uid', 'category', 'pagePath', 'message', 'createdAt']) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.category in ['bug', 'idea', 'data_fix'] &&
+        request.resource.data.pagePath is string &&
+        request.resource.data.pagePath.size() >= 1 &&
+        request.resource.data.pagePath.size() <= 200 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() >= 3 &&
+        request.resource.data.message.size() <= 2000 &&
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.createdAt == request.time;
+    }
+
+    function isValidInboundToken(token) {
+      return token.matches('^bs-[0-9a-f]{32}$') &&
+        hasRequiredFields(['uid', 'createdAt']) &&
+        hasOnlyAllowedFields(['uid', 'createdAt']) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.createdAt is timestamp &&
+        request.resource.data.createdAt == request.time;
+    }
+
+    match /vault_states/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidVaultState(userId);
+      allow update: if isOwner(userId) && isValidVaultState(userId) && uidNotModified();
+      allow delete: if isOwner(userId);
+    }
+
+    match /web_vault_states/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidVaultState(userId);
+      allow update: if isOwner(userId) && isValidVaultState(userId) && uidNotModified();
+      allow delete: if isOwner(userId);
+    }
+
+    function isValidV2Profile(userId) {
+      return hasRequiredFields(['uid', 'schemaVersion', 'updatedAtMs', 'updatedAt', 'version']) &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == userId &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.schemaVersion is int &&
+        request.resource.data.schemaVersion == 2 &&
+        request.resource.data.updatedAtMs is int &&
+        request.resource.data.updatedAtMs >= 0 &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.version is int &&
+        request.resource.data.version >= 1;
+    }
+
+    function isValidV2Record(userId, recordId) {
+      return hasRequiredFields(['id', 'uid', 'schemaVersion', 'updatedAtMs', 'updatedAt', 'deletedAtMs', 'version']) &&
+        request.resource.data.id is string &&
+        request.resource.data.id == recordId &&
+        request.resource.data.uid is string &&
+        request.resource.data.uid == userId &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.schemaVersion is int &&
+        request.resource.data.schemaVersion == 2 &&
+        request.resource.data.updatedAtMs is int &&
+        request.resource.data.updatedAtMs >= 0 &&
+        request.resource.data.updatedAt is timestamp &&
+        request.resource.data.updatedAt == request.time &&
+        (request.resource.data.deletedAtMs == null || request.resource.data.deletedAtMs is int) &&
+        request.resource.data.version is int &&
+        request.resource.data.version >= 1;
+    }
+
+    function isAllowedV2Subcollection(sub) {
+      return sub in ['assets', 'attachments', 'lifecycles', 'claims', 'analyzed_products'];
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidV2Profile(userId);
+      allow update: if isOwner(userId) &&
+        isValidV2Profile(userId) &&
+        uidNotModified() &&
+        request.resource.data.version >= resource.data.version;
+      allow delete: if isOwner(userId);
+
+      match /{subcollection}/{recordId} {
+        allow read: if isOwner(userId) && isAllowedV2Subcollection(subcollection);
+        allow create: if isOwner(userId) &&
+          isAllowedV2Subcollection(subcollection) &&
+          isValidV2Record(userId, recordId);
+        allow update: if isOwner(userId) &&
+          isAllowedV2Subcollection(subcollection) &&
+          isValidV2Record(userId, recordId) &&
+          uidNotModified() &&
+          request.resource.data.version >= resource.data.version;
+        allow delete: if isOwner(userId) && isAllowedV2Subcollection(subcollection);
+      }
+    }
+
+    match /inbound_tokens/{token} {
+      allow get: if isAuthenticated() && (resource == null || resource.data.uid == request.auth.uid);
+      allow list: if false;
+      allow create: if isAuthenticated() && !exists(/databases/$(database)/documents/inbound_tokens/$(token)) && isValidInboundToken(token);
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    match /feedback/{feedbackId} {
+      allow create: if isAuthenticated() && isValidFeedback();
+      allow read, update, delete: if false;
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

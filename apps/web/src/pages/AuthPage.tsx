@@ -88,11 +88,11 @@ export function AuthPage() {
         showToast('Password reset link sent to your inbox!');
       } else if (mode === 'signup') {
         await signUpWithEmail(email, password);
-        showToast('Account created — synced with Cloudflare!');
+        showToast('Account created — synced with Firebase!');
         navigate('/app');
       } else {
         await signInWithEmail(email, password);
-        showToast('Signed in — synced with Cloudflare!');
+        showToast('Signed in — synced with Firebase!');
         navigate('/app');
       }
     } catch (err) {
@@ -120,7 +120,7 @@ export function AuthPage() {
               )}
             </h1>
             <p className="mt-1.5 text-sm text-ink-muted">
-              Sign in with Firebase Auth. Your bills sync securely to Cloudflare D1 &amp; R2. Zero ads.
+              Your bills sync securely with Firebase. Zero ads, instant export or delete anytime.
             </p>
           </div>
 
@@ -299,7 +299,7 @@ export function AuthPage() {
             </button>
             <p className="mt-1 flex items-center justify-center gap-1.5 text-[11px] font-medium text-ink-muted">
               <ShieldCheck className="h-3.5 w-3.5 text-brand-600 shrink-0" />
-              Secured with Firebase Auth + Cloudflare D1 &amp; R2 isolation
+              Secured with Firebase Auth + Cloud Firestore rules
             </p>
           </div>
         </div>
