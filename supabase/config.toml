@@ -1,0 +1,10 @@
+project_id = "bnroxjfcwuboazwmavui"
+
+[functions.set-auth-role]
+verify_jwt = false
+
+[functions.storage-cleanup]
+verify_jwt = false
+
+[functions.health]
+verify_jwt = false

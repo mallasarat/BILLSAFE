@@ -12,16 +12,17 @@ import {
 import { buildDemoSeed } from './demoData';
 import {
   FIREBASE_FEEDBACK_COLLECTION,
-  FIREBASE_STORAGE_ROOT,
   getFirebaseAuthAsync,
   getFirebaseDbAsync,
-  getFirebaseStorageAsync,
   loadAuthSdk,
   loadFirestoreSdk,
-  loadStorageSdk,
   loadVaultV2Sync,
-  sanitizeStorageFileName,
 } from './firebase';
+import {
+  deleteBillFromSupabase,
+  ensureSupabaseAuthenticatedRole,
+  uploadBillToSupabase,
+} from './supabaseStorage';
 import type { VaultJsonBackup } from './vaultBackup';
 import { dispatchDueWebNotifications } from './notifications';
 import type {
@@ -41,7 +42,6 @@ import {
   DEMO_STORAGE_KEY,
   REAUTH_REQUIRED_CODE,
   claimUniqueInboundToken,
-  deleteStorageObjectSafe,
   generateInboundEmailToken,
   getFirebaseErrorCode,
   loadDemoState,
@@ -92,6 +92,8 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const { loadOrMigrateV2Vault, v2ToWebView } = await loadVaultV2Sync();
+      // Best-effort: ensure Firebase user carries `role: 'authenticated'` claim for Supabase Storage RLS.
+      void ensureSupabaseAuthenticatedRole(user).catch(() => {});
       const v2 = await loadOrMigrateV2Vault({
         db,
         uid: user.uid,
@@ -451,20 +453,18 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
       let storagePath: string | undefined;
       const attId = `att-${crypto.randomUUID()}`;
-      if (usingFirebase && fbUser && input.attachment) {
-        const storage = await getFirebaseStorageAsync();
-        if (storage && input.attachment.size_bytes <= 10 * 1024 * 1024) {
-          const { ref: storageRef, uploadBytes } = await loadStorageSdk();
-          const safeName = sanitizeStorageFileName(input.attachment.file_name);
-          const candidatePath = `${FIREBASE_STORAGE_ROOT}/${fbUser.uid}/${asset.id}/${attId}-${safeName}`;
-          try {
-            await uploadBytes(storageRef(storage, candidatePath), input.attachment.file, {
-              contentType: input.attachment.mime_type,
-            });
-            storagePath = candidatePath;
-          } catch {
-            // Storage bucket may not be initialized yet; keep metadata synced in Firestore
-          }
+      if (usingFirebase && fbUser && input.attachment && input.attachment.size_bytes <= 10 * 1024 * 1024) {
+        try {
+          storagePath = await uploadBillToSupabase(fbUser, {
+            assetId: asset.id,
+            attachmentId: attId,
+            fileName: input.attachment.file_name,
+            mimeType: input.attachment.mime_type,
+            file: input.attachment.file,
+            sizeBytes: input.attachment.size_bytes,
+          });
+        } catch {
+          // Keep metadata synced in Firestore even if Supabase role claim/upload isn't active yet
         }
       }
 
@@ -548,13 +548,14 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
             'Your cloud vault has not loaded safely yet. Please retry loading before deleting items.'
           );
         }
-        const storage = await getFirebaseStorageAsync();
         const paths = fbVault.attachments
           .filter((a) => a.asset_id === id && typeof a.storage_path === 'string' && a.storage_path.trim())
           .map((a) => a.storage_path!.trim());
-        if (storage && paths.length > 0) {
-          for (const path of paths) {
-            await deleteStorageObjectSafe(storage, path);
+        for (const path of paths) {
+          try {
+            await deleteBillFromSupabase(fbUser, path);
+          } catch {
+            // Proceed to tombstone metadata even if remote file was already removed
           }
         }
       }

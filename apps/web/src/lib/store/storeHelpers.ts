@@ -1,11 +1,9 @@
 import type { User as FirebaseUser } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
-import type { FirebaseStorage, StorageReference } from 'firebase/storage';
 import { buildDemoSeed } from '../demoData';
 import {
   FIREBASE_INBOUND_TOKENS_COLLECTION,
   loadFirestoreSdk,
-  loadStorageSdk,
 } from '../firebase';
 import type { UserProfile } from '../types';
 import type { DemoState, VaultData } from './types';
@@ -32,7 +30,7 @@ export function saveDemoState(state: DemoState) {
   try {
     localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
   } catch {
-    // quota overflow fallback (skip large base64 data URLs if needed)
+    // quota overflow fallback
   }
 }
 
@@ -59,46 +57,6 @@ export function isRecentLogin(user: FirebaseUser): boolean {
   const parsed = Date.parse(lastSignIn);
   if (!Number.isFinite(parsed)) return false;
   return Date.now() - parsed <= REAUTH_WINDOW_MS;
-}
-
-export async function deleteStorageObjectSafe(storage: FirebaseStorage, path: string): Promise<void> {
-  const { deleteObject, ref: storageRef } = await loadStorageSdk();
-  try {
-    await deleteObject(storageRef(storage, path));
-  } catch (err) {
-    if (getFirebaseErrorCode(err) === 'storage/object-not-found') {
-      return;
-    }
-    throw err;
-  }
-}
-
-export async function collectAllStorageRefs(ref: StorageReference): Promise<StorageReference[]> {
-  const { listAll } = await loadStorageSdk();
-  const listed = await listAll(ref);
-  const nested = await Promise.all(listed.prefixes.map((prefix) => collectAllStorageRefs(prefix)));
-  return [...listed.items, ...nested.flat()];
-}
-
-export function extractStoragePathsFromStateJson(raw: unknown): string[] {
-  if (typeof raw !== 'string') return [];
-  try {
-    const parsed = JSON.parse(raw) as {
-      attachments?: Array<{ storage_path?: unknown; remoteStoragePath?: unknown; cloudStoragePath?: unknown }>;
-    };
-    if (!Array.isArray(parsed.attachments)) return [];
-    const paths: string[] = [];
-    for (const att of parsed.attachments) {
-      for (const candidate of [att.storage_path, att.remoteStoragePath, att.cloudStoragePath]) {
-        if (typeof candidate === 'string' && candidate.trim()) {
-          paths.push(candidate.trim());
-        }
-      }
-    }
-    return paths;
-  } catch {
-    return [];
-  }
 }
 
 export async function claimUniqueInboundToken(
@@ -133,12 +91,8 @@ export async function claimUniqueInboundToken(
       return { token: candidate, serverEnforced: true };
     } catch (err) {
       const code = getFirebaseErrorCode(err);
-      if (code === 'already-exists') {
-        continue;
-      }
+      if (code === 'already-exists') continue;
       if (code === 'permission-denied') {
-        // Firestore rules for inbound_tokens may not be deployed yet; keep CSPRNG token
-        // so the user isn't blocked, and let caller warn the user.
         return { token: candidate, serverEnforced: false };
       }
       throw err;

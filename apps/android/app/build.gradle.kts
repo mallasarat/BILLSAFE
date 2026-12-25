@@ -16,6 +16,13 @@ android {
         versionCode = 2
         versionName = "2.0.0"
 
+        val supabaseUrl = (project.findProperty("supabaseUrl") as String?)
+            ?.trim()?.trimEnd('/') ?: "https://bnroxjfcwuboazwmavui.supabase.co"
+        val supabasePubKey = (project.findProperty("supabasePublishableKey") as String?)
+            ?.trim() ?: "sb_publishable_fwuEtEnyU8pxHSOQUIup8g_Q4_OpqbS"
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePubKey\"")
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -69,7 +76,6 @@ dependencies {
     implementation(libs.androidx.credentials.play-services-auth)
     implementation(libs.google.id)
     implementation(libs.firebase.firestore)
-    implementation(libs.firebase.storage)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.exifinterface)
     implementation(libs.mlkit.text.recognition)

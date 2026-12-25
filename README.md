@@ -8,7 +8,12 @@ Auto-forward bills to `@in.billsafe.in`, track warranties & Day-300 extended-cov
 
 ## Preview & Demo
 
-> **Live Hosting Target:** Firebase Hosting (`https://direct-icon-tds98.web.app` / `https://direct-icon-tds98.firebaseapp.com`). Deploy with `npm run build && npx firebase deploy --only hosting,auth,firestore:rules`. In the meantime, run the **Local Demo Vault** locally (`npm run dev` → `http://localhost:5173` → **Start Free → Launch Local Demo Vault**).
+> **Live Stack (100% Free Tier, Zero Card Required):**
+> - **Static Hosting:** Cloudflare Workers Static Assets (`wrangler.jsonc` → `billsafe.mallasarat200.workers.dev`)
+> - **Auth & Database:** Firebase Spark (`direct-icon-tds98` — Email/Password, Google Sign-In, Firestore)
+> - **File Storage & Edge Functions:** Supabase Free (`bnroxjfcwuboazwmavui`, `ap-south-1` — private `billsafe-vault` bucket + RLS via `auth.jwt()->>'sub'`, Edge Functions `set-auth-role`, `storage-cleanup`, `health`)
+>
+> *(Gotcha: Supabase Free projects pause after 7 days of inactivity — unpause in dashboard or hit `/functions/v1/health`.)*
 
 ### Design Preview (Direction A — 60-30-10 Light Palette)
 
@@ -102,12 +107,19 @@ CI runs `npm run check:shared-data` automatically so Web and Android never diver
      ```
    - Local crash summaries are written to app-private `last_crash.log` (PII-redacted, excluded from Android backups). Remote crash SDKs (e.g., Firebase Crashlytics) are not enabled yet pending owner approval.
 
-2. **Firebase Hosting, Auth & Firestore (`direct-icon-tds98`):**
-   - `firebase.json` configures Auth (`emailPassword` + `googleSignIn`), named Firestore DB (`ai-studio-billsafeindia-dc7f6de7-d923-4459-8001-8452a4cd8ec7`), Storage rules, and Hosting (`apps/web/dist` with SPA rewrite + security/cache headers).
+2. **Supabase Setup (Free — `bnroxjfcwuboazwmavui`, `ap-south-1`):**
+   - Migration (`supabase/migrations/0001_billsafe_storage_and_rls.sql`) and Edge Functions (`health`, `set-auth-role`, `storage-cleanup`) are deployed.
+   - In **Supabase Dashboard → Authentication → Third-Party Auth**, add **Firebase** with project ID `direct-icon-tds98`.
+   - Set Edge Function secrets (never in frontend code):
+     - `FIREBASE_PROJECT_ID=direct-icon-tds98`
+     - `FIREBASE_SERVICE_ACCOUNT_JSON=<service account JSON with Firebase Auth Admin permission>`
+     - `ALLOWED_ORIGINS=https://billsafe.mallasarat200.workers.dev,http://localhost:5173`
+
+3. **Cloudflare Static Hosting (`wrangler.jsonc`):**
    - Build and deploy:
      ```bash
      npm run build
-     npx firebase deploy --only auth,firestore:rules,hosting
+     npx wrangler deploy
      ```
 
 ---

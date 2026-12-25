@@ -4,22 +4,17 @@ import { USERS_COLLECTION, VAULT_SUBCOLLECTIONS } from '@billsafe/core';
 import {
   FIREBASE_ANDROID_VAULT_COLLECTION,
   FIREBASE_INBOUND_TOKENS_COLLECTION,
-  FIREBASE_STORAGE_ROOT,
   FIREBASE_WEB_VAULT_COLLECTION,
   getFirebaseDbAsync,
-  getFirebaseStorageAsync,
   loadAuthSdk,
   loadFirestoreSdk,
-  loadStorageSdk,
   loadVaultV2Sync,
 } from '../firebase';
+import { cleanupSupabaseAccountFiles } from '../supabaseStorage';
 import {
   MAX_FIRESTORE_STATE_CHARS,
   REAUTH_REQUIRED_CODE,
   SCHEMA_VERSION,
-  collectAllStorageRefs,
-  deleteStorageObjectSafe,
-  extractStoragePathsFromStateJson,
   getFirebaseErrorCode,
   isRecentLogin,
   makeEmptyCloudVault,
@@ -79,7 +74,7 @@ export async function deleteCloudAccountAndData(params: {
 }): Promise<string> {
   const { user, initialToken, password } = params;
 
-  // 1. Re-authenticate FIRST before deleting any files or database records.
+  // 1. Re-authenticate FIRST before deleting any Supabase files or Firestore records.
   const { EmailAuthProvider, deleteUser, reauthenticateWithCredential } = await loadAuthSdk();
   if (password && password.length > 0 && user.email) {
     const credential = EmailAuthProvider.credential(user.email, password);
@@ -92,70 +87,32 @@ export async function deleteCloudAccountAndData(params: {
     throw err;
   }
 
+  // 2. Delete all bill files in Supabase Storage via `storage-cleanup` Edge Function.
+  await cleanupSupabaseAccountFiles(user);
+
+  // 3. Delete Firestore v2 + legacy records and release inbound token.
   const db = await getFirebaseDbAsync();
-  const storage = await getFirebaseStorageAsync();
-  const pathsToDelete = new Set<string>();
   let tokenToRelease: string | null = initialToken;
-
-  // 2. Gather storage paths from both web and Android vault docs before deleting metadata.
   if (db) {
-    const { doc, getDoc } = await loadFirestoreSdk();
-    for (const col of [FIREBASE_WEB_VAULT_COLLECTION, FIREBASE_ANDROID_VAULT_COLLECTION]) {
-      const snap = await getDoc(doc(db, col, user.uid));
+    const { collection, deleteDoc, doc, getDoc, getDocs } = await loadFirestoreSdk();
+    if (!tokenToRelease) {
+      const snap = await getDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, user.uid));
       if (snap.exists()) {
-        const raw = snap.data().stateJson;
-        for (const path of extractStoragePathsFromStateJson(raw)) {
-          pathsToDelete.add(path);
-        }
-        if (col === FIREBASE_WEB_VAULT_COLLECTION && !tokenToRelease && typeof raw === 'string') {
-          try {
-            const parsed = JSON.parse(raw) as { profile?: { inbound_email_token?: string } };
-            if (parsed.profile?.inbound_email_token) {
-              tokenToRelease = parsed.profile.inbound_email_token;
-            }
-          } catch {
-            // ignore unparseable JSON while still deleting storage prefix + doc
-          }
+        try {
+          const parsed = JSON.parse(String(snap.data().stateJson ?? '{}')) as {
+            profile?: { inbound_email_token?: string };
+          };
+          if (parsed.profile?.inbound_email_token) tokenToRelease = parsed.profile.inbound_email_token;
+        } catch {
+          // ignore
         }
       }
     }
-  }
-
-  // 3. Delete all Firebase Storage objects belonging to this user.
-  if (storage) {
-    const { ref: storageRef } = await loadStorageSdk();
-    try {
-      const prefixRefs = await collectAllStorageRefs(
-        storageRef(storage, `${FIREBASE_STORAGE_ROOT}/${user.uid}`)
-      );
-      for (const item of prefixRefs) {
-        pathsToDelete.add(item.fullPath);
-      }
-    } catch (err) {
-      const code = getFirebaseErrorCode(err);
-      if (code !== 'storage/object-not-found' && code !== 'storage/bucket-not-found') {
-        throw new Error(
-          'Could not verify stored bill files for deletion. No account data was deleted.'
-        );
-      }
-    }
-
-    for (const path of pathsToDelete) {
-      if (!path.startsWith(`${FIREBASE_STORAGE_ROOT}/${user.uid}/`)) continue;
-      await deleteStorageObjectSafe(storage, path);
-    }
-  }
-
-  // 4. Release inbound email token mapping (best-effort until rules are deployed) and delete v2 + legacy docs.
-  if (db) {
-    const { collection, deleteDoc, doc, getDocs } = await loadFirestoreSdk();
     if (tokenToRelease) {
       try {
         await deleteDoc(doc(db, FIREBASE_INBOUND_TOKENS_COLLECTION, tokenToRelease));
       } catch (err) {
-        if (getFirebaseErrorCode(err) !== 'permission-denied') {
-          throw err;
-        }
+        if (getFirebaseErrorCode(err) !== 'permission-denied') throw err;
       }
     }
     for (const sub of Object.values(VAULT_SUBCOLLECTIONS)) {
@@ -163,23 +120,19 @@ export async function deleteCloudAccountAndData(params: {
         const subSnap = await getDocs(collection(db, USERS_COLLECTION, user.uid, sub));
         await Promise.all(subSnap.docs.map((d) => deleteDoc(d.ref)));
       } catch (err) {
-        if (getFirebaseErrorCode(err) !== 'permission-denied') {
-          throw err;
-        }
+        if (getFirebaseErrorCode(err) !== 'permission-denied') throw err;
       }
     }
     try {
       await deleteDoc(doc(db, USERS_COLLECTION, user.uid));
     } catch (err) {
-      if (getFirebaseErrorCode(err) !== 'permission-denied') {
-        throw err;
-      }
+      if (getFirebaseErrorCode(err) !== 'permission-denied') throw err;
     }
     await deleteDoc(doc(db, FIREBASE_WEB_VAULT_COLLECTION, user.uid));
     await deleteDoc(doc(db, FIREBASE_ANDROID_VAULT_COLLECTION, user.uid));
   }
 
-  // 5. Delete the Firebase Auth user and wipe owner-scoped local cache/outbox.
+  // 4. Delete the Firebase Auth user and wipe owner-scoped local cache/outbox.
   const deletedUid = user.uid;
   await deleteUser(user);
   const { clearLocalV2Cache } = await loadVaultV2Sync();

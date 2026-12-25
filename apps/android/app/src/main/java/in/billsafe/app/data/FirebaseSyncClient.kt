@@ -1,7 +1,6 @@
 package `in`.billsafe.app.data
 
 import android.app.Activity
-import android.net.Uri
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
@@ -19,10 +18,6 @@ import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.firestore
-import com.google.firebase.storage.StorageException
-import com.google.firebase.storage.StorageReference
-import com.google.firebase.storage.storage
-import com.google.firebase.storage.storageMetadata
 import `in`.billsafe.app.core.DateUtilsIst
 import `in`.billsafe.app.core.VaultState
 import kotlinx.coroutines.Dispatchers
@@ -346,7 +341,18 @@ object FirebaseSyncClient {
             }
         }
 
-    // ==================== Cloud Storage ====================
+    // ==================== Supabase Storage (via Firebase Third-Party Auth) ====================
+
+    private suspend fun getReadySupabaseToken(): String {
+        val user = Firebase.auth.currentUser
+            ?: throw IllegalStateException("Please sign in to access stored files.")
+        val initial = user.getIdToken(false).await()?.token
+            ?: throw IllegalStateException("Could not obtain Firebase ID token.")
+        val claims = user.getIdToken(false).await()?.claims
+        if (claims?.get("role") == "authenticated") return initial
+        SupabaseStorageClient.ensureAuthenticatedRole(initial)
+        return user.getIdToken(true).await()?.token ?: initial
+    }
 
     suspend fun uploadAttachment(
         userId: String,
@@ -357,23 +363,11 @@ object FirebaseSyncClient {
         file: File
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            if (!file.exists()) throw IllegalStateException("Local file missing: ${file.name}")
-            if (file.length() > MAX_UPLOAD_BYTES) {
-                throw IllegalStateException("File exceeds 10 MB Cloud Storage limit.")
-            }
-            val safeMime = when {
-                mimeType.equals("application/pdf", true) -> "application/pdf"
-                mimeType.equals("image/webp", true) -> "image/webp"
-                mimeType.equals("image/png", true) -> "image/png"
-                mimeType.startsWith("image/", true) -> "image/jpeg"
-                else -> "image/jpeg"
-            }
-            val objectPath = buildStorageObjectPath(userId, assetId, attachmentId, fileName)
-            val meta = storageMetadata { contentType = safeMime }
-            Firebase.storage.reference.child(objectPath)
-                .putFile(Uri.fromFile(file), meta)
-                .await()
-            objectPath
+            val token = getReadySupabaseToken()
+            // Path matches Supabase Storage RLS: {firebase_uid}/{assetId}/{attId}-{safeFileName}
+            val safeName = sanitizeStorageFileName(fileName)
+            val storagePath = "${userId.trim()}/${assetId.trim()}/${attachmentId.trim()}-$safeName"
+            SupabaseStorageClient.uploadAttachment(token, storagePath, mimeType, file).getOrThrow()
         }
     }
 
@@ -382,34 +376,18 @@ object FirebaseSyncClient {
         targetFile: File
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            targetFile.parentFile?.mkdirs()
-            val tmp = File(targetFile.parentFile, "${targetFile.name}.dl")
-            Firebase.storage.reference.child(storagePath)
-                .getFile(tmp)
-                .await()
-            if (targetFile.exists()) targetFile.delete()
-            tmp.renameTo(targetFile)
-            targetFile
+            val token = getReadySupabaseToken()
+            SupabaseStorageClient.downloadAttachment(token, storagePath, targetFile).getOrThrow()
         }
     }
 
     suspend fun deleteAttachment(storagePath: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                try {
-                    Firebase.storage.reference.child(storagePath).delete().await()
-                } catch (e: StorageException) {
-                    if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw e
-                }
-                Unit
+                val token = getReadySupabaseToken()
+                SupabaseStorageClient.deleteAttachment(token, storagePath).getOrThrow()
             }
         }
-
-    private suspend fun collectAllStorageRefs(ref: StorageReference): List<StorageReference> {
-        val result = ref.listAll().await()
-        val nested = result.prefixes.flatMap { collectAllStorageRefs(it) }
-        return result.items + nested
-    }
 
     private fun extractPathsFromStateJson(raw: String?): Pair<List<String>, String?> {
         if (raw.isNullOrBlank()) return emptyList<String>() to null
@@ -427,9 +405,9 @@ object FirebaseSyncClient {
     }
 
     /**
-     * Safely deletes the user's cloud Storage files, both Android (`vault_states`) and Web
-     * (`web_vault_states`) Firestore documents, and the Firebase Auth user.
-     * Re-authenticates BEFORE deleting any data so deletion cannot half-finish.
+     * Safely deletes the user's Supabase Storage files (via `storage-cleanup` Edge Function),
+     * both Android (`vault_states`) and Web (`web_vault_states`) Firestore documents,
+     * and the Firebase Auth user. Re-authenticates BEFORE deleting any data.
      */
     suspend fun deleteAccountAndCloudData(password: String?): Result<Unit> =
         withContext(Dispatchers.IO) {
@@ -452,42 +430,25 @@ object FirebaseSyncClient {
                     }
                 }
 
-                // 2. Collect stored file paths from both Android and Web vault documents.
-                val pathsToDelete = linkedSetOf<String>()
+                // 2. Wipe Supabase Storage files first using fresh Firebase ID token.
+                val freshToken = user.getIdToken(true).await()?.token
+                    ?: throw IllegalStateException("Could not verify session for deletion.")
+                SupabaseStorageClient.cleanupAllUserFiles(freshToken).getOrThrow()
+
+                // 3. Collect token to release and delete Firestore docs.
                 var tokenToRelease: String? = null
                 val firestore = db()
                 for (col in listOf(COLLECTION_VAULT_STATES, COLLECTION_WEB_VAULT_STATES)) {
                     val snap = firestore.collection(col).document(uid).get().await()
                     if (snap.exists()) {
-                        val (paths, token) = extractPathsFromStateJson(snap.getString("stateJson"))
-                        pathsToDelete.addAll(paths)
+                        val (_, token) = extractPathsFromStateJson(snap.getString("stateJson"))
                         if (tokenToRelease == null && token != null) {
                             tokenToRelease = token
                         }
                     }
                 }
 
-                // 3. List and delete all Storage objects under billsafe-vault/{uid}.
-                val userRootPrefix = "$STORAGE_ROOT/$uid/"
-                try {
-                    val refs = collectAllStorageRefs(Firebase.storage.reference.child("$STORAGE_ROOT/$uid"))
-                    refs.forEach { pathsToDelete.add(it.path.trimStart('/')) }
-                } catch (e: StorageException) {
-                    if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND &&
-                        e.errorCode != StorageException.ERROR_BUCKET_NOT_FOUND
-                    ) {
-                        throw IllegalStateException(
-                            "Could not verify stored bill files for deletion. No account data was deleted."
-                        )
-                    }
-                }
-
-                for (path in pathsToDelete) {
-                    if (!path.startsWith(userRootPrefix)) continue
-                    deleteAttachment(path).getOrThrow()
-                }
-
-                // 4. Release inbound token mapping (best-effort if rules not yet deployed) and delete both docs.
+                // 4. Release inbound token mapping and delete both legacy docs.
                 if (!tokenToRelease.isNullOrBlank()) {
                     runCatching {
                         firestore.collection(COLLECTION_INBOUND_TOKENS).document(tokenToRelease).delete().await()

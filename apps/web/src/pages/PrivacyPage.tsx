@@ -12,7 +12,7 @@ const SECTIONS = [
   },
   {
     title: '3. Storage Security & Access Control',
-    body: 'Your account is authenticated with Firebase Auth and your vault data is isolated per user ID in Cloud Firestore (`vault_states` for Android and `web_vault_states` for Web) with strict owner-only security rules. Local demo mode stays inside your browser storage.',
+    body: 'Your account is authenticated with Firebase Auth and your vault metadata is isolated per user ID in Cloud Firestore with owner-only security rules. Uploaded bill PDFs and photos are stored privately in Supabase Storage with Row Level Security keyed to your Firebase user ID. The web app is served from Cloudflare static hosting.',
   },
   {
     title: '4. Your Rights: Export & Self-Serve Deletion',
