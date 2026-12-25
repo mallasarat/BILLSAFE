@@ -13,6 +13,7 @@
     "build:web": "npm run build --workspace=@billsafe/core && npm run build --workspace=@billsafe/web",
     "test": "npm run test --workspace=@billsafe/core && npm run test --workspace=@billsafe/web",
     "test:e2e": "node --test apps/web/test/e2e.flow.test.mjs",
+    "test:e2e:browser": "node --test apps/web/test/e2e.browser.test.mjs",
     "test:rules": "npx firebase emulators:exec --only firestore \"node --test tests/firestore.rules.test.mjs\"",
     "sync:data": "node scripts/sync-shared-data.mjs",
     "check:shared-data": "node scripts/sync-shared-data.mjs --check",

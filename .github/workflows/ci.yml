@@ -20,6 +20,8 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run test:e2e
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run test:e2e:browser
 
   firestore-rules:
     runs-on: ubuntu-latest
