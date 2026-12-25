@@ -11,6 +11,7 @@ import `in`.billsafe.app.core.Cpa2019Engine
 import `in`.billsafe.app.core.DateUtilsIst
 import `in`.billsafe.app.core.GstinEngine
 import `in`.billsafe.app.core.InvoiceParser
+import `in`.billsafe.app.core.LifecycleKind
 import `in`.billsafe.app.core.LifespanEngine
 import `in`.billsafe.app.core.ReadinessStatus
 import `in`.billsafe.app.core.RepairVerdict
@@ -446,13 +447,35 @@ class CoreEnginesTest {
         )
         val webLegacy = """
             {
-              "user": { "name": "Ravi", "email": "ravi@example.com", "inbound_email_token": "bs-0123456789abcdef0123456789abcdef" },
+              "profile": {
+                "user_id": "uid-ravi",
+                "email": "ravi@example.com",
+                "inbound_email_token": "bs-0123456789abcdef0123456789abcdef",
+                "email_reminders": false,
+                "push_reminders": true,
+                "default_remind_days": [30, 7, 1],
+                "timezone": "Asia/Kolkata"
+              },
               "assets": [
-                { "id": "a-web", "name": "Voltas 1.5T AC", "brand": "Voltas", "category": "ac", "amount_paise": 4199000, "warranty_months": 12, "created_at": "2026-03-01T09:00:00Z" },
+                { "id": "a-web", "name": "Voltas 1.5T AC", "brand": "Voltas", "category": "ac", "amount_paise": 4199000, "warranty_months": 12, "created_at": "2026-03-01T14:30:00+05:30" },
                 { "id": "a-android", "name": "LG Fridge (Updated)", "category": "refrigerator", "amount_paise": 3300000, "created_at": "2026-05-01T09:00:00Z" }
               ],
+              "attachments": [
+                { "id": "att-1", "asset_id": "a-web", "file_name": "ac.pdf", "mime_type": "application/pdf", "size_bytes": 1024, "kind": "invoice", "storage_path": "billsafe-vault/uid-ravi/a-web/att-1-ac.pdf", "created_at": "2026-03-01T09:00:00Z" }
+              ],
+              "lifecycles": [
+                { "id": "lc-1", "asset_id": "a-web", "kind": "extended_warranty_cutoff", "title": "Buy AMC", "due_date": "2027-02-01", "remind_days": [14, 7] }
+              ],
               "claims": [
-                { "id": "c-1", "asset_id": "a-web", "stage": "brand", "requested_remedy": "replacement", "defect_summary": "Cooling coil leak", "created_at": "2026-04-01T09:00:00Z" }
+                {
+                  "id": "c-1",
+                  "asset_id": "a-web",
+                  "stage": "brand",
+                  "requested_remedy": "replacement",
+                  "defect_summary": "Cooling coil leak",
+                  "timeline_json": [{ "date": "2026-04-01", "note": "Raised ticket with Voltas" }],
+                  "created_at": "2026-04-01T09:00:00Z"
+                }
               ]
             }
         """.trimIndent()
@@ -469,9 +492,20 @@ class CoreEnginesTest {
         assertEquals(2, merged.state.assets.size)
         // Newer Web version of a-android wins deduplication
         assertEquals("LG Fridge (Updated)", merged.state.assets.first { it.id == "a-android" }.name)
+        assertEquals(1, merged.state.attachments.size)
+        assertEquals("billsafe-vault/uid-ravi/a-web/att-1-ac.pdf", merged.state.attachments.first().storagePath)
+        assertEquals(1, merged.state.lifecycles.size)
+        assertEquals(LifecycleKind.EXTENDED_WARRANTY_CUTOFF, merged.state.lifecycles.first().kind)
         assertEquals(1, merged.state.claims.size)
+        assertEquals(1, merged.state.claims.first().timeline.size)
+        assertEquals("Raised ticket with Voltas", merged.state.claims.first().timeline.first().note)
         assertEquals(1, merged.state.analyzedProducts.size)
+        assertEquals("ravi@example.com", merged.state.profile.email)
         assertEquals("bs-0123456789abcdef0123456789abcdef", merged.state.profile.inboundEmailToken)
+        assertFalse(merged.state.profile.emailReminders)
+        assertTrue(merged.state.profile.pushReminders)
+        assertEquals(listOf(30, 7, 1), merged.state.profile.defaultRemindDays)
+        assertEquals("Asia/Kolkata", merged.state.profile.timezone)
 
         // Corrupt legacy JSON records a warning instead of crashing
         val corrupt = VaultV2SyncLogic.parseAndMergeLegacyJson(

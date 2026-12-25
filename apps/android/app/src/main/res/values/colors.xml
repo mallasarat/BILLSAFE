@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_700">#233029</color>
-    <color name="brand_800">#EEF7DA</color>
-    <color name="brand_50">#FFF3B8</color>
-    <color name="canvas">#FFFBEA</color>
-    <color name="glow_yellow">#FFF1A8</color>
-    <color name="glow_green">#D5F2B8</color>
-    <color name="primary">#CDEB8B</color>
-    <color name="secondary">#FFF3B8</color>
-    <color name="header">#EEF7DA</color>
-    <color name="line">#DDE8C8</color>
-    <color name="control_border">#6E825B</color>
-    <color name="ink">#233029</color>
-    <color name="ink_muted">#45544B</color>
+    <color name="brand_700">#1D2622</color>
+    <color name="brand_800">#FFFFFF</color>
+    <color name="brand_50">#F5F1E6</color>
+    <color name="canvas">#FAF8F2</color>
+    <color name="glow_yellow">#FFF2C2</color>
+    <color name="glow_green">#F2ECE0</color>
+    <color name="primary">#FFE58F</color>
+    <color name="secondary">#F5F1E6</color>
+    <color name="header">#FFFFFF</color>
+    <color name="line">#E7E3D8</color>
+    <color name="control_border">#858074</color>
+    <color name="ink">#1D2622</color>
+    <color name="ink_muted">#525C57</color>
     <color name="error">#B3261E</color>
-    <color name="splash_bg">#FFFBEA</color>
+    <color name="splash_bg">#FAF8F2</color>
 </resources>

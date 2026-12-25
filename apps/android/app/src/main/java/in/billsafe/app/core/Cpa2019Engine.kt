@@ -83,7 +83,7 @@ private data class SharedCpaRulesPayload(
 
 /**
  * Loads CPA 2019 jurisdiction slabs, filing fees, and escalation steps from the shared JSON asset
- * synced from `packages/core/data/cpa2019Rules.json` (single source of truth for web and Android).
+ * synced from `packages/core/data/cpa2019Rules.json`.
  */
 object Cpa2019Engine {
     private const val ASSET_PATH = "shared/cpa2019Rules.json"

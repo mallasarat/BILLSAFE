@@ -16,19 +16,19 @@ import androidx.compose.ui.unit.sp
 import `in`.billsafe.app.R
 
 /**
- * BillSafe Design Tokens — Light Glass (Butter Yellow & Light Green)
+ * BillSafe Design Tokens — Clean Warm Glass (zero green tint)
  * Mirrored from packages/core/src/designTokens.ts
  *
- *   canvas         #FFFBEA  (page background)
- *   glow-yellow    #FFF1A8  (soft glow, top left)
- *   glow-green     #D5F2B8  (soft glow, right side)
- *   primary        #CDEB8B  (main button, selected state)
- *   secondary      #FFF3B8  (secondary button)
- *   header         #EEF7DA  (header tint)
- *   line           #DDE8C8  (dividers and borders)
- *   controlBorder  #6E825B  (interactive control border, 4.04:1 on Canvas — WCAG 1.4.11)
- *   ink            #233029  (text, dark button)
- *   ink-muted      #45544B  (secondary text)
+ *   canvas         #FAF8F2  (page background)
+ *   glow-yellow    #FFF2C2  (soft warm sunlight glow)
+ *   glow-pearl     #F2ECE0  (soft warm pearl glow)
+ *   primary        #FFE58F  (main button, selected state; 13.2:1 with Ink)
+ *   secondary      #F5F1E6  (secondary button)
+ *   header         #FFFFFF  (clean frosted surface base)
+ *   lineSoft       #E7E3D8  (dividers and borders)
+ *   controlBorder  #858074  (interactive control border, 3.70:1 on Canvas — WCAG 1.4.11)
+ *   ink            #1D2622  (text, dark button)
+ *   ink-muted      #525C57  (secondary text)
  *
  * Status colors stay distinct from the theme and are always paired with text:
  *   active / ok    #006644 on #DCFAF0
@@ -36,30 +36,30 @@ import `in`.billsafe.app.R
  *   error / ended  #B3261E on #FCE8EA
  */
 object BillSafeColors {
-    // Core Light Glass palette
-    val Canvas = Color(0xFFFFFBEA)
-    val GlowYellow = Color(0xFFFFF1A8)
-    val GlowGreen = Color(0xFFD5F2B8)
-    val Primary = Color(0xFFCDEB8B)
-    val PrimaryHover = Color(0xFFC1E278)
-    val Secondary = Color(0xFFFFF3B8)
-    val Header = Color(0xFFEEF7DA)
-    val LineSoft = Color(0xFFDDE8C8)
-    val ControlBorder = Color(0xFF6E825B)
+    // Core Clean Warm Glass palette (zero green tint)
+    val Canvas = Color(0xFFFAF8F2)
+    val GlowYellow = Color(0xFFFFF2C2)
+    val GlowGreen = Color(0xFFF2ECE0) // warm pearl glow (name kept for compat)
+    val Primary = Color(0xFFFFE58F) // sunlit butter accent (13.2:1 with Ink)
+    val PrimaryHover = Color(0xFFFFDC6E)
+    val Secondary = Color(0xFFF5F1E6) // soft neutral cream
+    val Header = Color(0xFFFFFFFF)
+    val LineSoft = Color(0xFFE7E3D8)
+    val ControlBorder = Color(0xFF858074) // 3.70:1 on Canvas — WCAG 1.4.11
     val LineStrong = ControlBorder
-    val Ink = Color(0xFF233029)
-    val InkSoft = Color(0xFF2F3E35)
-    val InkMuted = Color(0xFF45544B)
-    val InkSubtle = Color(0xFF45544B)
+    val Ink = Color(0xFF1D2622)
+    val InkSoft = Color(0xFF2B3530)
+    val InkMuted = Color(0xFF525C57)
+    val InkSubtle = Color(0xFF525C57)
     val Line = Ink
 
-    // Translucent surfaces (no heavy per-item blur on lists for smooth mid-range scrolling)
+    // Frosted white translucent surfaces (clean edges, no heavy per-row blur)
     val Surface = Color(0xFFFFFFFF)
-    val GlassSurface = Color.White.copy(alpha = 0.62f)
-    val HeaderGlass = Header.copy(alpha = 0.84f)
-    val BottomBarGlass = Color.White.copy(alpha = 0.82f)
-    val ListSurface = Color.White.copy(alpha = 0.92f)
-    val SurfaceMuted = Color(0xFFF5F7E8)
+    val GlassSurface = Color.White.copy(alpha = 0.88f)
+    val HeaderGlass = Color.White.copy(alpha = 0.88f)
+    val BottomBarGlass = Color.White.copy(alpha = 0.90f)
+    val ListSurface = Color.White.copy(alpha = 0.95f)
+    val SurfaceMuted = Color(0xFFF5F2EB)
 
     // Light header compatibility tokens (never white-on-light!)
     val HeaderText = Ink
@@ -68,39 +68,39 @@ object BillSafeColors {
     val SecondaryText = Ink
     val SecondaryTint = Secondary
 
-    // Compatibility tokens mapped cleanly to Light Glass
+    // Compatibility tokens mapped cleanly to Warm Glass
     val SignalCyan = Ink
     val SignalBlue = Primary
-    val SignalMint = Color(0xFF006644)
-    val SignalGreenRaw = Color(0xFF006644)
+    val SignalMint = Color(0xFF046C4E)
+    val SignalGreenRaw = Color(0xFF046C4E)
 
     // Status: Active / OK (distinct from theme)
-    val Emerald = Color(0xFF006644)
-    val EmeraldDeep = Color(0xFF005E22)
-    val EmeraldSoft = Color(0xFFDCFAF0)
-    val EmeraldBorder = Color(0xFF78B9A0)
+    val Emerald = Color(0xFF046C4E)
+    val EmeraldDeep = Color(0xFF03543D)
+    val EmeraldSoft = Color(0xFFE6F7F1)
+    val EmeraldBorder = Color(0xFF9AD5C0)
     val EmeraldMint = Primary
 
     val SignalGreen = Emerald
     val SignalGreenSoft = EmeraldSoft
 
-    // Status: Error / Ended (#B3261E per spec)
+    // Status: Error / Ended (#B3261E)
     val SignalRed = Color(0xFFB3261E)
-    val SignalRedSoft = Color(0xFFFCE8EA)
-    val SignalRedBorder = Color(0xFFD98A86)
+    val SignalRedSoft = Color(0xFFFCEBEA)
+    val SignalRedBorder = Color(0xFFDFA19D)
 
     // Status: Warning / Soon / Day-300 Cutoff
     val WarningText = Color(0xFF8A4B00)
-    val WarningSoft = Color(0xFFFFF2CC)
-    val WarningRow = Color(0xFFFFF9E6)
-    val WarningBorder = Color(0xFFC49D3D)
+    val WarningSoft = Color(0xFFFFF3D6)
+    val WarningRow = Color(0xFFFFF9EC)
+    val WarningBorder = Color(0xFFD9B45A)
 
     // Splash / overlay / scanner utility colors
-    val ScrimDark = Color(0x52233029)
-    val ScrimStrong = Color(0x99233029)
-    val ScanGlow = Color(0x70CDEB8B)
-    val ScanBeam = Color(0xA0FFF3B8)
-    val DarkChipMuted = Color(0xFFE5EAE0)
+    val ScrimDark = Color(0x521D2622)
+    val ScrimStrong = Color(0x991D2622)
+    val ScanGlow = Color(0x70FFE58F)
+    val ScanBeam = Color(0xA0FFF9EC)
+    val DarkChipMuted = Color(0xFFECE9E2)
 
     // Legacy compatibility aliases
     val PopLime = Primary

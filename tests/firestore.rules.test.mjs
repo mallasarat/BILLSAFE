@@ -128,3 +128,37 @@ test('denies unauthenticated access to all collections', async () => {
   await assertFails(getDoc(doc(anonDb, 'vault_states/alice')));
   await assertFails(getDoc(doc(anonDb, 'web_vault_states/alice')));
 });
+
+test('owner can read and delete legacy web_vault_states and v2 profile; others cannot', async () => {
+  const aliceDb = testEnv.authenticatedContext('alice').firestore();
+  const bobDb = testEnv.authenticatedContext('bob').firestore();
+  const webRef = doc(aliceDb, 'web_vault_states/alice');
+  const bobWebRef = doc(bobDb, 'web_vault_states/alice');
+  const profileRef = doc(aliceDb, 'users/alice');
+  const bobProfileRef = doc(bobDb, 'users/alice');
+
+  await assertSucceeds(
+    setDoc(webRef, {
+      uid: 'alice',
+      stateJson: '{}',
+      updatedAt: serverTimestamp(),
+      schemaVersion: 1,
+    })
+  );
+  await assertSucceeds(getDoc(webRef));
+  await assertFails(getDoc(bobWebRef));
+  await assertFails(deleteDoc(bobWebRef));
+  await assertSucceeds(deleteDoc(webRef));
+
+  await assertSucceeds(
+    setDoc(profileRef, {
+      uid: 'alice',
+      schemaVersion: 2,
+      updatedAtMs: 1760000000000,
+      updatedAt: serverTimestamp(),
+      version: 1,
+    })
+  );
+  await assertFails(deleteDoc(bobProfileRef));
+  await assertSucceeds(deleteDoc(profileRef));
+});
