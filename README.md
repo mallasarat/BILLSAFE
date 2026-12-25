@@ -47,7 +47,7 @@ tests/                 Firestore Security Rules emulator tests
 ## Prerequisites
 
 - **Node.js** `>= 20` (with `npm`)
-- **Java 21** (required for Firestore Emulator rule tests & Android Gradle; Android Studio bundles JBR)
+- **Java 25+** (required by `firebase-tools@16` for Firestore Emulator rule tests & Android Gradle; Android Studio bundles JBR 25)
 - **Android Studio** (for `apps/android/`)
 
 ---
