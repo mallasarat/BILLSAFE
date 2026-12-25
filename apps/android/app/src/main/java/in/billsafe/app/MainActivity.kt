@@ -92,6 +92,7 @@ import `in`.billsafe.app.core.MaintenancePresets
 import `in`.billsafe.app.ui.BillSafeViewModel
 import `in`.billsafe.app.ui.IncomingSharePayload
 import `in`.billsafe.app.ui.components.BillSafeMark
+import `in`.billsafe.app.ui.components.GlassGlowBackdrop
 import `in`.billsafe.app.ui.components.StickerBadge
 import `in`.billsafe.app.ui.components.SwissSplashOverlay
 import `in`.billsafe.app.ui.components.hardOffsetShadow
@@ -292,9 +293,10 @@ private fun BillSafeRootApp(
         viewModel.clearMessage()
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(BillSafeColors.Canvas)) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        GlassGlowBackdrop(modifier = Modifier.fillMaxSize())
         Scaffold(
-            containerColor = BillSafeColors.Canvas,
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets.statusBars,
             snackbarHost = {
                 SnackbarHost(
@@ -305,16 +307,16 @@ private fun BillSafeRootApp(
                 ) { data ->
                     Snackbar(
                         snackbarData = data,
-                        shape = RoundedCornerShape(3.dp),
+                        shape = RoundedCornerShape(10.dp),
                         containerColor = BillSafeColors.Ink,
                         contentColor = Color.White,
-                        actionColor = BillSafeColors.EmeraldMint
+                        actionColor = BillSafeColors.Primary
                     )
                 }
             },
             topBar = {
                 if (showBottomChrome) {
-                    Column(modifier = Modifier.fillMaxWidth().background(BillSafeColors.Canvas)) {
+                    Column(modifier = Modifier.fillMaxWidth().background(BillSafeColors.HeaderGlass)) {
                         TopAppBar(
                             title = {
                                 Row(
@@ -326,16 +328,10 @@ private fun BillSafeRootApp(
                                     Text(
                                         text = "BILLSAFE",
                                         style = MaterialTheme.typography.titleLarge.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            letterSpacing = 1.6.sp
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.2.sp
                                         ),
                                         color = BillSafeColors.Ink
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(start = 3.dp, top = 7.dp)
-                                            .size(5.dp)
-                                            .background(BillSafeColors.SignalBlue)
                                     )
                                 }
                             },
@@ -348,7 +344,7 @@ private fun BillSafeRootApp(
                                         modifier = Modifier
                                             .size(7.dp)
                                             .background(
-                                                if (cloudConfig.isSyncing) BillSafeColors.WarningText else BillSafeColors.SignalGreenRaw,
+                                                if (cloudConfig.isSyncing) BillSafeColors.WarningText else BillSafeColors.Emerald,
                                                 androidx.compose.foundation.shape.CircleShape
                                             )
                                     )
@@ -360,13 +356,13 @@ private fun BillSafeRootApp(
                                     )
                                 }
                             },
-                            colors = TopAppBarDefaults.topAppBarColors(containerColor = BillSafeColors.Canvas)
+                            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
                         )
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
-                                .background(BillSafeColors.LineSoft)
+                                .background(Color.White)
                         )
                     }
                 }
@@ -383,14 +379,13 @@ private fun BillSafeRootApp(
                     navController = navController,
                     startDestination = BillSafeRoutes.HOME,
                     enterTransition = {
-                        fadeIn(animationSpec = tween(210, easing = FastOutSlowInEasing)) +
-                            slideInVertically(animationSpec = tween(210, easing = FastOutSlowInEasing)) { it / 28 }
+                        fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing))
                     },
                     exitTransition = {
                         fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
                     },
                     popEnterTransition = {
-                        fadeIn(animationSpec = tween(190, easing = FastOutSlowInEasing))
+                        fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing))
                     },
                     popExitTransition = {
                         fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
@@ -723,14 +718,14 @@ private fun FloatingBottomDock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(BillSafeColors.Surface)
+            .background(BillSafeColors.BottomBarGlass)
             .navigationBarsPadding()
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(BillSafeColors.LineSoft)
+                .background(Color.White)
         )
         Row(
             modifier = Modifier
@@ -745,8 +740,9 @@ private fun FloatingBottomDock(
                 modifier = Modifier
                     .padding(horizontal = 6.dp)
                     .size(44.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (addSelected) BillSafeColors.SignalMint else BillSafeColors.SignalBlue)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (addSelected) BillSafeColors.Secondary else BillSafeColors.Primary)
+                    .border(1.dp, BillSafeColors.ControlBorder, RoundedCornerShape(10.dp))
                     .clickable { onNavigate(BillSafeRoutes.ADD) },
                 contentAlignment = Alignment.Center
             ) {
@@ -776,20 +772,28 @@ private fun DockTab(
             .height(64.dp)
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+        verticalArrangement = Arrangement.Center
     ) {
         Box(
             modifier = Modifier
-                .width(34.dp)
-                .height(3.dp)
-                .background(if (selected) BillSafeColors.SignalBlue else Color.Transparent)
-        )
-        Icon(
-            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-            contentDescription = item.label,
-            tint = if (selected) BillSafeColors.SecondaryText else BillSafeColors.InkMuted,
-            modifier = Modifier.size(20.dp)
-        )
+                .width(44.dp)
+                .height(26.dp)
+                .then(
+                    if (selected) Modifier
+                        .background(BillSafeColors.Primary, RoundedCornerShape(13.dp))
+                        .border(1.dp, BillSafeColors.ControlBorder, RoundedCornerShape(13.dp))
+                    else Modifier
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                contentDescription = item.label,
+                tint = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Spacer(Modifier.height(3.dp))
         Text(
             text = shortLabel,
             style = MaterialTheme.typography.labelSmall.copy(
@@ -797,9 +801,8 @@ private fun DockTab(
                 fontSize = 10.5.sp,
                 letterSpacing = 0.sp
             ),
-            color = if (selected) BillSafeColors.SecondaryText else BillSafeColors.InkMuted,
+            color = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted,
             maxLines = 1
         )
-        Spacer(Modifier.height(6.dp))
     }
 }

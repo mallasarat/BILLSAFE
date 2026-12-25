@@ -1,15 +1,16 @@
 export function BrandMark({
   className = 'h-8 w-8',
-  variant = 'dark',
+  variant = 'light',
 }: {
   className?: string;
   variant?: 'dark' | 'light' | 'bare';
 }) {
   const showContainer = variant !== 'bare';
-  const bgFill = variant === 'light' ? '#F4FAFB' : '#07222E';
-  const strokeColor = variant === 'light' ? '#B6CDD6' : '#00FFFF';
-  const strokeOpacity = variant === 'light' ? 1 : 0.35;
-  const checkColor = '#061820';
+  const bgFill = variant === 'dark' ? 'var(--color-ink)' : 'var(--color-primary)';
+  const strokeColor = variant === 'dark' ? 'var(--color-primary)' : 'var(--color-ink)';
+  const shieldFill = variant === 'dark' ? 'var(--color-primary)' : 'var(--color-ink)';
+  const cornerFill = 'var(--color-secondary)';
+  const checkColor = variant === 'dark' ? 'var(--color-ink)' : 'var(--color-primary)';
 
   return (
     <svg
@@ -25,24 +26,23 @@ export function BrandMark({
           y="1"
           width="62"
           height="62"
-          rx="12"
+          rx="14"
           fill={bgFill}
           stroke={strokeColor}
-          strokeOpacity={strokeOpacity}
-          strokeWidth="1.5"
+          strokeWidth="2.5"
         />
       )}
 
-      {/* Flat bill-shield silhouette (#00AEFF) */}
+      {/* Bill-shield silhouette */}
       <path
-        d="M21.5 12H36L48 24V32C48 43 40.5 49 32 52.5C23.5 49 16 43 16 32V17.5C16 14.46 18.46 12 21.5 12Z"
-        fill="#00AEFF"
+        d="M21.5 13H36L47 24V32C47 42.5 40 48.2 32 51.5C24 48.2 17 42.5 17 32V17.5C17 15 19 13 21.5 13Z"
+        fill={shieldFill}
       />
 
-      {/* Folded receipt corner ear (#00FFFF) */}
+      {/* Folded receipt corner ear */}
       <path
-        d="M36 12V20C36 22.21 37.79 24 40 24H48L36 12Z"
-        fill="#00FFFF"
+        d="M36 13V20C36 22.2 37.8 24 40 24H47L36 13Z"
+        fill={cornerFill}
       />
 
       {/* Claim-verified checkmark */}

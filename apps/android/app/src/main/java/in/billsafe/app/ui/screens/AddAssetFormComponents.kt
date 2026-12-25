@@ -237,7 +237,7 @@ internal fun BillScanOverlay(
         label = "scanLaser"
     )
 
-    Box(modifier = Modifier.fillMaxSize().background(Color(0x520B1A18))) {
+    Box(modifier = Modifier.fillMaxSize().background(BillSafeColors.ScrimDark)) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -264,7 +264,7 @@ internal fun BillScanOverlay(
             val trailTop = (beamY - 46.dp.toPx()).coerceAtLeast(pad)
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color(0x4534D399), Color(0x90D4FF5E)),
+                    colors = listOf(Color.Transparent, BillSafeColors.ScanGlow, BillSafeColors.ScanBeam),
                     startY = trailTop,
                     endY = beamY
                 ),

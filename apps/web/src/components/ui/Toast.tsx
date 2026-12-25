@@ -74,10 +74,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 : CheckCircle2;
             const iconColor =
               toast.tone === 'error'
-                ? 'text-pop-coral'
+                ? 'text-status-error-border'
                 : toast.tone === 'info'
-                ? 'text-mint'
-                : 'text-mint';
+                ? 'text-secondary'
+                : 'text-primary';
 
             return (
               <m.div
@@ -97,7 +97,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                       toast.onAction?.();
                       dismissToast(toast.id);
                     }}
-                    className="ml-1 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-mint-soft hover:bg-white/25 transition-colors"
+                    className="ml-1 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-primary hover:bg-white/25 transition-colors"
                   >
                     {toast.actionLabel}
                   </button>

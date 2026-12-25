@@ -2,14 +2,14 @@ import type { WarrantyStatus } from '@billsafe/core';
 
 export function WarrantyBadge({ status, label }: { status: WarrantyStatus; label: string }) {
   const styles: Record<WarrantyStatus, string> = {
-    covered: 'bg-[#00DE94] text-[#061820] border-transparent',
-    expiring_soon: 'bg-[#FFF2CC] text-[#8A4B00] border-[#E5C56D]',
-    expired: 'bg-[#FCE8EA] text-[#9E1C28] border-[#F2BAC0]',
-    unknown: 'bg-[#EBF4F7] text-[#2C4A57] border-[#CFE0E8]',
+    covered: 'bg-status-ok-bg text-status-ok-text border-status-ok-border',
+    expiring_soon: 'bg-status-warn-bg text-status-warn-text border-status-warn-border',
+    expired: 'bg-status-error-bg text-status-error-text border-status-error-border',
+    unknown: 'bg-surface-muted text-ink-muted border-control-border',
   };
   return (
     <span
-      className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap tabular-nums ${styles[status]}`}
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap tabular-nums ${styles[status]}`}
     >
       {label}
     </span>
@@ -24,14 +24,14 @@ export function ReadinessBadge({
   score: number;
 }) {
   const styles = {
-    ready: 'bg-[#DCFAF0] text-[#006644] border-[#006644]/25',
-    review: 'bg-[#FFF2CC] text-[#8A4B00] border-[#E5C56D]',
-    at_risk: 'bg-[#FCE8EA] text-[#9E1C28] border-[#F2BAC0]',
+    ready: 'bg-status-ok-bg text-status-ok-text border-status-ok-border',
+    review: 'bg-status-warn-bg text-status-warn-text border-status-warn-border',
+    at_risk: 'bg-status-error-bg text-status-error-text border-status-error-border',
   };
   const label = status === 'ready' ? 'Claim-ready' : status === 'review' ? 'Check bill' : 'Incomplete';
   return (
     <span
-      className={`inline-flex items-center rounded border px-2 py-0.5 text-[11px] font-bold tabular-nums whitespace-nowrap ${styles[status]}`}
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold tabular-nums whitespace-nowrap ${styles[status]}`}
     >
       {label} · {score}%
     </span>

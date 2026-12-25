@@ -99,7 +99,7 @@ fun VaultScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(BillSafeColors.Canvas)
+            .background(Color.Transparent)
             .navigationBarsPadding()
     ) {
         Column(

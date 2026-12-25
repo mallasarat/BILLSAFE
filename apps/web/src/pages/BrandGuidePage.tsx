@@ -78,32 +78,32 @@ export function BrandGuidePage() {
         </div>
 
         <div className="bento-card-dark p-5">
-          <h2 className="font-display text-sm font-extrabold text-mint">
+          <h2 className="font-display text-sm font-extrabold text-ink">
             Official Support &amp; Grievance Contacts
           </h2>
           <dl className="mt-3.5 grid gap-3 sm:grid-cols-2 text-sm">
             <div>
-              <dt className="text-[10px] font-bold uppercase tracking-wider text-white/50">Helpline</dt>
-              <dd className="font-bold text-white tabular-nums mt-0.5">{guide.supportPhone}</dd>
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">Helpline</dt>
+              <dd className="font-bold text-ink tabular-nums mt-0.5">{guide.supportPhone}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-bold uppercase tracking-wider text-white/50">Support Email</dt>
-              <dd className="font-semibold text-white/90 break-all mt-0.5">{guide.supportEmail}</dd>
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">Support Email</dt>
+              <dd className="font-semibold text-ink break-all mt-0.5">{guide.supportEmail}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-bold uppercase tracking-wider text-white/50">
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
                 Grievance / Nodal Officer
               </dt>
-              <dd className="font-bold text-mint-soft break-all mt-0.5">{guide.grievanceEmail}</dd>
+              <dd className="font-bold text-ink break-all mt-0.5">{guide.grievanceEmail}</dd>
             </div>
             <div>
-              <dt className="text-[10px] font-bold uppercase tracking-wider text-white/50">Official Portal</dt>
+              <dt className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">Official Portal</dt>
               <dd className="mt-0.5">
                 <a
                   href={guide.officialPortal}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 font-bold text-mint hover:underline"
+                  className="inline-flex items-center gap-1 font-bold text-status-ok-text hover:underline"
                 >
                   Visit Support Site <ExternalLink className="h-3.5 w-3.5" />
                 </a>

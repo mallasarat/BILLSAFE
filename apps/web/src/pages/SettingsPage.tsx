@@ -203,7 +203,7 @@ export function SettingsPage() {
             </label>
           )}
           {deleteError && (
-            <p role="alert" className="text-xs font-semibold text-rose-700">
+            <p role="alert" className="text-xs font-semibold text-status-error-text">
               {deleteError}
             </p>
           )}
@@ -219,11 +219,11 @@ export function SettingsPage() {
         </p>
       </div>
 
-      {/* Inbound Email Dark Card */}
+      {/* Inbound Email Glass Summary Card */}
       <section className="bento-card-dark p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 font-display font-extrabold text-white">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-mint/15 text-mint">
+          <div className="flex items-center gap-2 font-display font-extrabold text-ink">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-header border border-line text-ink">
               <Mail className="h-4 w-4" />
             </span>
             Auto-Forward Invoice Inbox
@@ -235,31 +235,31 @@ export function SettingsPage() {
               successLabel="Copied!"
               idleIcon={<Copy className="h-3.5 w-3.5" />}
               onClick={handleCopy}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-ink hover:bg-mint-soft transition-colors"
+              className="bs-btn-primary !min-h-[36px] !px-3 !py-1.5 !text-xs"
             />
             <button
               type="button"
               onClick={handleRotate}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/20 transition-colors active:scale-95"
+              className="bs-btn-secondary !min-h-[36px] !px-3 !py-1.5 !text-xs"
             >
               <RefreshCw className="h-3.5 w-3.5" /> Rotate
             </button>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-white/10 border border-white/15 px-4 py-3 font-mono text-xs sm:text-sm font-semibold text-mint-soft break-all">
+        <div className="rounded-xl bg-white border border-line px-4 py-3 font-mono text-xs sm:text-sm font-semibold text-ink break-all">
           {inboundAddress}
         </div>
 
         {profile?.last_verification_code && (
-          <div className="rounded-2xl bg-mint/15 border border-mint/30 px-4 py-3 text-xs text-mint-soft">
+          <div className="rounded-xl bg-status-ok-bg border border-status-ok-border px-4 py-3 text-xs text-status-ok-text">
             <strong>Gmail Forwarding Verification Detected:</strong> {profile.last_verification_code}
           </div>
         )}
 
-        <p className="text-xs text-white/65 leading-relaxed">
-          <strong className="text-white">30-second Gmail filter tip:</strong> Search{' '}
-          <code className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-mint-soft">
+        <p className="text-xs text-ink-muted leading-relaxed">
+          <strong className="text-ink">30-second Gmail filter tip:</strong> Search{' '}
+          <code className="rounded bg-white border border-line px-1.5 py-0.5 font-mono text-ink">
             subject:(invoice OR receipt) has:attachment
           </code>{' '}
           → Create filter → Forward to the address above. Confirmation codes appear here automatically.

@@ -84,15 +84,15 @@ export function ClaimsPage() {
 
       {/* Soft Violet Claim Rescue Pro Card */}
       <StaggerItem index={0}>
-        <div className="rounded-3xl border border-pop-violet/25 bg-tint-violet p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl border border-control-border bg-secondary p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-pop-violet text-white">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink text-primary">
               <Sparkles className="h-5 w-5" />
             </span>
             <div>
               <h2 className="font-display text-sm font-extrabold text-ink">
                 Claim Rescue Pro{' '}
-                <span className="font-sans text-xs font-bold text-pop-violet">
+                <span className="font-sans text-xs font-bold text-ink-muted">
                   · ₹299 one-time UPI
                 </span>
               </h2>

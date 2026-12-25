@@ -169,7 +169,7 @@ fun CameraScanScreen(
                 Text(
                     text = "Point your phone at any bill and BillSafe automatically detects and scans it top-to-bottom.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFFD2D2CC).copy(alpha = 0.8f),
+                    color = BillSafeColors.DarkChipMuted.copy(alpha = 0.9f),
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(6.dp))
@@ -198,7 +198,7 @@ fun CameraScanScreen(
                 Text(
                     text = "Go back",
                     style = MaterialTheme.typography.labelLarge,
-                    color = Color(0xFFD2D2CC),
+                    color = BillSafeColors.DarkChipMuted,
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
                         .clickable(onClick = onBack)

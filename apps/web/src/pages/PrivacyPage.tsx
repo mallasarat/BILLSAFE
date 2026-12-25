@@ -43,12 +43,12 @@ export function PrivacyPage() {
         ))}
 
         <section className="bento-card-dark p-5 sm:p-6">
-          <h2 className="font-display text-base font-extrabold text-white">
+          <h2 className="font-display text-base font-extrabold text-ink">
             5. Grievance &amp; Data Fiduciary Contact
           </h2>
-          <p className="mt-1.5 text-sm leading-relaxed text-white/75">
+          <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
             Email us at{' '}
-            <a className="font-bold text-mint hover:underline" href={`mailto:${SUPPORT_EMAIL}`}>
+            <a className="font-bold text-status-ok-text hover:underline" href={`mailto:${SUPPORT_EMAIL}`}>
               {SUPPORT_EMAIL}
             </a>
             . Target response window: 2–3 business days (priority handling for DPDP erasure requests).

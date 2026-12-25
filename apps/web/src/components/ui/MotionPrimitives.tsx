@@ -24,9 +24,9 @@ export function PageTransition({
 }) {
   return (
     <m.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
       transition={{ duration: 0.2, ease: BS_EASE }}
       className={className}
     >
@@ -67,8 +67,8 @@ export function Pressable({
 }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <m.button
-      whileTap={disabled ? undefined : { scale: 0.965 }}
-      transition={{ duration: 0.12, ease: BS_EASE }}
+      whileTap={disabled ? undefined : { scale: 0.97 }}
+      transition={{ duration: 0.1, ease: BS_EASE }}
       disabled={disabled}
       className={className}
       {...(props as Omit<React.ComponentProps<typeof m.button>, 'children' | 'className' | 'disabled'>)}
@@ -106,11 +106,11 @@ export function MorphButton({
     <m.button
       type={type}
       disabled={disabled || status === 'loading'}
-      whileTap={disabled || status === 'loading' ? undefined : { scale: 0.965 }}
-      transition={{ duration: 0.12, ease: BS_EASE }}
+      whileTap={disabled || status === 'loading' ? undefined : { scale: 0.97 }}
+      transition={{ duration: 0.1, ease: BS_EASE }}
       onClick={onClick}
       className={`inline-grid place-items-center ${className} ${
-        status === 'success' ? '!bg-pop-lime !text-ink !border-ink' : ''
+        status === 'success' ? '!bg-primary !text-ink !border-control-border' : ''
       }`}
     >
       <span
@@ -182,8 +182,8 @@ export function SlidingPillGroup<T extends string>({
   onChange,
   ariaLabel,
   className = '',
-  pillClassName = 'bg-ink shadow-xs',
-  activeTextClass = 'text-white',
+  pillClassName = 'bg-primary border border-control-border',
+  activeTextClass = 'text-ink',
   inactiveTextClass = 'text-ink-muted hover:text-ink',
   size = 'sm',
 }: {
@@ -273,7 +273,7 @@ export function SlidingPillGroup<T extends string>({
               {typeof item.count === 'number' && (
                 <span
                   className={`tabular-nums rounded-full px-1.5 py-0.2 text-[10px] ${
-                    active ? 'bg-white/20 text-white' : 'bg-canvas text-ink-muted'
+                    active ? 'bg-ink/10 text-ink' : 'bg-canvas text-ink-muted'
                   }`}
                 >
                   {item.count}

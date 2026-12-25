@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.billsafe.app.ui.theme.BillSafeColors
+import `in`.billsafe.app.ui.theme.SpaceGroteskFontFamily
 import kotlin.math.pow
 
 /**
@@ -81,13 +82,13 @@ fun SwissSplashOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(BillSafeColors.Canvas)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onSkip
             )
     ) {
+        GlassGlowBackdrop(modifier = Modifier.fillMaxSize())
         // Subtle architectural margin hairlines (no heavy border box)
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -156,42 +157,42 @@ fun SwissSplashOverlay(
                 val u = size.minDimension / 100f
                 val strokeW = 5.2f * u
 
-                // Flat carbon black tile
+                // Light Glass bill tile
                 drawRoundRect(
-                    color = BillSafeColors.Ink,
+                    color = BillSafeColors.Primary,
                     topLeft = Offset.Zero,
                     size = Size(100f * u, 100f * u),
                     cornerRadius = CornerRadius(14f * u, 14f * u)
                 )
 
-                // Stone bill sheet sliding subtly into place
+                // Butter yellow bill sheet sliding subtly into place
                 if (billT > 0.02f) {
                     val sy = (1f - billT) * (-10f * u)
                     drawRoundRect(
-                        color = Color(0xFFE5E5DF),
+                        color = BillSafeColors.Secondary,
                         topLeft = Offset(24f * u, 18f * u + sy),
                         size = Size(52f * u, 32f * u),
                         cornerRadius = CornerRadius(3f * u, 3f * u)
                     )
                     drawRect(
-                        color = BillSafeColors.SignalRed,
+                        color = BillSafeColors.Ink,
                         topLeft = Offset(61f * u, 24f * u + sy),
                         size = Size(9f * u, 9f * u)
                     )
                 }
 
-                // Crisp white pocket rising slightly
+                // Crisp deep ink pocket rising slightly
                 if (pocketT > 0.02f) {
                     val py = (1f - pocketT) * (8f * u)
                     drawRoundRect(
-                        color = Color.White,
+                        color = BillSafeColors.Ink,
                         topLeft = Offset(18f * u, 38f * u + py),
                         size = Size(64f * u, 44f * u),
                         cornerRadius = CornerRadius(4f * u, 4f * u)
                     )
                 }
 
-                // Calm emerald checkmark stroke draw-on
+                // Light green checkmark stroke draw-on
                 if (checkT > 0.02f) {
                     val checkPath = Path().apply {
                         moveTo(39f * u, 60f * u)
@@ -203,7 +204,7 @@ fun SwissSplashOverlay(
                     measure.getSegment(0f, measure.length * checkT, partial, true)
                     drawPath(
                         path = partial,
-                        color = BillSafeColors.Emerald,
+                        color = BillSafeColors.Primary,
                         style = Stroke(
                             width = strokeW * 1.15f,
                             cap = StrokeCap.Square,
@@ -215,12 +216,12 @@ fun SwissSplashOverlay(
 
             Spacer(Modifier.height(22.dp))
 
-            // Hairline horizontal Swiss divider
+            // Hairline horizontal divider
             Box(
                 modifier = Modifier
                     .width(160.dp * ruleT)
                     .height(1.dp)
-                    .background(BillSafeColors.LineStrong)
+                    .background(BillSafeColors.ControlBorder)
             )
 
             Spacer(Modifier.height(14.dp))
@@ -236,10 +237,10 @@ fun SwissSplashOverlay(
                 ) {
                     Text(
                         text = "BILLSAFE",
-                        fontFamily = FontFamily.SansSerif,
+                        fontFamily = SpaceGroteskFontFamily,
                         fontSize = 30.sp,
                         lineHeight = 32.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         letterSpacing = 2.6.sp,
                         color = BillSafeColors.Ink
                     )
@@ -252,7 +253,7 @@ fun SwissSplashOverlay(
                                 scaleX = dotT
                                 scaleY = dotT
                             }
-                            .background(BillSafeColors.SignalRed, RectangleShape)
+                            .background(BillSafeColors.Emerald, RectangleShape)
                     )
                 }
             }

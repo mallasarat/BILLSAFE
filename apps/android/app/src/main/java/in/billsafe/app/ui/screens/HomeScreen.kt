@@ -102,33 +102,33 @@ fun HomeScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(BillSafeColors.Canvas)
+            .background(Color.Transparent)
             .navigationBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // 30% Secondary dark ink header anchor + exact 4-stop 10% signal hairline
+        // Light Glass summary anchor card (dark #233029 ink on translucent white)
         item {
             SignalHeaderCard(
-                cornerRadius = 12.dp,
+                cornerRadius = 16.dp,
                 contentPadding = 20.dp
             ) {
                 Text(
                     text = "${DateUtilsIst.formatDisplayDate(today)} · ${stringResource(R.string.home_household_file)}".uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = BillSafeColors.SignalCyan
+                    color = BillSafeColors.InkMuted
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.home_attention_title),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = Color.White
+                    color = BillSafeColors.Ink
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "${openReminders.size} upcoming · $activeCount active · ${state.assets.size} on file",
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                    color = BillSafeColors.HeaderMuted
+                    color = BillSafeColors.InkMuted
                 )
                 Spacer(Modifier.height(16.dp))
                 Row(
@@ -138,9 +138,9 @@ fun HomeScreen(
                 ) {
                     PopButton(
                         onClick = onAddClick,
-                        containerColor = BillSafeColors.SignalBlue,
+                        containerColor = BillSafeColors.Primary,
                         contentColor = BillSafeColors.Ink,
-                        cornerRadius = 8.dp,
+                        cornerRadius = 10.dp,
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         Icon(
@@ -157,23 +157,23 @@ fun HomeScreen(
                         )
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 44.dp)
-                            .clickable(onClick = onOpenVault)
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    PopButton(
+                        onClick = onOpenVault,
+                        containerColor = BillSafeColors.Secondary,
+                        contentColor = BillSafeColors.Ink,
+                        cornerRadius = 10.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.home_all_bills),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = BillSafeColors.Ink
                         )
                         Spacer(Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = null,
-                            tint = BillSafeColors.HeaderMuted,
+                            tint = BillSafeColors.Ink,
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -213,8 +213,8 @@ fun HomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(BillSafeColors.Surface, RoundedCornerShape(8.dp))
-                                .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(8.dp))
+                                .background(BillSafeColors.ListSurface, RoundedCornerShape(14.dp))
+                                .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(14.dp))
                                 .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -235,8 +235,8 @@ fun HomeScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(BillSafeColors.Surface)
-                                .border(1.dp, BillSafeColors.LineStrong, RoundedCornerShape(8.dp))
+                                .background(BillSafeColors.ListSurface, RoundedCornerShape(14.dp))
+                                .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(14.dp))
                         ) {
                             openReminders.forEachIndexed { idx, lc ->
                                 val daysLeft = DateUtilsIst.diffDays(today, lc.dueDate)
@@ -373,8 +373,8 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(BillSafeColors.Surface)
-                            .border(1.dp, BillSafeColors.LineStrong, RoundedCornerShape(8.dp))
+                            .background(BillSafeColors.ListSurface, RoundedCornerShape(14.dp))
+                            .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(14.dp))
                     ) {
                         recentAssets.forEachIndexed { idx, (asset, ws) ->
                             val badgeLabel = when (ws.status) {
@@ -451,8 +451,8 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(BillSafeColors.Surface)
-                        .border(1.dp, BillSafeColors.LineStrong, RoundedCornerShape(8.dp))
+                        .background(BillSafeColors.ListSurface, RoundedCornerShape(14.dp))
+                        .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(14.dp))
                 ) {
                     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                         MinimalToolRow(

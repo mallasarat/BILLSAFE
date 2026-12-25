@@ -299,7 +299,8 @@ internal fun BillUploadScanCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(BillSafeColors.Ink)
+                            .background(BillSafeColors.SurfaceMuted)
+                            .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(12.dp))
                             .padding(10.dp)
                     ) {
                         Text(
@@ -309,7 +310,7 @@ internal fun BillUploadScanCard(
                                 fontSize = 10.sp,
                                 lineHeight = 14.sp
                             ),
-                            color = Color(0xFFD2D2CC)
+                            color = BillSafeColors.Ink
                         )
                     }
                 }
@@ -475,10 +476,10 @@ internal fun CoreBillFieldsCard(
                             if (selected) Modifier.hardOffsetShadow(BillSafeColors.Ink, 50.dp, 1.5.dp, 1.5.dp) else Modifier
                         )
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) BillSafeColors.Ink else BillSafeColors.Canvas)
+                        .background(if (selected) BillSafeColors.Primary else BillSafeColors.ListSurface)
                         .border(
-                            1.5.dp,
-                            if (selected) BillSafeColors.Ink else BillSafeColors.LineStrong,
+                            1.dp,
+                            if (selected) BillSafeColors.ControlBorder else BillSafeColors.LineSoft,
                             RoundedCornerShape(12.dp)
                         )
                         .clickable { onCategorySelected(cat) }
@@ -486,7 +487,7 @@ internal fun CoreBillFieldsCard(
                 ) {
                     Text(
                         text = shortCategoryLabel(cat),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted
                     )
                 }
@@ -555,10 +556,10 @@ internal fun CoreBillFieldsCard(
                             if (isSelected) Modifier.hardOffsetShadow(BillSafeColors.Ink, 14.dp, 1.5.dp, 1.5.dp) else Modifier
                         )
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (isSelected) BillSafeColors.Brand500 else BillSafeColors.Canvas)
+                        .background(if (isSelected) BillSafeColors.Primary else BillSafeColors.ListSurface)
                         .border(
-                            1.5.dp,
-                            if (isSelected) BillSafeColors.Ink else BillSafeColors.LineStrong,
+                            1.dp,
+                            if (isSelected) BillSafeColors.ControlBorder else BillSafeColors.LineSoft,
                             RoundedCornerShape(12.dp)
                         )
                         .clickable { onWarrantyPresetSelected(months) }
@@ -567,7 +568,7 @@ internal fun CoreBillFieldsCard(
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         color = if (isSelected) BillSafeColors.Ink else BillSafeColors.InkMuted
                     )
                 }

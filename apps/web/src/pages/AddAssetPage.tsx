@@ -227,13 +227,13 @@ export function AddAssetPage() {
   return (
     <div className="space-y-6">
       {/* Header + 3-Step Rail (Scan -> Confirm -> Save) */}
-      <section className="bento-card-dark p-5 sm:p-6">
-        <h1 className="font-display text-2xl font-bold text-white">Add bill</h1>
+      <section className="bs-glass rounded-2xl p-5 sm:p-6">
+        <h1 className="font-display text-2xl font-bold text-ink">Add bill</h1>
         <ol className="mt-3 flex items-center gap-2 text-xs font-semibold" aria-label="Add bill steps">
           <StepCrumb number={1} label="Scan" active={step === 1} done={step > 1} onClick={() => setStep(1)} />
-          <span className="h-[1px] w-6 bg-[#2D5566]" aria-hidden="true" />
+          <span className="h-[1px] w-6 bg-control-border/50" aria-hidden="true" />
           <StepCrumb number={2} label="Confirm" active={step === 2} done={step > 2} onClick={() => setStep(2)} />
-          <span className="h-[1px] w-6 bg-[#2D5566]" aria-hidden="true" />
+          <span className="h-[1px] w-6 bg-control-border/50" aria-hidden="true" />
           <StepCrumb number={3} label="Save" active={step === 3} done={false} onClick={() => setStep(3)} />
         </ol>
       </section>
@@ -299,7 +299,7 @@ export function AddAssetPage() {
           {uncertainFields.length > 0 && (
             <div
               role="status"
-              className="rounded-lg border border-[#E5C56D] bg-[#FFF2CC] px-4 py-3 text-sm font-semibold text-[#8A4B00]"
+              className="rounded-lg border border-status-warn-border bg-status-warn-bg px-4 py-3 text-sm font-semibold text-status-warn-text"
             >
               Check {uncertainFields.length} highlighted field
               {uncertainFields.length === 1 ? '' : 's'} below.
@@ -461,7 +461,7 @@ export function AddAssetPage() {
               {gstinResult && (
                 <p
                   className={`mt-1.5 text-xs font-semibold ${
-                    gstinResult.valid ? 'text-[#006644]' : 'text-[#8A4B00]'
+                    gstinResult.valid ? 'text-status-ok-text' : 'text-status-error-text'
                   }`}
                 >
                   {gstinResult.valid
@@ -531,15 +531,15 @@ export function AddAssetPage() {
                   return (
                     <label
                       key={p.id}
-                      className={`flex items-start gap-2.5 rounded-md border p-3 text-xs cursor-pointer ${
-                        selected ? 'border-secondary-text bg-[#DCF2FF]/50' : 'border-line bg-canvas'
+                      className={`flex items-start gap-2.5 rounded-lg border p-3 text-xs cursor-pointer ${
+                        selected ? 'border-control-border bg-primary/35' : 'border-line bg-canvas'
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={selected}
                         onChange={() => togglePreset(p.id)}
-                        className="mt-0.5 h-4 w-4 accent-[#005B85]"
+                        className="mt-0.5 h-4 w-4 accent-ink"
                       />
                       <div>
                         <p className="font-semibold text-ink">{p.title}</p>
@@ -606,12 +606,12 @@ function StepCrumb({
       <button
         type="button"
         onClick={onClick}
-        className={`inline-flex items-center gap-1.5 ${
+        className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 ${
           done
-            ? 'text-[#00FF52]'
+            ? 'text-status-ok-text font-bold'
             : active
-            ? 'text-[#00FFFF] font-bold'
-            : 'text-[#BBD8E4]'
+            ? 'bg-primary border border-control-border text-ink font-bold'
+            : 'text-ink-muted'
         }`}
       >
         {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : null}
@@ -637,15 +637,15 @@ function FieldRow({
   return (
     <div
       className={`p-4 ${
-        uncertain ? 'bg-[#FFF9E6] border-l-4 border-l-[#8A4B00]' : 'bg-white'
+        uncertain ? 'bg-status-warn-row border-l-4 border-l-status-warn-text' : 'bg-white'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-        <label className={`text-xs font-bold ${uncertain ? 'text-[#8A4B00]' : 'text-ink-muted'}`}>
+        <label className={`text-xs font-bold ${uncertain ? 'text-status-warn-text' : 'text-ink-muted'}`}>
           {label}
         </label>
         {uncertain && uncertainNote && (
-          <span className="rounded bg-[#FFF2CC] px-2 py-0.5 text-[10px] font-bold text-[#8A4B00]">
+          <span className="rounded border border-status-warn-border bg-status-warn-bg px-2 py-0.5 text-[10px] font-bold text-status-warn-text">
             {uncertainNote}
           </span>
         )}

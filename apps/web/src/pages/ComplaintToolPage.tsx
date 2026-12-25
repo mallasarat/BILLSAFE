@@ -153,15 +153,15 @@ export function ComplaintToolPage() {
 
         <div className="lg:col-span-5 space-y-4">
           <div className="bento-card-dark p-5 sm:p-6">
-            <div className="flex items-center gap-2 text-mint font-display font-extrabold text-sm">
-              <Scale className="h-4 w-4" /> CPA 2019 Jurisdiction &amp; Fees
+            <div className="flex items-center gap-2 text-ink font-display font-extrabold text-sm">
+              <Scale className="h-4 w-4 text-status-ok-text" /> CPA 2019 Jurisdiction &amp; Fees
             </div>
-            <p className="mt-1.5 text-xs text-white/65 tabular-nums">
+            <p className="mt-1.5 text-xs text-ink-muted tabular-nums">
               Based on consideration paid (₹{Number(amountRs || 0).toLocaleString('en-IN')}).
             </p>
-            <div className="mt-4 rounded-2xl bg-white p-4 text-ink space-y-3 text-sm">
+            <div className="mt-4 rounded-xl bg-white border border-line p-4 text-ink space-y-3 text-sm">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-ink-subtle">
+                <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
                   Commission
                 </div>
                 <div className="font-display font-extrabold text-ink mt-0.5">
@@ -170,15 +170,15 @@ export function ComplaintToolPage() {
               </div>
               <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-line">
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-ink-subtle">
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
                     Statutory Fee
                   </div>
-                  <div className="font-display font-extrabold tabular-nums text-brand-700 mt-0.5">
+                  <div className="font-display font-extrabold tabular-nums text-status-ok-text mt-0.5">
                     {jurisdiction.filingFeeLabel}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-ink-subtle">
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
                     Limitation
                   </div>
                   <div className="font-display font-extrabold text-ink mt-0.5">
@@ -190,15 +190,15 @@ export function ComplaintToolPage() {
                 href={jurisdiction.portalUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:underline pt-1"
+                className="inline-flex items-center gap-1 text-xs font-bold text-ink hover:underline pt-1"
               >
                 Open e-Jagriti Portal <ExternalLink className="h-3 w-3" />
               </a>
             </div>
-            <p className="mt-3 text-[11px] text-white/70">
+            <p className="mt-3 text-[11px] text-ink-muted">
               Source: {jurisdiction.sourceLabel} · Last recorded: {jurisdiction.lastVerified}
             </p>
-            <p className="mt-1 text-[11px] text-amber-200">{jurisdiction.feeVerificationNote}</p>
+            <p className="mt-1 text-[11px] font-semibold text-status-warn-text">{jurisdiction.feeVerificationNote}</p>
           </div>
 
           <div className="bento-card p-5 sm:p-6">
@@ -208,7 +208,7 @@ export function ComplaintToolPage() {
             <ol className="mt-4 space-y-3.5">
               {ESCALATION_LADDER.map((s) => (
                 <li key={s.step} className="flex gap-3 text-xs">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-xl bg-ink text-[11px] font-extrabold text-mint">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary border border-control-border text-[11px] font-extrabold text-ink">
                     {s.step}
                   </span>
                   <div>

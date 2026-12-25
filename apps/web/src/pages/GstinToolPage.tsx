@@ -112,17 +112,14 @@ export function GstinToolPage() {
 
       <div className="bento-card-dark p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <p className="font-display text-sm font-extrabold text-white">
+          <p className="font-display text-sm font-extrabold text-ink">
             Checksum validity confirms format, not active filing status.
           </p>
-          <p className="text-xs text-white/65 mt-0.5">
+          <p className="text-xs text-ink-muted mt-0.5">
             Save invoices inside BillSafe to run automatic claim-readiness checks on every bill.
           </p>
         </div>
-        <Link
-          to="/auth"
-          className="inline-flex items-center justify-center rounded-2xl bg-mint px-4 py-2.5 text-xs font-extrabold text-ink hover:bg-mint-soft transition-colors whitespace-nowrap"
-        >
+        <Link to="/auth" className="bs-btn-primary whitespace-nowrap shrink-0">
           Track Bills Free
         </Link>
       </div>

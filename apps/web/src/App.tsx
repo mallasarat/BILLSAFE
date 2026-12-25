@@ -64,7 +64,7 @@ function AppLockGate({ children }: { children: React.ReactNode }) {
           placeholder="4–8 digit PIN"
           className="bs-input"
         />
-        {error && <p className="text-xs font-semibold text-rose-700">{error}</p>}
+        {error && <p className="text-xs font-semibold text-status-error-text">{error}</p>}
         <button type="submit" className="bs-btn-primary w-full">Unlock</button>
       </form>
     </div>

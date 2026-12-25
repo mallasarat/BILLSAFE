@@ -32,7 +32,7 @@ export function LandingPage() {
               <StaggerItem index={1}>
                 <h1 className="mt-5 font-display text-4xl font-extrabold tracking-tight text-ink sm:text-6xl leading-[1.05]">
                   Protect what you buy.
-                  <span className="mt-2 inline-block -rotate-1 rounded-2xl border-[1.5px] border-ink bg-pop-lime px-3.5 py-0.5 text-ink shadow-[3px_3px_0_#0B1A18]">
+                  <span className="mt-2 inline-block -rotate-1 rounded-2xl border border-control-border bg-primary px-3.5 py-0.5 text-ink">
                     Win every claim.
                   </span>
                 </h1>
@@ -50,52 +50,52 @@ export function LandingPage() {
 
               <StaggerItem index={3}>
                 <div className="mt-7 flex flex-wrap gap-3">
-                  <Link to="/auth" className="bs-btn-dark !rounded-2xl !px-6 !py-3.5">
+                  <Link to="/auth" className="bs-btn-primary !px-6 !py-3.5">
                     Open Your Free Vault
-                    <ArrowRight className="h-4 w-4 text-pop-lime" />
+                    <ArrowRight className="h-4 w-4 text-ink" />
                   </Link>
-                  <Link to="/tools/complaint-letter" className="bs-btn-secondary !rounded-2xl !px-5 !py-3.5">
+                  <Link to="/tools/complaint-letter" className="bs-btn-secondary !px-5 !py-3.5">
                     Free Complaint PDF
                   </Link>
                 </div>
 
                 <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-ink-muted">
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-brand-600" /> ₹0 Core Vault
+                    <CheckCircle2 className="h-4 w-4 text-status-ok-text" /> ₹0 Core Vault
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-brand-600" /> No Ads or Spam
+                    <CheckCircle2 className="h-4 w-4 text-status-ok-text" /> No Ads or Spam
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-brand-600" /> DPDP Act Aligned
+                    <CheckCircle2 className="h-4 w-4 text-status-ok-text" /> DPDP Act Aligned
                   </span>
                 </div>
               </StaggerItem>
             </div>
 
-            {/* High-contrast dark Bento preview card */}
+            {/* Light Glass preview card (no nested blur) */}
             <div className="lg:col-span-5">
               <StaggerItem index={2}>
                 <div className="bento-card-dark p-5 sm:p-6">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-widest text-mint-soft/80">
+                    <span className="text-[11px] font-bold uppercase tracking-widest text-ink-muted">
                       Auto-Forward Preview
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-pop-lime px-2.5 py-0.5 text-[10px] font-extrabold text-ink uppercase tracking-wide">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary border border-control-border px-2.5 py-0.5 text-[10px] font-extrabold text-ink uppercase tracking-wide">
                       0s upload
                     </span>
                   </div>
 
-                  <div className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-3.5 flex items-center gap-2.5">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-mint/15 text-mint">
+                  <div className="mt-4 rounded-xl border border-line bg-white p-3.5 flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-header border border-line text-ink">
                       <Mail className="h-4 w-4" />
                     </span>
-                    <span className="truncate font-mono text-xs text-white/90">
+                    <span className="truncate font-mono text-xs text-ink">
                       bs-7f9k2m@in.billsafe.in
                     </span>
                   </div>
 
-                  <div className="mt-3 rounded-2xl bg-white p-4 text-ink">
+                  <div className="mt-3 rounded-xl border border-line bg-white p-4 text-ink">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="font-display text-sm font-extrabold text-ink truncate">
@@ -105,28 +105,28 @@ export function LandingPage() {
                           Appario Retail · <span className="tabular-nums font-semibold">₹39,990</span> · GSTIN ✓
                         </p>
                       </div>
-                      <span className="rounded-full bg-pop-orange/15 border border-pop-orange/30 px-2.5 py-0.5 text-[10px] font-bold text-pop-orange whitespace-nowrap tabular-nums">
+                      <span className="rounded-md bg-status-warn-bg border border-status-warn-border px-2 py-0.5 text-[10px] font-bold text-status-warn-text whitespace-nowrap tabular-nums">
                         Day-300 · 18d
                       </span>
                     </div>
 
                     <div className="mt-3.5 grid grid-cols-3 gap-2">
-                      <div className="rounded-xl bg-tint-mint p-2.5 text-center">
+                      <div className="rounded-xl bg-status-ok-bg border border-status-ok-border/50 p-2.5 text-center">
                         <div className="text-[10px] font-semibold text-ink-muted">Cost / Day</div>
                         <div className="font-display text-base font-extrabold tabular-nums text-ink">₹119</div>
                       </div>
-                      <div className="rounded-xl bg-tint-mint p-2.5 text-center">
+                      <div className="rounded-xl bg-status-ok-bg border border-status-ok-border/50 p-2.5 text-center">
                         <div className="text-[10px] font-semibold text-ink-muted">Claim Score</div>
-                        <div className="font-display text-base font-extrabold tabular-nums text-brand-700">100%</div>
+                        <div className="font-display text-base font-extrabold tabular-nums text-status-ok-text">100%</div>
                       </div>
-                      <div className="rounded-xl bg-tint-violet p-2.5 text-center">
+                      <div className="rounded-xl bg-secondary border border-line p-2.5 text-center">
                         <div className="text-[10px] font-semibold text-ink-muted">Court Fee</div>
-                        <div className="font-display text-base font-extrabold text-pop-violet">NIL</div>
+                        <div className="font-display text-base font-extrabold text-ink">NIL</div>
                       </div>
                     </div>
                   </div>
 
-                  <p className="mt-3.5 text-[11px] text-white/60 leading-relaxed">
+                  <p className="mt-3.5 text-[11px] text-ink-muted leading-relaxed">
                     Set one 30-second Gmail filter for Amazon, Flipkart, Croma &amp; insurance PDFs.
                   </p>
                 </div>

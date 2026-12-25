@@ -63,8 +63,10 @@ import androidx.compose.ui.unit.sp
 import `in`.billsafe.app.data.CloudConfigUiState
 import `in`.billsafe.app.data.FirebaseSyncClient
 import `in`.billsafe.app.ui.components.BillSafeMark
+import `in`.billsafe.app.ui.components.GlassGlowBackdrop
 import `in`.billsafe.app.ui.components.PopButton
 import `in`.billsafe.app.ui.theme.BillSafeColors
+import `in`.billsafe.app.ui.theme.SpaceGroteskFontFamily
 
 @Composable
 fun LoginScreen(
@@ -129,24 +131,25 @@ fun LoginScreen(
         focusedContainerColor = Color.White,
         unfocusedContainerColor = Color.White,
         focusedBorderColor = BillSafeColors.Ink,
-        unfocusedBorderColor = BillSafeColors.LineSoft,
+        unfocusedBorderColor = BillSafeColors.ControlBorder,
         focusedLabelColor = BillSafeColors.Ink,
         unfocusedLabelColor = BillSafeColors.InkMuted,
         cursorColor = BillSafeColors.Ink
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BillSafeColors.Canvas)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(26.dp)
-    ) {
-        // Minimalist Swiss Editorial Header
+    Box(modifier = Modifier.fillMaxSize()) {
+        GlassGlowBackdrop(modifier = Modifier.fillMaxSize())
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(26.dp)
+        ) {
+        // Light Glass Editorial Header
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -158,16 +161,17 @@ fun LoginScreen(
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = "BILLSAFE",
+                        fontFamily = SpaceGroteskFontFamily,
                         fontSize = 19.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.8.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.6.sp,
                         color = BillSafeColors.Ink
                     )
                     Box(
                         modifier = Modifier
                             .padding(start = 3.dp, top = 6.dp)
                             .size(5.dp)
-                            .background(BillSafeColors.SignalRed)
+                            .background(BillSafeColors.Emerald)
                     )
                 }
                 Text(
@@ -190,10 +194,11 @@ fun LoginScreen(
             Text(
                 text = "Every bill.\nEvery warranty.\nAlways safe.",
                 style = MaterialTheme.typography.displaySmall.copy(
+                    fontFamily = SpaceGroteskFontFamily,
                     fontSize = 34.sp,
                     lineHeight = 38.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-1.3).sp
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-1.1).sp
                 ),
                 color = BillSafeColors.Ink
             )
@@ -415,16 +420,16 @@ fun LoginScreen(
 
                 PopButton(
                     onClick = submit,
-                    containerColor = BillSafeColors.Ink,
-                    contentColor = Color.White,
+                    containerColor = BillSafeColors.Primary,
+                    contentColor = BillSafeColors.Ink,
                     enabled = !cloudConfig.isSyncing,
-                    cornerRadius = 3.dp,
+                    cornerRadius = 10.dp,
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (cloudConfig.isSyncing) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = BillSafeColors.Ink,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )
@@ -436,8 +441,8 @@ fun LoginScreen(
                                 isSignUpMode -> "Creating account…"
                                 else -> "Signing in…"
                             },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = BillSafeColors.Ink
                         )
                     } else {
                         Text(
@@ -447,14 +452,14 @@ fun LoginScreen(
                                 isSignUpMode -> "Create Account"
                                 else -> "Sign In"
                             },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = BillSafeColors.Ink
                         )
                         Spacer(Modifier.width(8.dp))
                         Icon(
                             Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = BillSafeColors.Ink,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -481,6 +486,7 @@ fun LoginScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = BillSafeColors.InkMuted
             )
+        }
         }
     }
 }

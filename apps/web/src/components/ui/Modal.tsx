@@ -52,7 +52,7 @@ export function Modal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.98 }}
             transition={{ duration: 0.24, ease: BS_EASE }}
-            className="relative z-10 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-line bg-white p-5 sm:p-6 shadow-2xl pb-safe"
+            className="relative z-10 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bs-glass p-5 sm:p-6 pb-safe"
           >
             {/* Mobile drag handle indicator */}
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden="true" />
@@ -128,7 +128,7 @@ export function ConfirmModal({
             }}
             className={
               destructive
-                ? 'inline-flex items-center justify-center gap-2 rounded-[0.95rem] bg-pop-coral px-4 py-2.5 text-sm font-bold text-white transition active:scale-[0.97] hover:opacity-95'
+                ? 'inline-flex items-center justify-center gap-2 rounded-[0.625rem] border border-status-error-text bg-status-error-text px-4 py-2.5 text-sm font-bold text-white transition duration-100 active:scale-[0.97] hover:opacity-95 min-h-[44px]'
                 : 'bs-btn-primary'
             }
           >

@@ -126,30 +126,30 @@ export function AssetDetailPage() {
       />
 
       {/* Header anchor focusing on item name + warranty end date */}
-      <section className="bento-card-dark p-5 sm:p-6">
+      <section className="bs-glass rounded-2xl p-5 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <Link
             to="/app/vault"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#BBD8E4] hover:text-white"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-ink"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> All bills
           </Link>
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F2BAC0] hover:text-white"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-status-error-text hover:underline"
           >
             <Trash2 className="h-3.5 w-3.5" /> Delete
           </button>
         </div>
 
-        <h1 className="mt-3 font-display text-2xl font-bold text-white leading-snug">
+        <h1 className="mt-3 font-display text-2xl font-bold text-ink leading-snug">
           {asset.name}
         </h1>
 
         <div className="mt-3 flex flex-wrap items-center gap-2.5">
           <WarrantyBadge status={ws.status} label={statusText} />
-          <span className="text-sm font-semibold text-[#00FFFF] tabular-nums">
+          <span className="text-sm font-semibold text-ink tabular-nums">
             {asset.warranty_expires_on
               ? `Warranty ends ${formatDisplayDate(asset.warranty_expires_on)}`
               : 'Warranty end date not set'}
@@ -158,14 +158,14 @@ export function AssetDetailPage() {
       </section>
 
       {params.get('dup') === '1' && (
-        <div className="rounded-lg border border-[#E5C56D] bg-[#FFF2CC] px-4 py-3 text-xs font-semibold text-[#8A4B00]">
+        <div className="rounded-lg border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs font-semibold text-status-warn-text">
           Duplicate check: another bill shares the same seller, invoice number, and purchase date.
         </div>
       )}
 
       {/* Focal Bill Preview Sheet */}
       <section className="bento-card overflow-hidden">
-        <div className="h-[5px] w-full bg-[#00AEFF]" aria-hidden="true" />
+        <div className="h-[4px] w-full bg-primary border-b border-line" aria-hidden="true" />
         <div className="p-5">
           <div className="flex items-baseline justify-between gap-3">
             <span className="text-[11px] font-bold uppercase tracking-widest text-secondary-text">
@@ -270,10 +270,10 @@ export function AssetDetailPage() {
         </dl>
 
         {readiness.flags.length > 0 && (
-          <div className="mt-4 divide-y divide-[#E5C56D] border border-[#E5C56D] rounded-lg bg-[#FFF9E6]">
+          <div className="mt-4 divide-y divide-status-warn-border border border-status-warn-border rounded-lg bg-status-warn-row">
             {readiness.flags.map((f) => (
               <div key={f.code} className="p-3.5 text-xs">
-                <p className="font-bold text-[#8A4B00]">{f.title}</p>
+                <p className="font-bold text-status-warn-text">{f.title}</p>
                 <p className="text-ink-muted mt-0.5">{f.action}</p>
               </div>
             ))}
@@ -312,7 +312,7 @@ export function AssetDetailPage() {
                     toggleLifecycleDone(lc.id);
                     showToast(lc.done_at ? 'Reminder reopened' : 'Reminder marked done');
                   }}
-                  className="shrink-0 min-h-[38px] rounded-md border border-line-strong bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-secondary-text hover:text-secondary-text"
+                  className="bs-btn-row shrink-0"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5 inline mr-1" />
                   {lc.done_at ? 'Undo' : 'Done'}
@@ -352,19 +352,19 @@ export function AssetDetailPage() {
               type="checkbox"
               checked={repeatFailure}
               onChange={(e) => setRepeatFailure(e.target.checked)}
-              className="h-4 w-4 accent-[#005B85]"
+              className="h-4 w-4 accent-ink"
             />
             Repeat failure inside 12 months
           </label>
         </div>
 
         <div
-          className={`rounded-md border p-4 ${
+          className={`rounded-lg border p-4 ${
             repairDecision.verdict === 'repair'
-              ? 'bg-[#DCFAF0] border-[#006644]/30 text-[#061820]'
+              ? 'bg-status-ok-bg border-status-ok-border text-ink'
               : repairDecision.verdict === 'borderline'
-              ? 'bg-[#FFF9E6] border-[#E5C56D] text-[#061820]'
-              : 'bg-[#FCE8EA] border-[#F2BAC0] text-[#061820]'
+              ? 'bg-status-warn-row border-status-warn-border text-ink'
+              : 'bg-status-error-bg border-status-error-border text-ink'
           }`}
         >
           <div className="flex items-baseline justify-between gap-2">

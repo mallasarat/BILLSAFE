@@ -143,7 +143,7 @@ fun AssetDetailScreen(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x990B1A18))
+                        .background(BillSafeColors.ScrimStrong)
                 ) {
                     Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
                 }
@@ -171,10 +171,10 @@ fun AssetDetailScreen(
     }
 
     Scaffold(
-        containerColor = BillSafeColors.Canvas,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text("Bill Details", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("Bill Details", style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = BillSafeColors.Ink)
@@ -190,7 +190,7 @@ fun AssetDetailScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BillSafeColors.Canvas)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = BillSafeColors.HeaderGlass)
             )
         }
     ) { innerPadding ->
@@ -239,15 +239,15 @@ fun AssetDetailScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Direction A 30% secondary header anchor focusing on item + warranty end date
+            // Light Glass summary anchor card
             item {
                 SignalHeaderCard(contentPadding = 20.dp) {
-                    Text(asset.name, style = MaterialTheme.typography.titleLarge, color = Color.White)
+                    Text(asset.name, style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "${asset.sellerName ?: "Store not added"} · Bought ${DateUtilsIst.formatDisplayDate(asset.purchaseDate)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = BillSafeColors.HeaderMuted
+                        color = BillSafeColors.InkMuted
                     )
                     Spacer(Modifier.height(14.dp))
                     Row(
@@ -258,7 +258,7 @@ fun AssetDetailScreen(
                         Text(
                             MoneyFormat.formatInrFromPaise(asset.amountPaise),
                             style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
-                            color = Color.White
+                            color = BillSafeColors.Ink
                         )
                         WarrantyBadge(ws.status, ws.label)
                     }
@@ -271,17 +271,17 @@ fun AssetDetailScreen(
                             fontWeight = FontWeight.SemiBold,
                             fontFeatureSettings = "tnum"
                         ),
-                        color = BillSafeColors.SignalCyan
+                        color = BillSafeColors.Ink
                     )
                     Spacer(Modifier.height(12.dp))
                     AnimatedLifespanBar(
                         percent = health.lifespanUsedPercent,
                         height = 6.dp,
-                        trackColor = BillSafeColors.HeaderRule,
+                        trackColor = BillSafeColors.LineSoft,
                         fillColor = when {
-                            health.lifespanUsedPercent >= 90 -> Color(0xFFFF7B85)
-                            health.lifespanUsedPercent >= 70 -> Color(0xFFFFC857)
-                            else -> BillSafeColors.SignalMint
+                            health.lifespanUsedPercent >= 90 -> BillSafeColors.SignalRed
+                            health.lifespanUsedPercent >= 70 -> BillSafeColors.WarningText
+                            else -> BillSafeColors.Emerald
                         }
                     )
                     Spacer(Modifier.height(8.dp))
@@ -289,12 +289,12 @@ fun AssetDetailScreen(
                         Text(
                             "About ${health.remainingMonths} mo of typical life left",
                             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = BillSafeColors.HeaderMuted
+                            color = BillSafeColors.InkMuted
                         )
                         Text(
                             health.healthBand.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = BillSafeColors.SignalGreenRaw
+                            color = BillSafeColors.Emerald
                         )
                     }
                 }

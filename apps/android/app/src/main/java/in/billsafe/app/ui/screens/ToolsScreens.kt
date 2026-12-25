@@ -225,8 +225,8 @@ fun LifespanToolScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (selected) BillSafeColors.Ink else Color.White)
-                                        .border(1.dp, if (selected) BillSafeColors.Ink else BillSafeColors.AmberBorder, RoundedCornerShape(12.dp))
+                                        .background(if (selected) BillSafeColors.Primary else BillSafeColors.ListSurface)
+                                        .border(1.dp, if (selected) BillSafeColors.ControlBorder else BillSafeColors.AmberBorder, RoundedCornerShape(12.dp))
                                         .clickable {
                                             selectedAssetId = asset.id
                                             category = asset.category
@@ -238,7 +238,7 @@ fun LifespanToolScreen(
                                         }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text(asset.name.take(22), style = MaterialTheme.typography.labelSmall, color = if (selected) Color(0xFFD2D2CC) else BillSafeColors.Ink)
+                                    Text(asset.name.take(22), style = MaterialTheme.typography.labelSmall, color = BillSafeColors.Ink)
                                 }
                             }
                         }
@@ -256,12 +256,12 @@ fun LifespanToolScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) BillSafeColors.Ink else BillSafeColors.Canvas)
-                                    .border(1.dp, if (selected) BillSafeColors.Ink else BillSafeColors.Line, RoundedCornerShape(12.dp))
+                                    .background(if (selected) BillSafeColors.Primary else BillSafeColors.ListSurface)
+                                    .border(1.dp, if (selected) BillSafeColors.ControlBorder else BillSafeColors.LineSoft, RoundedCornerShape(12.dp))
                                     .clickable { category = cat; selectedAssetId = null }
                                     .padding(horizontal = 13.dp, vertical = 7.dp)
                             ) {
-                                Text(LifespanEngine.benchmark(cat).label, style = MaterialTheme.typography.labelMedium, color = if (selected) Color(0xFFD2D2CC) else BillSafeColors.InkMuted)
+                                Text(LifespanEngine.benchmark(cat).label, style = MaterialTheme.typography.labelMedium, color = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted)
                             }
                         }
                     }
@@ -369,8 +369,8 @@ fun ComplaintToolScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (selected) BillSafeColors.Ink else Color.White)
-                                        .border(1.dp, if (selected) BillSafeColors.Ink else BillSafeColors.VioletBorder, RoundedCornerShape(12.dp))
+                                        .background(if (selected) BillSafeColors.Primary else BillSafeColors.ListSurface)
+                                        .border(1.dp, if (selected) BillSafeColors.ControlBorder else BillSafeColors.VioletBorder, RoundedCornerShape(12.dp))
                                         .clickable {
                                             selectedAssetId = asset.id
                                             productName = asset.name
@@ -383,7 +383,7 @@ fun ComplaintToolScreen(
                                         }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text(asset.name.take(22), style = MaterialTheme.typography.labelSmall, color = if (selected) Color(0xFFD2D2CC) else BillSafeColors.Ink)
+                                    Text(asset.name.take(22), style = MaterialTheme.typography.labelSmall, color = BillSafeColors.Ink)
                                 }
                             }
                         }
@@ -438,12 +438,12 @@ fun ComplaintToolScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) BillSafeColors.Ink else BillSafeColors.Canvas)
-                                    .border(1.dp, if (selected) BillSafeColors.Ink else BillSafeColors.Line, RoundedCornerShape(12.dp))
+                                    .background(if (selected) BillSafeColors.Primary else BillSafeColors.ListSurface)
+                                    .border(1.dp, if (selected) BillSafeColors.ControlBorder else BillSafeColors.LineSoft, RoundedCornerShape(12.dp))
                                     .clickable { remedy = r }
                                     .padding(horizontal = 13.dp, vertical = 7.dp)
                             ) {
-                                Text(r.label, style = MaterialTheme.typography.labelMedium, color = if (selected) Color(0xFFD2D2CC) else BillSafeColors.InkMuted)
+                                Text(r.label, style = MaterialTheme.typography.labelMedium, color = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted)
                             }
                         }
                     }

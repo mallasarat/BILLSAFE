@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand_700">#005B85</color>
-    <color name="brand_800">#07222E</color>
-    <color name="brand_50">#DCF2FF</color>
-    <color name="canvas">#F4FAFB</color>
-    <color name="ink">#061820</color>
-    <color name="splash_bg">#07222E</color>
-    <color name="signal_cyan">#00FFFF</color>
-    <color name="signal_blue">#00AEFF</color>
-    <color name="signal_mint">#00DE94</color>
-    <color name="signal_green">#00FF52</color>
+    <color name="brand_700">#233029</color>
+    <color name="brand_800">#EEF7DA</color>
+    <color name="brand_50">#FFF3B8</color>
+    <color name="canvas">#FFFBEA</color>
+    <color name="glow_yellow">#FFF1A8</color>
+    <color name="glow_green">#D5F2B8</color>
+    <color name="primary">#CDEB8B</color>
+    <color name="secondary">#FFF3B8</color>
+    <color name="header">#EEF7DA</color>
+    <color name="line">#DDE8C8</color>
+    <color name="control_border">#6E825B</color>
+    <color name="ink">#233029</color>
+    <color name="ink_muted">#45544B</color>
+    <color name="error">#B3261E</color>
+    <color name="splash_bg">#FFFBEA</color>
 </resources>
