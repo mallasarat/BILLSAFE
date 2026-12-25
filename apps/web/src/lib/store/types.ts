@@ -67,6 +67,7 @@ export interface BillSafeContextValue {
   enterDemoMode: () => void;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<void>;
+  signInWithGoogle: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccountAndData: (password?: string) => Promise<void>;

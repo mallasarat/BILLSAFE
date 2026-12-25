@@ -16,7 +16,7 @@ const firebaseConfig = {
     '346494054346',
   appId:
     (import.meta.env.VITE_FIREBASE_APP_ID as string | undefined) ||
-    '1:346494054346:web:d7e551beae7bc32717a933',
+    '1:346494054346:web:79fe8b84bc4104cc17a933',
 };
 
 export const isFirebaseConfigured = Boolean(

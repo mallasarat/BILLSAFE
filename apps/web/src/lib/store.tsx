@@ -158,6 +158,17 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     [loadCloudVault]
   );
 
+  const signInWithGoogle = useCallback(async () => {
+    const auth = await getFirebaseAuthAsync();
+    if (!auth) throw new Error('Firebase Auth is not configured.');
+    const { GoogleAuthProvider, signInWithPopup } = await loadAuthSdk();
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const cred = await signInWithPopup(auth, provider);
+    setFbUser(cred.user);
+    await loadCloudVault(cred.user);
+  }, [loadCloudVault]);
+
   const resetPassword = useCallback(async (email: string) => {
     const auth = await getFirebaseAuthAsync();
     if (!auth) throw new Error('Firebase Auth is not configured.');
@@ -641,6 +652,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       enterDemoMode,
       signInWithEmail,
       signUpWithEmail,
+      signInWithGoogle,
       resetPassword,
       signOut,
       deleteAccountAndData,
@@ -667,6 +679,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       enterDemoMode,
       signInWithEmail,
       signUpWithEmail,
+      signInWithGoogle,
       resetPassword,
       signOut,
       deleteAccountAndData,

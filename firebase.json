@@ -1,0 +1,11 @@
+{
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "BillSafe",
+        "supportEmail": "mallasarat200@gmail.com"
+      }
+    }
+  }
+}
