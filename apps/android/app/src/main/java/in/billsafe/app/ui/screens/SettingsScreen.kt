@@ -109,7 +109,7 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "This verifies your identity first, then permanently deletes your stored bill files, AWS Amplify cloud vault, local phone vault, and sign-in account.",
+                        "No cloud backend is connected. This clears your local phone vault.",
                         color = BillSafeColors.InkMuted
                     )
                     OutlinedTextField(
@@ -251,34 +251,36 @@ fun SettingsScreen(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = cloudConfig.userIdentifier.orEmpty().ifBlank { "Your Account" },
+                                text = "Local Vault",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = BillSafeColors.Ink,
                                 maxLines = 1
                             )
                             Text(
-                                text = if (cloudConfig.isSyncing) "Syncing automatically…" else "Auto-sync active on your account",
+                                text = "Stored on this phone only (no cloud backend connected)",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = BillSafeColors.InkMuted
                             )
                         }
                     }
                     StickerBadge(
-                        text = if (cloudConfig.isSyncing) "SYNCING" else "SYNCED",
+                        text = "LOCAL",
                         background = BillSafeColors.TintMint,
                         contentColor = BillSafeColors.Ink,
                         dotColor = BillSafeColors.Brand500
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(
-                    onClick = onSignOut,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Sign out", color = BillSafeColors.Ink, fontWeight = FontWeight.Bold)
+                if (cloudConfig.isSignedIn) {
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sign out", color = BillSafeColors.Ink, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

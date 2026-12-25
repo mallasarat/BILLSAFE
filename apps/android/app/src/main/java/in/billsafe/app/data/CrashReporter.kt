@@ -10,8 +10,8 @@ import java.time.Instant
 /**
  * Privacy-safe, local-only crash recorder.
  *
- * - Never sends data over the network (remote SDKs such as Firebase Crashlytics / Sentry
- *   are intentionally omitted until approved by the project owner).
+ * - Never sends data over the network (remote crash-reporting SDKs are intentionally omitted
+ *   until approved by the project owner).
  * - Redacts emails, phone numbers, GSTINs, bearer/inbound tokens, invoice numbers,
  *   local paths, and long numeric identifiers before persisting to app-private storage.
  * - `last_crash.log` is excluded from Android cloud backup and device transfer.

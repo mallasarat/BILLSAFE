@@ -31,7 +31,7 @@ data class CloudConfigUiState(
  * Hardware-backed Android Keystore AES-256-GCM helper for encrypting sensitive local prefs
  * (such as user-supplied API keys) without deprecated security-crypto dependencies.
  */
-private object KeystorePrefCipher {
+internal object KeystorePrefCipher {
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "billsafe_local_prefs_v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
@@ -83,34 +83,25 @@ private object KeystorePrefCipher {
 }
 
 /**
- * Private SharedPreferences store for optional user-entered Gemini API key, cached sync metadata,
- * and pending remote Cloud Storage delete queue.
- *
- * Build-time GEMINI_API_KEY injection has been removed so no secret is embedded in the APK.
- * User-entered keys are encrypted at rest with Android Keystore AES-256-GCM.
+ * Private local SharedPreferences store for optional user-entered Gemini API key,
+ * app lock preference, and language selection. No cloud backend is attached.
  */
 class CloudSettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun readState(isSyncing: Boolean = false, syncStatusMessage: String? = null): CloudConfigUiState {
-        val effectiveGemini = readDecryptedGeminiKey()
-        val cloudUser = AmplifySyncClient.currentUser()
-        val effectiveUid = cloudUser?.uid ?: prefs.getString(KEY_USER_ID, null)?.takeIf { it.isNotBlank() }
-        val effectiveIdentifier = cloudUser?.identifier
-            ?: prefs.getString(KEY_USER_IDENTIFIER, null)?.takeIf { it.isNotBlank() }
-
         return CloudConfigUiState(
-            geminiApiKey = effectiveGemini,
+            geminiApiKey = readDecryptedGeminiKey(),
             geminiKeyFromBuildConfig = false,
-            userIdentifier = effectiveIdentifier,
-            userId = effectiveUid,
-            lastSyncIso = prefs.getString(KEY_LAST_SYNC_ISO, null)?.takeIf { it.isNotBlank() },
+            userIdentifier = null,
+            userId = null,
+            lastSyncIso = null,
             isSyncing = isSyncing,
             syncStatusMessage = syncStatusMessage,
-            pendingRemoteDeleteCount = getPendingRemoteDeletes().size,
+            pendingRemoteDeleteCount = 0,
             appLockEnabled = prefs.getBoolean(KEY_APP_LOCK_ENABLED, false),
             preferredLanguage = prefs.getString(KEY_PREFERRED_LANG, "en") ?: "en",
-            cloudConfigured = AmplifySyncClient.isConfigured()
+            cloudConfigured = false
         )
     }
 
@@ -133,7 +124,6 @@ class CloudSettingsStore(context: Context) {
         if (KeystorePrefCipher.isEncrypted(raw)) {
             return KeystorePrefCipher.decrypt(raw).orEmpty().trim()
         }
-        // Migrate legacy plaintext key to Android Keystore encrypted format transparently.
         runCatching {
             val encrypted = KeystorePrefCipher.encrypt(raw)
             prefs.edit().putString(KEY_GEMINI_API_KEY, encrypted).apply()
@@ -142,9 +132,6 @@ class CloudSettingsStore(context: Context) {
     }
 
     fun getEffectiveGeminiKey(): String = readDecryptedGeminiKey()
-
-    fun getUserId(): String = AmplifySyncClient.currentUser()?.uid
-        ?: prefs.getString(KEY_USER_ID, "").orEmpty()
 
     fun saveGeminiApiKey(key: String) {
         val trimmed = key.trim()
@@ -156,40 +143,8 @@ class CloudSettingsStore(context: Context) {
         if (encrypted != null) {
             prefs.edit().putString(KEY_GEMINI_API_KEY, encrypted).apply()
         } else {
-            // Do not silently write plaintext if Keystore fails.
             throw IllegalStateException("Could not encrypt API key with Android Keystore.")
         }
-    }
-
-    fun saveUserCache(user: CloudUserInfo) {
-        prefs.edit()
-            .putString(KEY_USER_ID, user.uid)
-            .putString(KEY_USER_IDENTIFIER, user.identifier)
-            .apply()
-    }
-
-    fun saveLastSyncIso(iso: String) {
-        prefs.edit().putString(KEY_LAST_SYNC_ISO, iso).apply()
-    }
-
-    fun enqueueRemoteDeletes(paths: Collection<String>) {
-        if (paths.isEmpty()) return
-        val next = getPendingRemoteDeletes().toMutableSet()
-        paths.filter { it.isNotBlank() }.forEach { next.add(it.trim()) }
-        prefs.edit().putStringSet(KEY_PENDING_REMOTE_DELETES, next).apply()
-    }
-
-    fun getPendingRemoteDeletes(): Set<String> =
-        prefs.getStringSet(KEY_PENDING_REMOTE_DELETES, emptySet())?.toSet() ?: emptySet()
-
-    fun removePendingRemoteDelete(path: String) {
-        val current = getPendingRemoteDeletes()
-        if (path !in current) return
-        prefs.edit().putStringSet(KEY_PENDING_REMOTE_DELETES, current - path).apply()
-    }
-
-    fun clearPendingRemoteDeletes() {
-        prefs.edit().remove(KEY_PENDING_REMOTE_DELETES).apply()
     }
 
     fun clearSession() {
@@ -204,8 +159,6 @@ class CloudSettingsStore(context: Context) {
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
         private const val KEY_USER_ID = "cloud_user_id"
         private const val KEY_USER_IDENTIFIER = "cloud_user_identifier"
-        private const val KEY_LAST_SYNC_ISO = "cloud_last_sync_iso"
-        private const val KEY_PENDING_REMOTE_DELETES = "pending_remote_storage_deletes"
         private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
         private const val KEY_PREFERRED_LANG = "preferred_language"
     }

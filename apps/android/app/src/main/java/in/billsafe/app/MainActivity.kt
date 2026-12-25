@@ -108,7 +108,6 @@ import `in`.billsafe.app.ui.screens.ComplaintToolScreen
 import `in`.billsafe.app.ui.screens.GstinToolScreen
 import `in`.billsafe.app.ui.screens.HomeScreen
 import `in`.billsafe.app.ui.screens.LifespanToolScreen
-import `in`.billsafe.app.ui.screens.LoginScreen
 import `in`.billsafe.app.ui.screens.PrivacyScreen
 import `in`.billsafe.app.ui.screens.ProductAnalyzerScreen
 import `in`.billsafe.app.ui.screens.SettingsScreen
@@ -246,23 +245,12 @@ private fun BillSafeRootApp(
     val state by viewModel.vaultState.collectAsState()
     val storageIssue by viewModel.storageIssue.collectAsState()
     val cloudConfig by viewModel.cloudSettings.collectAsState()
-    val pendingConfirmEmail by viewModel.pendingConfirmEmail.collectAsState()
-    val pendingResetEmail by viewModel.pendingResetEmail.collectAsState()
-    val offlineBypass by viewModel.offlineBypass.collectAsState()
     val sharedPayload by viewModel.incomingShare.collectAsState()
     val capturedUri by viewModel.pendingCapturedUri.collectAsState()
     val toastEvent by viewModel.toastEvent.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showSplash by remember { mutableStateOf(true) }
-    val showLoginGate = !showSplash && !cloudConfig.isSignedIn && !offlineBypass
-
-    val redirectToDashboard: () -> Unit = {
-        navController.navigate(BillSafeRoutes.HOME) {
-            popUpTo(navController.graph.id) { inclusive = false }
-            launchSingleTop = true
-        }
-    }
 
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -346,13 +334,13 @@ private fun BillSafeRootApp(
                                         modifier = Modifier
                                             .size(7.dp)
                                             .background(
-                                                if (cloudConfig.isSyncing) BillSafeColors.WarningText else BillSafeColors.Emerald,
+                                                BillSafeColors.Emerald,
                                                 androidx.compose.foundation.shape.CircleShape
                                             )
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (cloudConfig.isSyncing) "Syncing" else "Synced",
+                                        text = "Local",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = BillSafeColors.InkMuted
                                     )
@@ -646,36 +634,6 @@ private fun BillSafeRootApp(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-            )
-        }
-
-        // Mandatory Login screen right after the landing animation completes
-        AnimatedVisibility(
-            visible = showLoginGate,
-            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(220, easing = FastOutSlowInEasing))
-        ) {
-            LoginScreen(
-                cloudConfig = cloudConfig,
-                pendingConfirmEmail = pendingConfirmEmail,
-                pendingResetEmail = pendingResetEmail,
-                onSignIn = { email, pw ->
-                    viewModel.signIn(email, pw, onAuthenticated = redirectToDashboard)
-                },
-                onSignUp = { email, pw ->
-                    viewModel.signUp(email, pw, onAuthenticated = redirectToDashboard)
-                },
-                onConfirmSignUp = { code ->
-                    viewModel.confirmSignUp(code, onAuthenticated = redirectToDashboard)
-                },
-                onResendSignUpCode = viewModel::resendSignUpCode,
-                onRequestPasswordReset = viewModel::requestPasswordReset,
-                onConfirmPasswordReset = viewModel::confirmPasswordReset,
-                onClearPendingAuth = viewModel::clearPendingAuthFlows,
-                onContinueOffline = {
-                    viewModel.continueOffline()
-                    redirectToDashboard()
-                }
             )
         }
 

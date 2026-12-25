@@ -60,7 +60,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import `in`.billsafe.app.data.AmplifySyncClient
 import `in`.billsafe.app.data.CloudConfigUiState
 import `in`.billsafe.app.ui.components.BillSafeMark
 import `in`.billsafe.app.ui.components.GlassGlowBackdrop
@@ -121,8 +120,8 @@ fun LoginScreen(
                     }
                 }
             }
-            AmplifySyncClient.isPhoneIdentifier(trimmed) -> {
-                localError = "Phone OTP is disabled on the free tier. Please sign in with your email address."
+            trimmed.all { it.isDigit() || it in "+- ()" } && trimmed.count { it.isDigit() } in 10..15 -> {
+                localError = "Please sign in with your email address."
             }
             !validEmail -> {
                 localError = "Enter a valid email address."
@@ -218,7 +217,7 @@ fun LoginScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Scan receipts, track warranty deadlines, and back up privately with AWS Amplify.",
+                    text = "Scan receipts, track warranty deadlines, and store bills privately on your phone.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = BillSafeColors.InkMuted
                 )
@@ -234,7 +233,7 @@ fun LoginScreen(
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     Text(
-                        text = "Cloud sync isn't configured yet (missing amplify_outputs.json). You can continue offline on this phone until you deploy amplify/.",
+                        text = "No cloud backend is configured yet. Continue offline to use your local phone vault.",
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                         color = BillSafeColors.EmeraldDeep
                     )

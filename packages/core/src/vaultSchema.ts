@@ -667,7 +667,7 @@ function mapLegacyAnalyzedProduct(
 
 /**
  * Pure, deterministic migration from legacy `web_vault_states` and `vault_states` JSON blobs
- * into the canonical version 2 per-record Firestore schema.
+ * into the canonical version 2 per-record schema.
  * Never mutates or deletes the legacy source documents.
  */
 export function migrateLegacyVaultsToV2(input: LegacyMigrationInput): LegacyMigrationOutput {

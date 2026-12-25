@@ -19,7 +19,6 @@ import `in`.billsafe.app.core.TombstoneEntry
 import `in`.billsafe.app.core.UsagePatternProfile
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.core.WarrantyStatus
-import `in`.billsafe.app.data.AmplifySyncClient
 import `in`.billsafe.app.data.GeminiAnalyzerService
 import `in`.billsafe.app.data.VaultFileStorage
 import `in`.billsafe.app.data.VaultV2SyncLogic
@@ -309,24 +308,6 @@ class CoreEnginesTest {
         assertEquals("2026-12-05", hwParsed.purchaseDate)
         assertEquals(3_450L * 100L, hwParsed.amountPaise)
         assertEquals("Philips", hwParsed.brand)
-    }
-
-    @Test
-    fun amplifyStoragePathMatchesPrivateConvention() {
-        val clean = AmplifySyncClient.sanitizeStorageFileName("My AC Tax Invoice (Final)!.PDF")
-        assertEquals("my-ac-tax-invoice-final.pdf", clean)
-
-        val path = AmplifySyncClient.buildStorageObjectPath(
-            identityId = "ap-south-1:user-123",
-            assetId = "asset-abc",
-            attachmentId = "att-xyz",
-            fileName = "Receipt #1.webp"
-        )
-        assertEquals("private/ap-south-1:user-123/asset-abc/att-xyz-receipt-1.webp", path)
-        assertTrue(path.startsWith("private/ap-south-1:user-123/"))
-        assertTrue(AmplifySyncClient.isAllowedMimeType("application/pdf"))
-        assertTrue(AmplifySyncClient.isAllowedMimeType("image/webp"))
-        assertFalse(AmplifySyncClient.isAllowedMimeType("application/x-msdownload"))
     }
 
     @Test

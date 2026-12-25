@@ -4,16 +4,14 @@
   "version": "1.0.0",
   "description": "BillSafe: Protect What You Buy. Win Every Claim. — Android Consumer Protection & Household Ownership App for India",
   "workspaces": [
-    "packages/*",
-    "apps/*"
+    "packages/*"
   ],
   "scripts": {
-    "build": "npm run build --workspace=@billsafe/core && npm run build --workspace=@billsafe/email-worker",
+    "build": "npm run build --workspace=@billsafe/core",
     "test": "npm run test --workspace=@billsafe/core",
     "sync:data": "node scripts/sync-shared-data.mjs",
     "check:shared-data": "node scripts/sync-shared-data.mjs --check",
-    "typecheck": "npm run typecheck --workspace=@billsafe/core && npm run typecheck --workspace=@billsafe/email-worker",
-    "typecheck:amplify": "npm --prefix amplify run typecheck"
+    "typecheck": "npm run typecheck --workspace=@billsafe/core"
   },
   "engines": {
     "node": ">=20.0.0"

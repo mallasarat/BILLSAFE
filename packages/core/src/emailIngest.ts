@@ -89,7 +89,7 @@ export function timingSafeEqualStr(a: string, b: string): boolean {
   return diff === 0;
 }
 
-/** Computes lowercase hex HMAC-SHA256 using Web Crypto (works in Node 20+, Cloudflare Workers, browsers). */
+/** Computes lowercase hex HMAC-SHA256 using Web Crypto (works in Node 20+, edge runtimes, browsers). */
 export async function computeHmacSha256Hex(secret: string, message: string): Promise<string> {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -104,7 +104,7 @@ export async function computeHmacSha256Hex(secret: string, message: string): Pro
 }
 
 /**
- * Verifies inbound webhook requests from the Cloudflare email worker.
+ * Verifies inbound webhook requests from an email worker.
  * Accepts either valid HMAC-SHA256 (`X-BillSafe-Signature` + `X-BillSafe-Timestamp`)
  * or constant-time `Authorization: Bearer <secret>`.
  * Requires secret to be configured (fails closed).
@@ -430,7 +430,7 @@ export async function processInboundEmailEvent(
       },
     };
   } catch (err) {
-    // Return 503 without marking eventKey processed so Cloudflare/sender retries cleanly.
+    // Return 503 without marking eventKey processed so the sender retries cleanly.
     return {
       statusCode: 503,
       retryable: true,

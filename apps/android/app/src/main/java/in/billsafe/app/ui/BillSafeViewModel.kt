@@ -17,15 +17,11 @@ import `in`.billsafe.app.core.IngestSource
 import `in`.billsafe.app.core.LifecycleRecord
 import `in`.billsafe.app.core.MaintenancePreset
 import `in`.billsafe.app.core.VaultState
-import `in`.billsafe.app.data.AmplifySyncClient
-import `in`.billsafe.app.data.AuthSignUpOutcome
 import `in`.billsafe.app.data.CloudConfigUiState
 import `in`.billsafe.app.data.CloudSettingsStore
 import `in`.billsafe.app.data.ComplaintLetterInput
 import `in`.billsafe.app.data.ComplaintPdfGenerator
 import `in`.billsafe.app.data.SavedAttachmentDraft
-import `in`.billsafe.app.data.V2SyncResult
-import `in`.billsafe.app.data.VaultV2SyncEngine
 import `in`.billsafe.app.data.ZipExporter
 import `in`.billsafe.app.notifications.DeadlineReminderWorker
 import kotlinx.coroutines.Dispatchers
@@ -79,16 +75,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
     val toastEvent: StateFlow<ToastEvent?> = _toastEvent.asStateFlow()
 
     init {
-        viewModelScope.launch {
-            if (AmplifySyncClient.isConfigured()) {
-                val restored = AmplifySyncClient.refreshCurrentUser()
-                if (restored != null) {
-                    cloudStore.saveUserCache(restored)
-                    _cloudSettings.value = cloudStore.readState()
-                    syncNow(silent = true)
-                }
-            }
-        }
+        _cloudSettings.value = cloudStore.readState()
     }
 
     fun setIncomingShare(payload: IncomingSharePayload) {
@@ -317,7 +304,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // ==================== Online AI & AWS Amplify Cloud Sync ====================
+    // ==================== Local Vault & Optional Cloud Hooks ====================
 
     fun continueOffline() {
         _offlineBypass.value = true
@@ -344,350 +331,63 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun signIn(email: String, password: String, onAuthenticated: () -> Unit = {}) {
-        viewModelScope.launch {
-            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Signing in…")
-            val result = AmplifySyncClient.signInWithEmail(email, password)
-            result.onSuccess { user ->
-                cloudStore.saveUserCache(user)
-                clearPendingAuthFlows()
-                _offlineBypass.value = false
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed in as ${user.identifier}")
-                showMessage("Welcome back!")
-                onAuthenticated()
-                syncNow(silent = true)
-            }.onFailure { err ->
-                val msg = formatAuthError(err, isSignUp = false)
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = msg)
-                showMessage(msg)
-            }
-        }
+        showMessage("No cloud backend is configured yet.")
     }
 
     fun signUp(email: String, password: String, onAuthenticated: () -> Unit = {}) {
-        viewModelScope.launch {
-            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Creating account…")
-            val result = AmplifySyncClient.signUpWithEmail(email, password)
-            result.onSuccess { outcome ->
-                when (outcome) {
-                    is AuthSignUpOutcome.SignedIn -> {
-                        cloudStore.saveUserCache(outcome.user)
-                        clearPendingAuthFlows()
-                        _offlineBypass.value = false
-                        _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Account ready!")
-                        showMessage("Account created & signed in!")
-                        onAuthenticated()
-                        syncNow(silent = true)
-                    }
-                    is AuthSignUpOutcome.NeedsConfirmation -> {
-                        pendingSignUpPassword = password
-                        _pendingConfirmEmail.value = outcome.email
-                        _pendingResetEmail.value = null
-                        val dest = outcome.destination ?: outcome.email
-                        _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Verification code sent to $dest")
-                        showMessage("Check your email for the verification code")
-                    }
-                }
-            }.onFailure { err ->
-                val msg = formatAuthError(err, isSignUp = true)
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = msg)
-                showMessage(msg)
-            }
-        }
+        showMessage("No cloud backend is configured yet.")
     }
 
     fun confirmSignUp(code: String, onAuthenticated: () -> Unit = {}) {
-        val email = _pendingConfirmEmail.value
-        if (email.isNullOrBlank()) {
-            showMessage("Enter your email and create an account first.")
-            return
-        }
-        viewModelScope.launch {
-            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Verifying code…")
-            val res = AmplifySyncClient.confirmSignUp(email, code, pendingSignUpPassword)
-            res.onSuccess { signedInUser ->
-                if (signedInUser != null) {
-                    cloudStore.saveUserCache(signedInUser)
-                    clearPendingAuthFlows()
-                    _offlineBypass.value = false
-                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed in as ${signedInUser.identifier}")
-                    showMessage("Email verified & signed in!")
-                    onAuthenticated()
-                    syncNow(silent = true)
-                } else {
-                    clearPendingAuthFlows()
-                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Email verified — please sign in")
-                    showMessage("Email verified! Sign in with your password.")
-                }
-            }.onFailure { err ->
-                val msg = formatAuthError(err, isSignUp = true)
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = msg)
-                showMessage(msg)
-            }
-        }
+        clearPendingAuthFlows()
+        showMessage("No cloud backend is configured yet.")
     }
 
     fun resendSignUpCode() {
-        val email = _pendingConfirmEmail.value ?: return
-        viewModelScope.launch {
-            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Resending code…")
-            AmplifySyncClient.resendSignUpCode(email)
-                .onSuccess {
-                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = "New code sent to $email")
-                    showMessage("Verification code resent")
-                }
-                .onFailure { err ->
-                    val msg = formatAuthError(err, isSignUp = true)
-                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = msg)
-                    showMessage(msg)
-                }
-        }
+        showMessage("No cloud backend is configured yet.")
     }
 
     fun requestPasswordReset(email: String) {
-        if (email.isBlank() || !email.contains("@")) {
-            showMessage("Enter your email address to reset your password.")
-            return
-        }
-        viewModelScope.launch {
-            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Sending reset code…")
-            AmplifySyncClient.requestPasswordReset(email)
-                .onSuccess { dest ->
-                    _pendingResetEmail.value = email.trim().lowercase()
-                    _pendingConfirmEmail.value = null
-                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Reset code sent to ${dest ?: email.trim()}")
-                    showMessage("Check your email for the reset code")
-                }
-                .onFailure { err ->
-                    val msg = formatAuthError(err, isSignUp = false)
-                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = msg)
-                    showMessage(msg)
-                }
-        }
+        showMessage("No cloud backend is configured yet.")
     }
 
     fun confirmPasswordReset(code: String, newPassword: String) {
-        val email = _pendingResetEmail.value
-        if (email.isNullOrBlank()) {
-            showMessage("Request a password reset first.")
-            return
-        }
-        viewModelScope.launch {
-            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Updating password…")
-            AmplifySyncClient.confirmPasswordReset(email, code, newPassword)
-                .onSuccess {
-                    _pendingResetEmail.value = null
-                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Password updated — sign in now")
-                    showMessage("Password updated! Sign in with your new password.")
-                }
-                .onFailure { err ->
-                    val msg = formatAuthError(err, isSignUp = false)
-                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = msg)
-                    showMessage(msg)
-                }
-        }
-    }
-
-    private fun formatAuthError(err: Throwable, isSignUp: Boolean): String {
-        val raw = err.message.orEmpty()
-        return when {
-            raw.contains("Incorrect username or password", ignoreCase = true) ||
-                raw.contains("UserNotFound", ignoreCase = true) ||
-                raw.contains("NotAuthorized", ignoreCase = true) ->
-                if (isSignUp) "Could not create account. Check your email and password."
-                else "Incorrect email or password. If you're new here, switch to CREATE ACCOUNT."
-            raw.contains("UsernameExists", ignoreCase = true) ||
-                raw.contains("already exists", ignoreCase = true) ->
-                "An account already exists for this email. Switch to SIGN IN."
-            raw.contains("InvalidPassword", ignoreCase = true) ||
-                raw.contains("password", ignoreCase = true) && raw.contains("length", ignoreCase = true) ->
-                "Password must meet length/complexity rules (8+ characters with upper, lower, number, symbol)."
-            raw.contains("CodeMismatch", ignoreCase = true) ->
-                "Invalid verification code. Please check your email and try again."
-            raw.contains("ExpiredCode", ignoreCase = true) ->
-                "Verification code expired. Request a new code."
-            raw.contains("network", ignoreCase = true) || raw.contains("UnknownHost", ignoreCase = true) ->
-                "Network error. Check your internet connection and try again."
-            else -> raw.ifBlank { if (isSignUp) "Sign up failed" else "Sign in failed" }
-        }
+        showMessage("No cloud backend is configured yet.")
     }
 
     fun signOut() {
-        viewModelScope.launch {
-            clearPendingAuthFlows()
-            _offlineBypass.value = false
-            AmplifySyncClient.signOut()
-            cloudStore.clearSession()
-            _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed out")
-            showMessage("Signed out")
-        }
+        clearPendingAuthFlows()
+        _offlineBypass.value = false
+        cloudStore.clearSession()
+        _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Local mode")
     }
 
     private fun deleteRemoteStoragePaths(paths: List<String>) {
-        if (paths.isEmpty()) return
-        // Always persist to queue first so offline/failed deletes are retried on next sync.
-        cloudStore.enqueueRemoteDeletes(paths)
-        _cloudSettings.value = cloudStore.readState()
-        if (AmplifySyncClient.currentUser() == null || !AmplifySyncClient.isConfigured()) return
-        viewModelScope.launch {
-            flushPendingRemoteDeletes()
-        }
-    }
-
-    private suspend fun flushPendingRemoteDeletes(): Int {
-        val pending = cloudStore.getPendingRemoteDeletes()
-        if (pending.isEmpty() || AmplifySyncClient.currentUser() == null || !AmplifySyncClient.isConfigured()) return 0
-        var failed = 0
-        for (path in pending) {
-            val res = AmplifySyncClient.deleteAttachment(path)
-            if (res.isSuccess) {
-                cloudStore.removePendingRemoteDelete(path)
-            } else {
-                failed += 1
-            }
-        }
-        return failed
+        // No cloud storage backend configured.
     }
 
     fun deleteAccountAndData(password: String?, onResult: (errorMessage: String?) -> Unit) {
         viewModelScope.launch {
-            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Deleting account…")
-            val res = AmplifySyncClient.deleteAccountAndCloudData(password)
-            res.onSuccess {
-                repo.wipeAllData()
-                cloudStore.clearPendingRemoteDeletes()
-                cloudStore.saveGeminiApiKey("")
-                cloudStore.clearSession()
-                clearPendingAuthFlows()
-                _offlineBypass.value = false
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Account deleted")
-                showMessage("Account and stored bills deleted")
-                onResult(null)
-            }.onFailure { err ->
-                val msg = err.message ?: "Could not delete account. Check your password and try again."
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = msg)
-                showMessage(msg)
-                onResult(msg)
+            val res = repo.wipeAllData()
+            if (res.isFailure) {
+                onResult(res.exceptionOrNull()?.message ?: "Could not clear local vault.")
+                return@launch
             }
+            cloudStore.saveGeminiApiKey("")
+            cloudStore.clearSession()
+            clearPendingAuthFlows()
+            _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Local data cleared")
+            showMessage("Local vault cleared")
+            onResult(null)
         }
     }
 
     fun syncNow(silent: Boolean = false) {
-        if (!AmplifySyncClient.isConfigured()) {
-            if (!silent) showMessage("Cloud backend not configured yet — saved locally on phone.")
-            return
-        }
-        val currentUser = AmplifySyncClient.currentUser()
-        if (currentUser == null) {
-            if (!silent) showMessage("Sign in first")
-            return
-        }
-
-        viewModelScope.launch {
-            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Syncing database…")
-            // Cross-user upload guard: isolate local data before syncing if account changed.
-            val isolated = repo.isolateForAccount(currentUser.uid)
-            if (isolated) {
-                showMessage("Previous account's local vault was backed up separately and not uploaded.")
-            }
-            // Retry any pending S3 deletions first.
-            val deleteFailures = flushPendingRemoteDeletes()
-
-            val directionLabel: String
-            val syncedAtIso: String
-            when (val v2Res = VaultV2SyncEngine.syncVault(repo.getCurrentState())) {
-                is V2SyncResult.Success -> {
-                    repo.replaceAllState(v2Res.mergedState)
-                    directionLabel = v2Res.directionLabel
-                    syncedAtIso = v2Res.syncedAtIso
-                }
-                is V2SyncResult.Failure -> {
-                    _cloudSettings.value = cloudStore.readState(syncStatusMessage = v2Res.message)
-                    if (!silent) showMessage(v2Res.message)
-                    return@launch
-                }
-            }
-
-            // S3 Storage sync: upload local bill files lacking storagePath, download remote files missing locally
-            var uploadedCount = 0
-            var downloadedCount = 0
-            var failedFiles = 0
-            val currentAttachments = repo.getCurrentState().attachments
-
-            currentAttachments
-                .filter { it.storagePath.isNullOrBlank() && !it.localPath.isNullOrBlank() }
-                .forEach { att ->
-                    val file = File(att.localPath!!)
-                    if (file.exists()) {
-                        _cloudSettings.value = cloudStore.readState(
-                            isSyncing = true,
-                            syncStatusMessage = "Uploading ${att.fileName}…"
-                        )
-                        val up = AmplifySyncClient.uploadAttachment(
-                            assetId = att.assetId,
-                            attachmentId = att.id,
-                            fileName = att.fileName,
-                            mimeType = att.mimeType,
-                            file = file
-                        )
-                        up.onSuccess { path ->
-                            repo.updateAttachmentStoragePath(att.id, path)
-                            uploadedCount += 1
-                        }.onFailure {
-                            failedFiles += 1
-                        }
-                    }
-                }
-
-            var finalSyncIso = syncedAtIso
-            if (uploadedCount > 0) {
-                val pushRes = VaultV2SyncEngine.syncVault(repo.getCurrentState())
-                if (pushRes is V2SyncResult.Success) {
-                    finalSyncIso = pushRes.syncedAtIso
-                }
-            }
-
-            val vaultDir = repo.getVaultFilesDir()
-            repo.getCurrentState().attachments
-                .filter { !it.storagePath.isNullOrBlank() }
-                .forEach { att ->
-                    val localExists = !att.localPath.isNullOrBlank() && File(att.localPath).exists()
-                    if (!localExists) {
-                        val safeName = AmplifySyncClient.sanitizeStorageFileName(att.fileName)
-                        val targetFile = File(vaultDir, "${att.id}-$safeName")
-                        _cloudSettings.value = cloudStore.readState(
-                            isSyncing = true,
-                            syncStatusMessage = "Downloading ${att.fileName}…"
-                        )
-                        val dl = AmplifySyncClient.downloadAttachment(
-                            storagePath = att.storagePath!!,
-                            targetFile = targetFile
-                        )
-                        dl.onSuccess { savedFile ->
-                            repo.updateAttachmentLocalPath(att.id, savedFile.absolutePath)
-                            downloadedCount += 1
-                        }.onFailure {
-                            failedFiles += 1
-                        }
-                    }
-                }
-
-            cloudStore.saveLastSyncIso(finalSyncIso)
-            val statusParts = mutableListOf(directionLabel)
-            if (uploadedCount > 0) statusParts += "$uploadedCount uploaded"
-            if (downloadedCount > 0) statusParts += "$downloadedCount downloaded"
-            if (deleteFailures > 0) statusParts += "$deleteFailures pending delete(s)"
-            if (failedFiles > 0) statusParts += "$failedFiles file(s) failed"
-            val summary = statusParts.joinToString(" · ")
-            _cloudSettings.value = cloudStore.readState(syncStatusMessage = summary)
-            if (!silent) showMessage(summary)
-        }
+        if (!silent) showMessage("No cloud backend configured — all data stays on this phone.")
     }
 
     private fun autoSyncIfSignedIn() {
-        val cs = cloudStore.readState()
-        if (cs.cloudConfigured && cs.isSignedIn && !cs.isSyncing) {
-            syncNow(silent = true)
-        }
+        // No-op in local-first mode.
     }
 
     fun sendTestAlert() {
