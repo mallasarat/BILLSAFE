@@ -662,6 +662,14 @@ private fun BillSafeRootApp(
                 onSignUp = { email, pw ->
                     viewModel.firebaseSignUp(email, pw, onAuthenticated = redirectToDashboard)
                 },
+                onSignInWithGoogle = {
+                    val activity = context as? ComponentActivity
+                    if (activity != null) {
+                        viewModel.firebaseSignInWithGoogle(activity, onAuthenticated = redirectToDashboard)
+                    } else {
+                        viewModel.showMessage("Cannot start Google Sign-In from this screen.")
+                    }
+                },
                 onSendPhoneOtp = { phone ->
                     val activity = context as? ComponentActivity
                     if (activity != null) {

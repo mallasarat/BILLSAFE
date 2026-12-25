@@ -332,6 +332,25 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun firebaseSignInWithGoogle(activity: Activity, onAuthenticated: () -> Unit = {}) {
+        viewModelScope.launch {
+            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Opening Google Sign-In…")
+            val result = FirebaseSyncClient.signInWithGoogle(activity)
+            result.onSuccess { user ->
+                cloudStore.saveUserCache(user)
+                _pendingPhoneVerification.value = null
+                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed in as ${user.identifier}")
+                showMessage("Signed in with Google!")
+                onAuthenticated()
+                syncNow(silent = true)
+            }.onFailure { err ->
+                val msg = err.message ?: "Google sign-in failed."
+                _cloudSettings.value = cloudStore.readState(syncStatusMessage = msg)
+                showMessage(msg)
+            }
+        }
+    }
+
     fun firebaseSignUp(email: String, password: String, onAuthenticated: () -> Unit = {}) {
         viewModelScope.launch {
             _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Creating account…")

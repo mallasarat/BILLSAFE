@@ -74,6 +74,7 @@ fun LoginScreen(
     pendingPhoneNumber: String?,
     onSignIn: (email: String, password: String) -> Unit,
     onSignUp: (email: String, password: String) -> Unit,
+    onSignInWithGoogle: () -> Unit,
     onSendPhoneOtp: (phone: String) -> Unit,
     onVerifyPhoneOtp: (smsCode: String) -> Unit,
     onClearPhoneOtp: () -> Unit,
@@ -461,6 +462,36 @@ fun LoginScreen(
                             contentDescription = null,
                             tint = BillSafeColors.Ink,
                             modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                if (pendingPhoneNumber == null) {
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(BillSafeColors.LineSoft)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    PopButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            localError = null
+                            onSignInWithGoogle()
+                        },
+                        containerColor = Color.White,
+                        contentColor = BillSafeColors.Ink,
+                        enabled = !cloudConfig.isSyncing,
+                        cornerRadius = 10.dp,
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Continue with Google",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = BillSafeColors.Ink
                         )
                     }
                 }

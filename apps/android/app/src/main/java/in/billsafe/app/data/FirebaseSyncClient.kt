@@ -1,10 +1,17 @@
 package `in`.billsafe.app.data
 
 import android.app.Activity
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseException
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
@@ -115,6 +122,52 @@ object FirebaseSyncClient {
                 val res = Firebase.auth.signInWithEmailAndPassword(email.trim(), password).await()
                 val user = res.user ?: throw IllegalStateException("Sign in succeeded but user session was empty.")
                 user.toInfo()
+            }
+        }
+
+    suspend fun signInWithGoogle(activity: Activity): Result<FirebaseUserInfo> =
+        runCatching {
+            val resId = activity.resources.getIdentifier(
+                "default_web_client_id",
+                "string",
+                activity.packageName
+            )
+            if (resId == 0) {
+                throw IllegalStateException(
+                    "Google Sign-In is missing default_web_client_id. Add google-services.json with SHA-1 configured to apps/android/app/."
+                )
+            }
+            val serverClientId = activity.getString(resId)
+            val googleIdOption = GetGoogleIdOption.Builder()
+                .setFilterByAuthorizedAccounts(false)
+                .setServerClientId(serverClientId)
+                .setAutoSelectEnabled(false)
+                .build()
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(googleIdOption)
+                .build()
+
+            val credentialManager = CredentialManager.create(activity)
+            val response = try {
+                credentialManager.getCredential(activity, request)
+            } catch (_: GetCredentialCancellationException) {
+                throw IllegalStateException("Google sign-in was cancelled.")
+            }
+
+            val credential = response.credential
+            if (credential is CustomCredential &&
+                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
+                val firebaseCred = GoogleAuthProvider.getCredential(googleCred.idToken, null)
+                val authResult = withContext(Dispatchers.IO) {
+                    Firebase.auth.signInWithCredential(firebaseCred).await()
+                }
+                val user = authResult.user
+                    ?: throw IllegalStateException("Google sign-in succeeded but user session was empty.")
+                user.toInfo()
+            } else {
+                throw IllegalStateException("Unsupported credential returned from Google Sign-In.")
             }
         }
 
