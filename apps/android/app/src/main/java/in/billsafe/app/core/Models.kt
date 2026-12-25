@@ -69,7 +69,7 @@ data class AttachmentRecord(
     val sizeBytes: Long,
     val kind: AttachmentKind = AttachmentKind.INVOICE,
     val localPath: String? = null,
-    val storagePath: String? = null, // Firebase Storage path: billsafe-vault/{uid}/{assetId}/{file}
+    val storagePath: String? = null, // AWS S3 private StoragePath: private/{identityId}/{assetId}/{file}
     val createdAtIso: String,
     val updatedAtMs: Long = 0L,
     val version: Long = 1L
@@ -210,5 +210,7 @@ data class VaultState(
     val analyzedProducts: List<AnalyzedProductRecord> = emptyList(),
     val tombstones: List<TombstoneEntry> = emptyList(),
     val usageProfile: UsagePatternProfile = UsagePatternProfile(),
+    val profileUpdatedAtMs: Long = 0L,
+    val profileVersion: Long = 1L,
     val lastUpdatedIso: String? = null
 )

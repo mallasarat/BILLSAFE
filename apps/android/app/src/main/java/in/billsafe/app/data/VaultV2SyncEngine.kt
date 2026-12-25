@@ -1,10 +1,8 @@
 package `in`.billsafe.app.data
 
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.firestore
+import com.amplifyframework.api.aws.GsonVariablesSerializer
+import com.amplifyframework.api.graphql.SimpleGraphQLRequest
+import com.amplifyframework.kotlin.core.Amplify
 import `in`.billsafe.app.core.AnalyzerAnswer
 import `in`.billsafe.app.core.AnalyzerDailyTask
 import `in`.billsafe.app.core.AnalyzedProductRecord
@@ -25,7 +23,6 @@ import `in`.billsafe.app.core.UsagePatternProfile
 import `in`.billsafe.app.core.UserProfile
 import `in`.billsafe.app.core.VaultState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -79,7 +76,7 @@ object VaultV2SyncLogic {
         localRecordCount: Int
     ): OwnerGuardOutcome {
         if (activeUid.isBlank()) {
-            return OwnerGuardOutcome(false, "No signed-in Firebase account.")
+            return OwnerGuardOutcome(false, "No signed-in account.")
         }
         if (localRecordCount == 0) {
             return OwnerGuardOutcome(true)
@@ -461,22 +458,48 @@ sealed class V2SyncResult {
         val ownerIsolated: Boolean = false
     ) : V2SyncResult()
 
-    data object RulesPendingFallback : V2SyncResult()
     data class Failure(val message: String) : V2SyncResult()
 }
 
 /**
- * Firestore v2 per-record sync engine under `users/{uid}/`.
- * - Matches the canonical v2 schema & conflict resolution in `packages/core/src/vaultSchema.ts`.
- * - Never deletes or overwrites legacy `vault_states` or `web_vault_states` documents during migration.
- * - Guards against cross-user local data uploads.
+ * AWS Amplify Gen 2 (AppSync GraphQL + DynamoDB on-demand) v2 per-record sync engine.
+ *
+ * Free-tier design:
+ * - Strictly owner-only via Cognito User Pool auth (`defaultAuthorizationMode: 'userPool'`).
+ * - No WebSocket subscriptions (avoids AppSync connection-minute & broadcast charges).
+ * - Pushes ONLY records that win LWW comparison locally or tombstones created locally.
+ * - Stores epoch millis (`updatedAtMs`, `deletedAtMs`) as strings to avoid GraphQL 32-bit Int overflow.
  */
 object VaultV2SyncEngine {
-    private const val MAX_BATCH_OPS = 420
-    private fun db() = Firebase.firestore(FirebaseSyncClient.DATABASE_ID)
+    private const val PAGE_LIMIT = 200
+    private val wireJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private data class RemoteRecord(
+        val id: String,
+        val updatedAtMs: Long,
+        val version: Long,
+        val deletedAtMs: Long?,
+        val payloadJson: String?
+    )
+
+    private data class RemoteProfile(
+        val id: String,
+        val updatedAtMs: Long,
+        val version: Long,
+        val storageIdentityId: String?,
+        val inboundEmailToken: String?,
+        val profileJson: String,
+        val usageProfileJson: String
+    )
 
     suspend fun syncVault(localState: VaultState): V2SyncResult = withContext(Dispatchers.IO) {
-        val user = Firebase.auth.currentUser
+        if (!AmplifySyncClient.isConfigured()) {
+            return@withContext V2SyncResult.Failure("Cloud backend not configured yet — running locally.")
+        }
+        val user = AmplifySyncClient.refreshCurrentUser()
             ?: return@withContext V2SyncResult.Failure("Please sign in to sync your vault.")
         val uid = user.uid
         val nowMs = System.currentTimeMillis()
@@ -487,7 +510,6 @@ object VaultV2SyncEngine {
             activeUid = uid,
             localRecordCount = VaultV2SyncLogic.totalRecordCount(localState)
         )
-        // If local vault belongs to another account, NEVER upload its records into the signed-in account.
         val safeLocalState = if (guard.canUploadLocal) {
             localState.copy(ownerUid = uid)
         } else {
@@ -495,202 +517,328 @@ object VaultV2SyncEngine {
         }
 
         try {
-            val firestore = db()
-            val profileRef = firestore.collection(VaultV2SyncLogic.COL_USERS).document(uid)
-            val profileSnap = profileRef.get().await()
+            val remoteProfile = fetchUserProfile(uid)
 
-            if (!profileSnap.exists()) {
-                // First v2 sync for this user -> check if legacy docs exist (without touching them).
-                val androidLegacy = firestore.collection(FirebaseSyncClient.COLLECTION_VAULT_STATES).document(uid).get().await()
-                val webLegacy = firestore.collection(FirebaseSyncClient.COLLECTION_WEB_VAULT_STATES).document(uid).get().await()
-
-                val androidJson = if (androidLegacy.exists()) androidLegacy.getString("stateJson") else null
-                val webJson = if (webLegacy.exists()) webLegacy.getString("stateJson") else null
-                val migration = VaultV2SyncLogic.parseAndMergeLegacyJson(
-                    uid = uid,
-                    androidStateJson = androidJson,
-                    webStateJson = webJson,
-                    localSeed = safeLocalState,
-                    emailFallback = user.email.orEmpty(),
-                    nowMs = nowMs
+            if (remoteProfile == null) {
+                val seedProfile = safeLocalState.profile.copy(
+                    email = safeLocalState.profile.email.ifBlank { user.email.orEmpty() },
+                    inboundEmailToken = safeLocalState.profile.inboundEmailToken
+                        ?: VaultV2SyncLogic.generateInboundToken()
                 )
-                val seedState = migration.state
-                val migratedFromLegacy = !androidJson.isNullOrBlank() || !webJson.isNullOrBlank()
+                val seedState = safeLocalState.copy(
+                    schemaVersion = 2,
+                    ownerUid = uid,
+                    profile = seedProfile,
+                    profileUpdatedAtMs = if (safeLocalState.profileUpdatedAtMs > 0L) safeLocalState.profileUpdatedAtMs else nowMs,
+                    profileVersion = safeLocalState.profileVersion.coerceAtLeast(1L)
+                )
+                var pushed = 0
+                upsertProfile(
+                    uid = uid,
+                    state = seedState,
+                    identityId = user.identityId,
+                    isCreate = true
+                )
+                pushed += 1
 
-                // Write profile + current records under users/{uid}/ in batches.
-                val initialWrites = mutableListOf<Pair<List<String>, Map<String, Any?>>>()
-                initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid) to profileToMap(seedState, uid, nowMs)
                 seedState.assets.forEach { a ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ASSETS, a.id) to assetToMap(a, uid, nowMs, null)
+                    upsertRecord(
+                        model = "Asset",
+                        id = a.id,
+                        updatedAtMs = if (a.updatedAtMs > 0L) a.updatedAtMs else nowMs,
+                        deletedAtMs = null,
+                        version = a.version.coerceAtLeast(1L),
+                        payloadJson = wireJson.encodeToString(AssetRecord.serializer(), a),
+                        isCreate = true
+                    )
+                    pushed += 1
                 }
                 seedState.attachments.forEach { att ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ATTACHMENTS, att.id) to attachmentToMap(att, uid, nowMs, null)
+                    upsertRecord(
+                        model = "Attachment",
+                        id = att.id,
+                        updatedAtMs = if (att.updatedAtMs > 0L) att.updatedAtMs else nowMs,
+                        deletedAtMs = null,
+                        version = att.version.coerceAtLeast(1L),
+                        payloadJson = wireJson.encodeToString(AttachmentRecord.serializer(), att.copy(localPath = null)),
+                        isCreate = true
+                    )
+                    pushed += 1
                 }
                 seedState.lifecycles.forEach { lc ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_LIFECYCLES, lc.id) to lifecycleToMap(lc, uid, nowMs, null)
+                    upsertRecord(
+                        model = "Lifecycle",
+                        id = lc.id,
+                        updatedAtMs = if (lc.updatedAtMs > 0L) lc.updatedAtMs else nowMs,
+                        deletedAtMs = null,
+                        version = lc.version.coerceAtLeast(1L),
+                        payloadJson = wireJson.encodeToString(LifecycleRecord.serializer(), lc),
+                        isCreate = true
+                    )
+                    pushed += 1
                 }
                 seedState.claims.forEach { c ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_CLAIMS, c.id) to claimToMap(c, uid, nowMs, null)
+                    upsertRecord(
+                        model = "Claim",
+                        id = c.id,
+                        updatedAtMs = if (c.updatedAtMs > 0L) c.updatedAtMs else nowMs,
+                        deletedAtMs = null,
+                        version = c.version.coerceAtLeast(1L),
+                        payloadJson = wireJson.encodeToString(ClaimRecord.serializer(), c),
+                        isCreate = true
+                    )
+                    pushed += 1
                 }
                 seedState.analyzedProducts.forEach { p ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, p.id) to analyzedProductToMap(p, uid, nowMs, null)
+                    upsertRecord(
+                        model = "AnalyzedProduct",
+                        id = p.id,
+                        updatedAtMs = if (p.updatedAtMs > 0L) p.updatedAtMs else nowMs,
+                        deletedAtMs = null,
+                        version = p.version.coerceAtLeast(1L),
+                        payloadJson = wireJson.encodeToString(AnalyzedProductRecord.serializer(), p),
+                        isCreate = true
+                    )
+                    pushed += 1
                 }
-                commitBatches(firestore, initialWrites)
+
                 return@withContext V2SyncResult.Success(
                     mergedState = seedState.copy(lastUpdatedIso = nowIso),
-                    directionLabel = when {
-                        !guard.canUploadLocal -> "Isolated account · initialized v2"
-                        migratedFromLegacy -> "Migrated legacy vault to v2"
-                        else -> "Synced v2 vault"
-                    },
+                    directionLabel = if (!guard.canUploadLocal) "Isolated account · initialized cloud vault" else "Synced $pushed record(s)",
                     syncedAtIso = nowIso,
                     ownerIsolated = !guard.canUploadLocal
                 )
             }
 
-            // Fetch all v2 subcollections under users/{uid}/
-            val remoteProfileMap = profileSnap.data.orEmpty()
-            val remoteAssets = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_ASSETS)
-            val remoteAtts = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_ATTACHMENTS)
-            val remoteLcs = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_LIFECYCLES)
-            val remoteClaims = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_CLAIMS)
-            val remoteProds = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS)
+            // Fetch remote records for all 5 collections (paginated, no subscriptions).
+            val remoteAssets = fetchRecords("Asset", "listAssets")
+            val remoteAtts = fetchRecords("Attachment", "listAttachments")
+            val remoteLcs = fetchRecords("Lifecycle", "listLifecycles")
+            val remoteClaims = fetchRecords("Claim", "listClaims")
+            val remoteProds = fetchRecords("AnalyzedProduct", "listAnalyzedProducts")
 
-            val pendingWrites = mutableListOf<Pair<List<String>, Map<String, Any?>>>()
             val nextTombstones = mutableListOf<TombstoneEntry>()
+            var pushedCount = 0
 
-            // Merge Assets
+            // Assets
             val assetMerge = VaultV2SyncLogic.mergeByMeta(
                 VaultV2SyncLogic.SUB_ASSETS,
                 safeLocalState.assets.associate { it.id to (it.updatedAtMs to it.version) },
                 safeLocalState.tombstones,
-                remoteAssets.mapValues { (_, m) -> metaOf(m) }
+                remoteAssets.mapValues { (_, r) -> Triple(r.updatedAtMs, r.version, r.deletedAtMs) }
             )
             val localAssetMap = safeLocalState.assets.associateBy { it.id }
             val mergedAssets = assetMerge.first.mapNotNull { id ->
                 if (id in assetMerge.third) localAssetMap[id]
-                else remoteAssets[id]?.let { mapToAsset(id, it) } ?: localAssetMap[id]
+                else remoteAssets[id]?.payloadJson?.let { decodeOrNull<AssetRecord>(it) } ?: localAssetMap[id]
             }
             nextTombstones.addAll(assetMerge.second)
             assetMerge.third.forEach { id ->
                 val tomb = assetMerge.second.firstOrNull { it.id == id }
                 val rec = localAssetMap[id]
+                val existsRemote = remoteAssets.containsKey(id)
                 if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ASSETS, id) to
-                        tombstoneMap(id, uid, tomb, remoteAssets[id])
+                    upsertRecord("Asset", id, tomb.updatedAtMs, tomb.deletedAtMs, tomb.version, null, !existsRemote)
+                    pushedCount += 1
                 } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ASSETS, id) to
-                        assetToMap(rec, uid, nowMs, null)
+                    upsertRecord(
+                        "Asset",
+                        id,
+                        if (rec.updatedAtMs > 0L) rec.updatedAtMs else nowMs,
+                        null,
+                        rec.version.coerceAtLeast(1L),
+                        wireJson.encodeToString(AssetRecord.serializer(), rec),
+                        !existsRemote
+                    )
+                    pushedCount += 1
                 }
             }
 
-            // Merge Attachments
+            // Attachments
             val attMerge = VaultV2SyncLogic.mergeByMeta(
                 VaultV2SyncLogic.SUB_ATTACHMENTS,
                 safeLocalState.attachments.associate { it.id to (it.updatedAtMs to it.version) },
                 safeLocalState.tombstones,
-                remoteAtts.mapValues { (_, m) -> metaOf(m) }
+                remoteAtts.mapValues { (_, r) -> Triple(r.updatedAtMs, r.version, r.deletedAtMs) }
             )
             val localAttMap = safeLocalState.attachments.associateBy { it.id }
             val mergedAtts = attMerge.first.mapNotNull { id ->
                 val localPath = localAttMap[id]?.localPath
                 if (id in attMerge.third) localAttMap[id]
-                else remoteAtts[id]?.let { mapToAttachment(id, it, localPath) } ?: localAttMap[id]
+                else remoteAtts[id]?.payloadJson?.let { decodeOrNull<AttachmentRecord>(it)?.copy(localPath = localPath) }
+                    ?: localAttMap[id]
             }
             nextTombstones.addAll(attMerge.second)
             attMerge.third.forEach { id ->
                 val tomb = attMerge.second.firstOrNull { it.id == id }
                 val rec = localAttMap[id]
+                val existsRemote = remoteAtts.containsKey(id)
                 if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ATTACHMENTS, id) to
-                        tombstoneMap(id, uid, tomb, remoteAtts[id])
+                    upsertRecord("Attachment", id, tomb.updatedAtMs, tomb.deletedAtMs, tomb.version, null, !existsRemote)
+                    pushedCount += 1
                 } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ATTACHMENTS, id) to
-                        attachmentToMap(rec, uid, nowMs, null)
+                    upsertRecord(
+                        "Attachment",
+                        id,
+                        if (rec.updatedAtMs > 0L) rec.updatedAtMs else nowMs,
+                        null,
+                        rec.version.coerceAtLeast(1L),
+                        wireJson.encodeToString(AttachmentRecord.serializer(), rec.copy(localPath = null)),
+                        !existsRemote
+                    )
+                    pushedCount += 1
                 }
             }
 
-            // Merge Lifecycles
+            // Lifecycles
             val lcMerge = VaultV2SyncLogic.mergeByMeta(
                 VaultV2SyncLogic.SUB_LIFECYCLES,
                 safeLocalState.lifecycles.associate { it.id to (it.updatedAtMs to it.version) },
                 safeLocalState.tombstones,
-                remoteLcs.mapValues { (_, m) -> metaOf(m) }
+                remoteLcs.mapValues { (_, r) -> Triple(r.updatedAtMs, r.version, r.deletedAtMs) }
             )
             val localLcMap = safeLocalState.lifecycles.associateBy { it.id }
             val mergedLcs = lcMerge.first.mapNotNull { id ->
                 if (id in lcMerge.third) localLcMap[id]
-                else remoteLcs[id]?.let { mapToLifecycle(id, it) } ?: localLcMap[id]
+                else remoteLcs[id]?.payloadJson?.let { decodeOrNull<LifecycleRecord>(it) } ?: localLcMap[id]
             }
             nextTombstones.addAll(lcMerge.second)
             lcMerge.third.forEach { id ->
                 val tomb = lcMerge.second.firstOrNull { it.id == id }
                 val rec = localLcMap[id]
+                val existsRemote = remoteLcs.containsKey(id)
                 if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_LIFECYCLES, id) to
-                        tombstoneMap(id, uid, tomb, remoteLcs[id])
+                    upsertRecord("Lifecycle", id, tomb.updatedAtMs, tomb.deletedAtMs, tomb.version, null, !existsRemote)
+                    pushedCount += 1
                 } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_LIFECYCLES, id) to
-                        lifecycleToMap(rec, uid, nowMs, null)
+                    upsertRecord(
+                        "Lifecycle",
+                        id,
+                        if (rec.updatedAtMs > 0L) rec.updatedAtMs else nowMs,
+                        null,
+                        rec.version.coerceAtLeast(1L),
+                        wireJson.encodeToString(LifecycleRecord.serializer(), rec),
+                        !existsRemote
+                    )
+                    pushedCount += 1
                 }
             }
 
-            // Merge Claims
+            // Claims
             val claimMerge = VaultV2SyncLogic.mergeByMeta(
                 VaultV2SyncLogic.SUB_CLAIMS,
                 safeLocalState.claims.associate { it.id to (it.updatedAtMs to it.version) },
                 safeLocalState.tombstones,
-                remoteClaims.mapValues { (_, m) -> metaOf(m) }
+                remoteClaims.mapValues { (_, r) -> Triple(r.updatedAtMs, r.version, r.deletedAtMs) }
             )
             val localClaimMap = safeLocalState.claims.associateBy { it.id }
             val mergedClaims = claimMerge.first.mapNotNull { id ->
                 if (id in claimMerge.third) localClaimMap[id]
-                else remoteClaims[id]?.let { mapToClaim(id, it) } ?: localClaimMap[id]
+                else remoteClaims[id]?.payloadJson?.let { decodeOrNull<ClaimRecord>(it) } ?: localClaimMap[id]
             }
             nextTombstones.addAll(claimMerge.second)
             claimMerge.third.forEach { id ->
                 val tomb = claimMerge.second.firstOrNull { it.id == id }
                 val rec = localClaimMap[id]
+                val existsRemote = remoteClaims.containsKey(id)
                 if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_CLAIMS, id) to
-                        tombstoneMap(id, uid, tomb, remoteClaims[id])
+                    upsertRecord("Claim", id, tomb.updatedAtMs, tomb.deletedAtMs, tomb.version, null, !existsRemote)
+                    pushedCount += 1
                 } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_CLAIMS, id) to
-                        claimToMap(rec, uid, nowMs, null)
+                    upsertRecord(
+                        "Claim",
+                        id,
+                        if (rec.updatedAtMs > 0L) rec.updatedAtMs else nowMs,
+                        null,
+                        rec.version.coerceAtLeast(1L),
+                        wireJson.encodeToString(ClaimRecord.serializer(), rec),
+                        !existsRemote
+                    )
+                    pushedCount += 1
                 }
             }
 
-            // Merge Analyzed Products
+            // Analyzed Products
             val prodMerge = VaultV2SyncLogic.mergeByMeta(
                 VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS,
                 safeLocalState.analyzedProducts.associate { it.id to (it.updatedAtMs to it.version) },
                 safeLocalState.tombstones,
-                remoteProds.mapValues { (_, m) -> metaOf(m) }
+                remoteProds.mapValues { (_, r) -> Triple(r.updatedAtMs, r.version, r.deletedAtMs) }
             )
             val localProdMap = safeLocalState.analyzedProducts.associateBy { it.id }
             val mergedProds = prodMerge.first.mapNotNull { id ->
                 if (id in prodMerge.third) localProdMap[id]
-                else remoteProds[id]?.let { mapToAnalyzedProduct(id, it) } ?: localProdMap[id]
+                else remoteProds[id]?.payloadJson?.let { decodeOrNull<AnalyzedProductRecord>(it) } ?: localProdMap[id]
             }
             nextTombstones.addAll(prodMerge.second)
             prodMerge.third.forEach { id ->
                 val tomb = prodMerge.second.firstOrNull { it.id == id }
                 val rec = localProdMap[id]
+                val existsRemote = remoteProds.containsKey(id)
                 if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, id) to
-                        tombstoneMap(id, uid, tomb, remoteProds[id])
+                    upsertRecord("AnalyzedProduct", id, tomb.updatedAtMs, tomb.deletedAtMs, tomb.version, null, !existsRemote)
+                    pushedCount += 1
                 } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, id) to
-                        analyzedProductToMap(rec, uid, nowMs, null)
+                    upsertRecord(
+                        "AnalyzedProduct",
+                        id,
+                        if (rec.updatedAtMs > 0L) rec.updatedAtMs else nowMs,
+                        null,
+                        rec.version.coerceAtLeast(1L),
+                        wireJson.encodeToString(AnalyzedProductRecord.serializer(), rec),
+                        !existsRemote
+                    )
+                    pushedCount += 1
                 }
             }
 
-            if (pendingWrites.isNotEmpty()) {
-                commitBatches(firestore, pendingWrites)
+            // Merge profile with LWW + keep storageIdentityId bound for server-side account deletion.
+            val localProfileWins = guard.canUploadLocal && VaultV2SyncLogic.compareRecordVersions(
+                localUpdatedAtMs = safeLocalState.profileUpdatedAtMs,
+                localVersion = safeLocalState.profileVersion,
+                localDeleted = false,
+                remoteUpdatedAtMs = remoteProfile.updatedAtMs,
+                remoteVersion = remoteProfile.version,
+                remoteDeleted = false
+            ) > 0
+            val identityNeedsBind = !user.identityId.isNullOrBlank() && remoteProfile.storageIdentityId != user.identityId
+
+            val mergedProfile: UserProfile
+            val mergedUsage: UsagePatternProfile
+            val mergedProfileTs: Long
+            val mergedProfileVer: Long
+            if (localProfileWins) {
+                mergedProfile = safeLocalState.profile.copy(
+                    email = safeLocalState.profile.email.ifBlank { user.email.orEmpty() },
+                    inboundEmailToken = safeLocalState.profile.inboundEmailToken ?: remoteProfile.inboundEmailToken
+                )
+                mergedUsage = safeLocalState.usageProfile
+                mergedProfileTs = maxOf(safeLocalState.profileUpdatedAtMs, nowMs)
+                mergedProfileVer = maxOf(safeLocalState.profileVersion, remoteProfile.version)
+            } else {
+                mergedProfile = decodeOrNull<UserProfile>(remoteProfile.profileJson)
+                    ?: safeLocalState.profile.copy(email = safeLocalState.profile.email.ifBlank { user.email.orEmpty() })
+                mergedUsage = decodeOrNull<UsagePatternProfile>(remoteProfile.usageProfileJson)
+                    ?: safeLocalState.usageProfile
+                mergedProfileTs = remoteProfile.updatedAtMs
+                mergedProfileVer = remoteProfile.version
             }
 
-            val mergedProfile = mapToProfile(remoteProfileMap, safeLocalState.profile, user.email.orEmpty())
-            val mergedUsage = mapToUsageProfile(remoteProfileMap["usageProfile"], safeLocalState.usageProfile)
+            if (localProfileWins || identityNeedsBind) {
+                val profileState = safeLocalState.copy(
+                    profile = mergedProfile,
+                    usageProfile = mergedUsage,
+                    profileUpdatedAtMs = mergedProfileTs,
+                    profileVersion = mergedProfileVer
+                )
+                upsertProfile(
+                    uid = uid,
+                    state = profileState,
+                    identityId = user.identityId ?: remoteProfile.storageIdentityId,
+                    isCreate = false
+                )
+                pushedCount += 1
+            }
 
             val merged = VaultState(
                 schemaVersion = 2,
@@ -703,410 +851,187 @@ object VaultV2SyncEngine {
                 analyzedProducts = mergedProds,
                 tombstones = nextTombstones,
                 usageProfile = mergedUsage,
+                profileUpdatedAtMs = mergedProfileTs,
+                profileVersion = mergedProfileVer,
                 lastUpdatedIso = nowIso
             )
             val label = when {
                 !guard.canUploadLocal -> "Isolated account · pulled from cloud"
-                pendingWrites.isNotEmpty() -> "Synced ${pendingWrites.size} record(s)"
+                pushedCount > 0 -> "Synced $pushedCount record(s)"
                 else -> "Up to date"
             }
             V2SyncResult.Success(merged, label, nowIso, ownerIsolated = !guard.canUploadLocal)
-        } catch (e: FirebaseFirestoreException) {
-            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                V2SyncResult.RulesPendingFallback
-            } else {
-                V2SyncResult.Failure(e.message ?: "Cloud sync failed")
-            }
         } catch (e: Exception) {
             V2SyncResult.Failure(e.message ?: "Cloud sync failed")
         }
     }
 
-    private val V2_SUBCOLLECTIONS = listOf(
-        VaultV2SyncLogic.SUB_ASSETS,
-        VaultV2SyncLogic.SUB_ATTACHMENTS,
-        VaultV2SyncLogic.SUB_LIFECYCLES,
-        VaultV2SyncLogic.SUB_CLAIMS,
-        VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS
-    )
+    private inline fun <reified T> decodeOrNull(raw: String): T? =
+        runCatching { wireJson.decodeFromString<T>(raw) }.getOrNull()
 
-    /**
-     * Collects Storage attachment paths and the inbound email token from v2 `users/{uid}`
-     * before deleting user cloud data. Safe when the user has no v2 profile doc yet.
-     */
-    suspend fun collectUserV2DeletionData(uid: String): Pair<List<String>, String?> =
-        withContext(Dispatchers.IO) {
-            val firestore = db()
-            val userRef = firestore.collection(VaultV2SyncLogic.COL_USERS).document(uid)
-            val profileSnap = userRef.get().await()
-            val token = if (profileSnap.exists()) {
-                profileSnap.getString("inboundEmailToken")?.takeIf { it.isNotBlank() }
-            } else {
-                null
-            }
-            val attSnap = userRef.collection(VaultV2SyncLogic.SUB_ATTACHMENTS).get().await()
-            val paths = attSnap.documents.mapNotNull { doc ->
-                doc.getString("storagePath")?.takeIf { it.isNotBlank() }
-            }
-            paths to token
-        }
-
-    /**
-     * Batch-deletes all v2 subcollection documents and the `users/{uid}` profile document.
-     * Used during account deletion so no orphaned v2 records remain in Firestore.
-     */
-    suspend fun deleteUserV2Data(uid: String): Unit = withContext(Dispatchers.IO) {
-        val firestore = db()
-        val userRef = firestore.collection(VaultV2SyncLogic.COL_USERS).document(uid)
-        val refsToDelete = mutableListOf<com.google.firebase.firestore.DocumentReference>()
-        for (sub in V2_SUBCOLLECTIONS) {
-            val snap = userRef.collection(sub).get().await()
-            snap.documents.forEach { refsToDelete.add(it.reference) }
-        }
-        refsToDelete.add(userRef)
-        refsToDelete.chunked(MAX_BATCH_OPS).forEach { chunk ->
-            val batch = firestore.batch()
-            chunk.forEach { batch.delete(it) }
-            batch.commit().await()
-        }
-    }
-
-    private suspend fun fetchCollection(
-        firestore: com.google.firebase.firestore.FirebaseFirestore,
-        uid: String,
-        sub: String
-    ): Map<String, Map<String, Any?>> {
-        val snap = firestore.collection(VaultV2SyncLogic.COL_USERS).document(uid).collection(sub).get().await()
-        return snap.documents.associate { it.id to it.data.orEmpty() }
-    }
-
-    private suspend fun commitBatches(
-        firestore: com.google.firebase.firestore.FirebaseFirestore,
-        writes: List<Pair<List<String>, Map<String, Any?>>>
-    ) {
-        writes.chunked(MAX_BATCH_OPS).forEach { chunk ->
-            val batch = firestore.batch()
-            chunk.forEach { (segments, data) ->
-                var ref = firestore.collection(segments[0]).document(segments[1])
-                var idx = 2
-                while (idx + 1 < segments.size) {
-                    ref = ref.collection(segments[idx]).document(segments[idx + 1])
-                    idx += 2
+    private suspend fun fetchUserProfile(uid: String): RemoteProfile? {
+        val doc = """
+            query GetUserProfile(${'$'}id: ID!) {
+                getUserProfile(id: ${'$'}id) {
+                    id
+                    storageIdentityId
+                    inboundEmailToken
+                    profileJson
+                    usageProfileJson
+                    updatedAtMs
+                    version
                 }
-                batch.set(ref, data + ("updatedAt" to FieldValue.serverTimestamp()))
             }
-            batch.commit().await()
+        """.trimIndent()
+        val req = SimpleGraphQLRequest<String>(
+            doc,
+            mapOf("id" to uid),
+            String::class.java,
+            GsonVariablesSerializer()
+        )
+        val res = Amplify.API.query(req)
+        if (res.hasErrors()) {
+            throw IllegalStateException(res.errors.joinToString("; ") { it.message })
+        }
+        val raw = res.data ?: return null
+        val obj = runCatching { wireJson.parseToJsonElement(raw).jsonObject["getUserProfile"] as? JsonObject }
+            .getOrNull() ?: return null
+        return RemoteProfile(
+            id = obj["id"]?.jsonPrimitive?.content ?: uid,
+            updatedAtMs = obj["updatedAtMs"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
+            version = obj["version"]?.jsonPrimitive?.longOrNull ?: 1L,
+            storageIdentityId = obj["storageIdentityId"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" },
+            inboundEmailToken = obj["inboundEmailToken"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" },
+            profileJson = obj["profileJson"]?.jsonPrimitive?.content.orEmpty(),
+            usageProfileJson = obj["usageProfileJson"]?.jsonPrimitive?.content.orEmpty()
+        )
+    }
+
+    private suspend fun upsertProfile(
+        uid: String,
+        state: VaultState,
+        identityId: String?,
+        isCreate: Boolean
+    ) {
+        val opName = if (isCreate) "createUserProfile" else "updateUserProfile"
+        val inputType = if (isCreate) "CreateUserProfileInput" else "UpdateUserProfileInput"
+        val doc = """
+            mutation UpsertUserProfile(${'$'}input: $inputType!) {
+                $opName(input: ${'$'}input) {
+                    id
+                }
+            }
+        """.trimIndent()
+        val input = mutableMapOf<String, Any?>(
+            "id" to uid,
+            "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
+            "storageIdentityId" to identityId,
+            "inboundEmailToken" to state.profile.inboundEmailToken,
+            "profileJson" to wireJson.encodeToString(UserProfile.serializer(), state.profile),
+            "usageProfileJson" to wireJson.encodeToString(UsagePatternProfile.serializer(), state.usageProfile),
+            "updatedAtMs" to state.profileUpdatedAtMs.toString(),
+            "version" to state.profileVersion.coerceAtLeast(1L).toInt()
+        )
+        val req = SimpleGraphQLRequest<String>(
+            doc,
+            mapOf("input" to input),
+            String::class.java,
+            GsonVariablesSerializer()
+        )
+        val res = Amplify.API.mutate(req)
+        if (res.hasErrors()) {
+            throw IllegalStateException(res.errors.joinToString("; ") { it.message })
         }
     }
 
-    private fun metaOf(map: Map<String, Any?>): Triple<Long, Long, Long?> {
-        val updatedAtMs = (map["updatedAtMs"] as? Number)?.toLong() ?: 0L
-        val version = (map["version"] as? Number)?.toLong() ?: 1L
-        val deletedAtMs = (map["deletedAtMs"] as? Number)?.toLong()
-        return Triple(updatedAtMs, version, deletedAtMs)
+    private suspend fun fetchRecords(model: String, listField: String): Map<String, RemoteRecord> {
+        val results = LinkedHashMap<String, RemoteRecord>()
+        var nextToken: String? = null
+        do {
+            val doc = """
+                query List${model}s(${'$'}limit: Int, ${'$'}nextToken: String) {
+                    $listField(limit: ${'$'}limit, nextToken: ${'$'}nextToken) {
+                        items {
+                            id
+                            updatedAtMs
+                            deletedAtMs
+                            version
+                            payloadJson
+                        }
+                        nextToken
+                    }
+                }
+            """.trimIndent()
+            val vars = mutableMapOf<String, Any?>("limit" to PAGE_LIMIT)
+            if (nextToken != null) vars["nextToken"] = nextToken
+            val req = SimpleGraphQLRequest<String>(
+                doc,
+                vars,
+                String::class.java,
+                GsonVariablesSerializer()
+            )
+            val res = Amplify.API.query(req)
+            if (res.hasErrors()) {
+                throw IllegalStateException(res.errors.joinToString("; ") { it.message })
+            }
+            val raw = res.data ?: break
+            val listObj = wireJson.parseToJsonElement(raw).jsonObject[listField] as? JsonObject ?: break
+            val items = listObj["items"]?.jsonArray ?: break
+            items.forEach { el ->
+                val obj = el as? JsonObject ?: return@forEach
+                val id = obj["id"]?.jsonPrimitive?.content ?: return@forEach
+                val updatedAtMs = obj["updatedAtMs"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L
+                val deletedAtMs = obj["deletedAtMs"]?.let {
+                    runCatching { it.jsonPrimitive.content.toLongOrNull() }.getOrNull()
+                }
+                val version = obj["version"]?.jsonPrimitive?.longOrNull ?: 1L
+                val payloadJson = obj["payloadJson"]?.let {
+                    if (it.toString() == "null") null else runCatching { it.jsonPrimitive.content }.getOrNull()
+                }
+                results[id] = RemoteRecord(id, updatedAtMs, version, deletedAtMs, payloadJson)
+            }
+            nextToken = listObj["nextToken"]?.let {
+                if (it.toString() == "null") null else runCatching { it.jsonPrimitive.content }.getOrNull()
+            }?.takeIf { it.isNotBlank() }
+        } while (nextToken != null)
+        return results
     }
 
-    private fun tombstoneMap(
+    private suspend fun upsertRecord(
+        model: String,
         id: String,
-        uid: String,
-        tomb: TombstoneEntry,
-        existingRemote: Map<String, Any?>?
-    ): Map<String, Any?> {
-        val base = LinkedHashMap<String, Any?>()
-        if (existingRemote != null) base.putAll(existingRemote)
-        base["id"] = id
-        base["uid"] = uid
-        base["schemaVersion"] = VaultV2SyncLogic.SCHEMA_VERSION
-        base["updatedAtMs"] = tomb.updatedAtMs
-        base["deletedAtMs"] = tomb.deletedAtMs
-        base["version"] = tomb.version
-        return base
-    }
-
-    private fun profileToMap(state: VaultState, uid: String, nowMs: Long): Map<String, Any?> = mapOf(
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "email" to state.profile.email,
-        "name" to state.profile.name,
-        "phone" to state.profile.phone,
-        "inboundEmailToken" to (state.profile.inboundEmailToken ?: VaultV2SyncLogic.generateInboundToken()),
-        "lastVerificationCode" to null,
-        "lastVerificationAt" to null,
-        "planTier" to "free",
-        "emailReminders" to state.profile.emailReminders,
-        "pushReminders" to state.profile.pushReminders,
-        "localPushReminders" to state.profile.localPushReminders,
-        "defaultRemindDays" to state.profile.defaultRemindDays,
-        "timezone" to state.profile.timezone,
-        "usageProfile" to mapOf(
-            "usageIntensity" to state.usageProfile.usageIntensity,
-            "environmentNote" to state.usageProfile.environmentNote,
-            "totalCheckIns" to state.usageProfile.totalCheckIns,
-            "totalSkips" to state.usageProfile.totalSkips,
-            "learnedHints" to state.usageProfile.learnedHints,
-            "analyzedCategories" to state.usageProfile.analyzedCategories,
-            "lastUpdatedIso" to state.usageProfile.lastUpdatedIso
-        ),
-        "updatedAtMs" to nowMs,
-        "version" to 1L
-    )
-
-    private fun assetToMap(a: AssetRecord, uid: String, fallbackMs: Long, deletedAtMs: Long?): Map<String, Any?> = mapOf(
-        "id" to a.id,
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "updatedAtMs" to (if (a.updatedAtMs > 0L) a.updatedAtMs else fallbackMs),
-        "deletedAtMs" to deletedAtMs,
-        "version" to a.version.coerceAtLeast(1L),
-        "name" to a.name,
-        "brand" to a.brand,
-        "category" to a.category.wireName,
-        "sellerName" to a.sellerName,
-        "invoiceNumber" to a.invoiceNumber,
-        "duplicateKey" to a.duplicateKey,
-        "gstin" to a.gstin,
-        "gstinValid" to a.gstinValid,
-        "purchaseDate" to a.purchaseDate,
-        "amountPaise" to a.amountPaise,
-        "warrantyMonths" to a.warrantyMonths,
-        "warrantyExpiresOn" to a.warrantyExpiresOn,
-        "expectedLifespanMonths" to a.expectedLifespanMonths,
-        "serialNumber" to a.serialNumber,
-        "ingestSource" to a.ingestSource.name.lowercase(),
-        "notes" to a.notes,
-        "createdAtIso" to a.createdAtIso,
-        "lastLifecycleAlertPercent" to a.lastLifecycleAlertPercent
-    )
-
-    private fun attachmentToMap(att: AttachmentRecord, uid: String, fallbackMs: Long, deletedAtMs: Long?): Map<String, Any?> = mapOf(
-        "id" to att.id,
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "updatedAtMs" to (if (att.updatedAtMs > 0L) att.updatedAtMs else fallbackMs),
-        "deletedAtMs" to deletedAtMs,
-        "version" to att.version.coerceAtLeast(1L),
-        "assetId" to att.assetId,
-        "fileName" to att.fileName,
-        "mimeType" to att.mimeType,
-        "sizeBytes" to att.sizeBytes,
-        "storagePath" to att.storagePath,
-        "kind" to att.kind.name.lowercase(),
-        "createdAtIso" to att.createdAtIso
-    )
-
-    private fun lifecycleToMap(lc: LifecycleRecord, uid: String, fallbackMs: Long, deletedAtMs: Long?): Map<String, Any?> = mapOf(
-        "id" to lc.id,
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "updatedAtMs" to (if (lc.updatedAtMs > 0L) lc.updatedAtMs else fallbackMs),
-        "deletedAtMs" to deletedAtMs,
-        "version" to lc.version.coerceAtLeast(1L),
-        "assetId" to lc.assetId,
-        "kind" to lc.kind.name.lowercase(),
-        "title" to lc.title,
-        "dueDate" to lc.dueDate,
-        "repeatIntervalDays" to lc.repeatIntervalDays,
-        "lastCompletedAtIso" to lc.lastCompletedAtIso,
-        "remindDays" to lc.remindDays,
-        "doneAtIso" to lc.doneAtIso,
-        "lastNotifiedDate" to lc.lastNotifiedDate
-    )
-
-    private fun claimToMap(c: ClaimRecord, uid: String, fallbackMs: Long, deletedAtMs: Long?): Map<String, Any?> = mapOf(
-        "id" to c.id,
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "updatedAtMs" to (if (c.updatedAtMs > 0L) c.updatedAtMs else fallbackMs),
-        "deletedAtMs" to deletedAtMs,
-        "version" to c.version.coerceAtLeast(1L),
-        "assetId" to c.assetId,
-        "stage" to c.stage.name.lowercase(),
-        "tier" to c.tier,
-        "defectSummary" to c.defectSummary,
-        "priorTicketId" to c.priorTicketId,
-        "requestedRemedy" to c.requestedRemedy.name.lowercase(),
-        "timeline" to c.timeline.map { mapOf("date" to it.date, "note" to it.note) },
-        "createdAtIso" to c.createdAtIso
-    )
-
-    private fun analyzedProductToMap(p: AnalyzedProductRecord, uid: String, fallbackMs: Long, deletedAtMs: Long?): Map<String, Any?> = mapOf(
-        "id" to p.id,
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "updatedAtMs" to (if (p.updatedAtMs > 0L) p.updatedAtMs else fallbackMs),
-        "deletedAtMs" to deletedAtMs,
-        "version" to p.version.coerceAtLeast(1L),
-        "productName" to p.productName,
-        "categoryLabel" to p.categoryLabel,
-        "brand" to p.brand,
-        "ageMonths" to p.ageMonths,
-        "estimatedTotalMonths" to p.estimatedTotalMonths,
-        "estimatedRemainingDays" to p.estimatedRemainingDays,
-        "lifeUsedPercent" to p.lifeUsedPercent,
-        "confidenceNote" to p.confidenceNote,
-        "answers" to p.answers.map { mapOf("question" to it.question, "selectedOption" to it.selectedOption) },
-        "dailyPlan" to p.dailyPlan.map {
-            mapOf(
-                "id" to it.id,
-                "title" to it.title,
-                "frequency" to it.frequency,
-                "tip" to it.tip,
-                "completedDates" to it.completedDates,
-                "skippedCount" to it.skippedCount
-            )
-        },
-        "poweredByAi" to p.poweredByAi,
-        "lastAnalyzedIso" to p.lastAnalyzedIso,
-        "lastLifecycleAlertPercent" to p.lastLifecycleAlertPercent,
-        "lastDailyNudgeDate" to p.lastDailyNudgeDate,
-        "lastCheckInDate" to p.lastCheckInDate
-    )
-
-    private fun mapToProfile(remote: Map<String, Any?>, fallback: UserProfile, emailFallback: String): UserProfile = UserProfile(
-        name = (remote["name"] as? String).orEmpty().ifBlank { fallback.name },
-        phone = (remote["phone"] as? String).orEmpty().ifBlank { fallback.phone },
-        email = (remote["email"] as? String).orEmpty().ifBlank { fallback.email.ifBlank { emailFallback } },
-        inboundEmailToken = (remote["inboundEmailToken"] as? String)?.takeIf { it.isNotBlank() } ?: fallback.inboundEmailToken,
-        emailReminders = (remote["emailReminders"] as? Boolean) ?: fallback.emailReminders,
-        pushReminders = (remote["pushReminders"] as? Boolean) ?: fallback.pushReminders,
-        localPushReminders = (remote["localPushReminders"] as? Boolean) ?: fallback.localPushReminders,
-        defaultRemindDays = (remote["defaultRemindDays"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
-            ?.takeIf { it.isNotEmpty() } ?: fallback.defaultRemindDays,
-        timezone = (remote["timezone"] as? String)?.takeIf { it.isNotBlank() } ?: fallback.timezone
-    )
-
-    @Suppress("UNCHECKED_CAST")
-    private fun mapToUsageProfile(raw: Any?, fallback: UsagePatternProfile): UsagePatternProfile {
-        val m = raw as? Map<String, Any?> ?: return fallback
-        return UsagePatternProfile(
-            usageIntensity = (m["usageIntensity"] as? String) ?: fallback.usageIntensity,
-            environmentNote = (m["environmentNote"] as? String) ?: fallback.environmentNote,
-            totalCheckIns = (m["totalCheckIns"] as? Number)?.toInt() ?: fallback.totalCheckIns,
-            totalSkips = (m["totalSkips"] as? Number)?.toInt() ?: fallback.totalSkips,
-            learnedHints = (m["learnedHints"] as? List<*>)?.filterIsInstance<String>() ?: fallback.learnedHints,
-            analyzedCategories = (m["analyzedCategories"] as? List<*>)?.filterIsInstance<String>() ?: fallback.analyzedCategories,
-            lastUpdatedIso = m["lastUpdatedIso"] as? String ?: fallback.lastUpdatedIso
+        updatedAtMs: Long,
+        deletedAtMs: Long?,
+        version: Long,
+        payloadJson: String?,
+        isCreate: Boolean
+    ) {
+        val opName = if (isCreate) "create$model" else "update$model"
+        val inputType = if (isCreate) "Create${model}Input" else "Update${model}Input"
+        val doc = """
+            mutation Upsert$model(${'$'}input: $inputType!) {
+                $opName(input: ${'$'}input) {
+                    id
+                }
+            }
+        """.trimIndent()
+        val input = mutableMapOf<String, Any?>(
+            "id" to id,
+            "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
+            "updatedAtMs" to updatedAtMs.toString(),
+            "deletedAtMs" to deletedAtMs?.toString(),
+            "version" to version.coerceAtLeast(1L).toInt(),
+            "payloadJson" to payloadJson
         )
-    }
-
-    private fun mapToAsset(id: String, m: Map<String, Any?>): AssetRecord = AssetRecord(
-        id = id,
-        name = (m["name"] as? String).orEmpty().ifBlank { "Untitled item" },
-        brand = m["brand"] as? String,
-        category = AssetCategory.fromWire((m["category"] as? String).orEmpty()),
-        sellerName = m["sellerName"] as? String,
-        invoiceNumber = m["invoiceNumber"] as? String,
-        duplicateKey = m["duplicateKey"] as? String,
-        gstin = m["gstin"] as? String,
-        gstinValid = (m["gstinValid"] as? Boolean) ?: false,
-        purchaseDate = m["purchaseDate"] as? String,
-        amountPaise = (m["amountPaise"] as? Number)?.toLong() ?: 0L,
-        warrantyMonths = (m["warrantyMonths"] as? Number)?.toInt() ?: 12,
-        warrantyExpiresOn = m["warrantyExpiresOn"] as? String,
-        expectedLifespanMonths = (m["expectedLifespanMonths"] as? Number)?.toInt() ?: 60,
-        serialNumber = m["serialNumber"] as? String,
-        ingestSource = runCatching { IngestSource.valueOf(((m["ingestSource"] as? String) ?: "upload").uppercase()) }
-            .getOrDefault(IngestSource.UPLOAD),
-        notes = m["notes"] as? String,
-        createdAtIso = (m["createdAtIso"] as? String).orEmpty().ifBlank { DateUtilsIst.nowIso() },
-        lastLifecycleAlertPercent = (m["lastLifecycleAlertPercent"] as? Number)?.toInt() ?: 0,
-        updatedAtMs = (m["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-        version = (m["version"] as? Number)?.toLong() ?: 1L
-    )
-
-    private fun mapToAttachment(id: String, m: Map<String, Any?>, localPath: String?): AttachmentRecord = AttachmentRecord(
-        id = id,
-        assetId = (m["assetId"] as? String).orEmpty(),
-        fileName = (m["fileName"] as? String).orEmpty().ifBlank { "invoice.bin" },
-        mimeType = (m["mimeType"] as? String).orEmpty().ifBlank { "application/octet-stream" },
-        sizeBytes = (m["sizeBytes"] as? Number)?.toLong() ?: 0L,
-        kind = runCatching { AttachmentKind.valueOf(((m["kind"] as? String) ?: "invoice").uppercase()) }
-            .getOrDefault(AttachmentKind.INVOICE),
-        localPath = localPath,
-        storagePath = m["storagePath"] as? String,
-        createdAtIso = (m["createdAtIso"] as? String).orEmpty().ifBlank { DateUtilsIst.nowIso() },
-        updatedAtMs = (m["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-        version = (m["version"] as? Number)?.toLong() ?: 1L
-    )
-
-    private fun mapToLifecycle(id: String, m: Map<String, Any?>): LifecycleRecord = LifecycleRecord(
-        id = id,
-        assetId = m["assetId"] as? String,
-        kind = runCatching { LifecycleKind.valueOf(((m["kind"] as? String) ?: "maintenance").uppercase()) }
-            .getOrDefault(LifecycleKind.MAINTENANCE),
-        title = (m["title"] as? String).orEmpty().ifBlank { "Reminder" },
-        dueDate = (m["dueDate"] as? String).orEmpty(),
-        repeatIntervalDays = (m["repeatIntervalDays"] as? Number)?.toInt(),
-        lastCompletedAtIso = m["lastCompletedAtIso"] as? String,
-        remindDays = (m["remindDays"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
-            ?.takeIf { it.isNotEmpty() } ?: listOf(30, 7, 1),
-        doneAtIso = m["doneAtIso"] as? String,
-        lastNotifiedDate = m["lastNotifiedDate"] as? String,
-        updatedAtMs = (m["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-        version = (m["version"] as? Number)?.toLong() ?: 1L
-    )
-
-    @Suppress("UNCHECKED_CAST")
-    private fun mapToClaim(id: String, m: Map<String, Any?>): ClaimRecord {
-        val timeline = (m["timeline"] as? List<*>)?.mapNotNull { raw ->
-            val entry = raw as? Map<String, Any?> ?: return@mapNotNull null
-            ClaimTimelineEntry(
-                date = (entry["date"] as? String).orEmpty(),
-                note = (entry["note"] as? String).orEmpty()
-            )
-        } ?: emptyList()
-        return ClaimRecord(
-            id = id,
-            assetId = (m["assetId"] as? String).orEmpty(),
-            stage = runCatching { ClaimStage.valueOf(((m["stage"] as? String) ?: "seller").uppercase()) }
-                .getOrDefault(ClaimStage.SELLER),
-            tier = (m["tier"] as? String) ?: "free",
-            defectSummary = (m["defectSummary"] as? String).orEmpty(),
-            priorTicketId = m["priorTicketId"] as? String,
-            requestedRemedy = runCatching { ClaimRemedy.valueOf(((m["requestedRemedy"] as? String) ?: "repair").uppercase()) }
-                .getOrDefault(ClaimRemedy.REPAIR),
-            timeline = timeline,
-            createdAtIso = (m["createdAtIso"] as? String).orEmpty().ifBlank { DateUtilsIst.nowIso() },
-            updatedAtMs = (m["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-            version = (m["version"] as? Number)?.toLong() ?: 1L
+        val req = SimpleGraphQLRequest<String>(
+            doc,
+            mapOf("input" to input),
+            String::class.java,
+            GsonVariablesSerializer()
         )
+        val res = Amplify.API.mutate(req)
+        if (res.hasErrors()) {
+            throw IllegalStateException(res.errors.joinToString("; ") { it.message })
+        }
     }
-
-    @Suppress("UNCHECKED_CAST")
-    private fun mapToAnalyzedProduct(id: String, m: Map<String, Any?>): AnalyzedProductRecord = AnalyzedProductRecord(
-        id = id,
-        productName = (m["productName"] as? String).orEmpty(),
-        categoryLabel = (m["categoryLabel"] as? String).orEmpty().ifBlank { "Other" },
-        brand = m["brand"] as? String,
-        ageMonths = (m["ageMonths"] as? Number)?.toInt() ?: 0,
-        estimatedTotalMonths = (m["estimatedTotalMonths"] as? Number)?.toInt() ?: 12,
-        estimatedRemainingDays = (m["estimatedRemainingDays"] as? Number)?.toLong() ?: 0L,
-        lifeUsedPercent = (m["lifeUsedPercent"] as? Number)?.toInt() ?: 0,
-        confidenceNote = (m["confidenceNote"] as? String).orEmpty(),
-        answers = (m["answers"] as? List<*>)?.mapNotNull { raw ->
-            val a = raw as? Map<String, Any?> ?: return@mapNotNull null
-            AnalyzerAnswer(
-                question = (a["question"] as? String).orEmpty(),
-                selectedOption = (a["selectedOption"] as? String).orEmpty()
-            )
-        } ?: emptyList(),
-        dailyPlan = (m["dailyPlan"] as? List<*>)?.mapNotNull { raw ->
-            val t = raw as? Map<String, Any?> ?: return@mapNotNull null
-            AnalyzerDailyTask(
-                id = (t["id"] as? String).orEmpty(),
-                title = (t["title"] as? String).orEmpty(),
-                frequency = (t["frequency"] as? String).orEmpty().ifBlank { "Daily" },
-                tip = (t["tip"] as? String).orEmpty(),
-                completedDates = (t["completedDates"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
-                skippedCount = (t["skippedCount"] as? Number)?.toInt() ?: 0
-            )
-        } ?: emptyList(),
-        poweredByAi = (m["poweredByAi"] as? Boolean) ?: false,
-        lastAnalyzedIso = (m["lastAnalyzedIso"] as? String).orEmpty().ifBlank { DateUtilsIst.nowIso() },
-        lastLifecycleAlertPercent = (m["lastLifecycleAlertPercent"] as? Number)?.toInt() ?: 0,
-        lastDailyNudgeDate = m["lastDailyNudgeDate"] as? String,
-        lastCheckInDate = m["lastCheckInDate"] as? String,
-        updatedAtMs = (m["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-        version = (m["version"] as? Number)?.toLong() ?: 1L
-    )
 }

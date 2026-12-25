@@ -11,7 +11,7 @@ export interface ReceiverEnv {
 
 /**
  * Portable HTTP receiver handler for `apps/email-worker`.
- * Mount inside Firebase Cloud Functions v2 (with `firebase-admin` Firestore & Storage deps)
+ * Mount inside AWS Lambda + API Gateway (with DynamoDB & S3 deps)
  * or a dedicated Cloudflare Worker / Node server after configuring `INGEST_WEBHOOK_SECRET`.
  *
  * Deployment requires user approval for secrets / backend hosting before going live.

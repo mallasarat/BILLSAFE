@@ -109,7 +109,7 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "This verifies your identity first, then permanently deletes your stored bill files, web & Android cloud vaults, local phone vault, and sign-in account.",
+                        "This verifies your identity first, then permanently deletes your stored bill files, AWS Amplify cloud vault, local phone vault, and sign-in account.",
                         color = BillSafeColors.InkMuted
                     )
                     OutlinedTextField(

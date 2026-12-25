@@ -27,3 +27,9 @@ key.properties
 *.jks
 *.keystore
 apps/android/app/google-services.json
+
+# AWS Amplify Gen 2 (generated per environment)
+amplify/.amplify/
+amplify/node_modules/
+apps/android/app/src/main/res/raw/amplify_outputs.json
+firestore-debug.log

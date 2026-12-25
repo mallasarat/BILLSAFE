@@ -246,14 +246,16 @@ private fun BillSafeRootApp(
     val state by viewModel.vaultState.collectAsState()
     val storageIssue by viewModel.storageIssue.collectAsState()
     val cloudConfig by viewModel.cloudSettings.collectAsState()
-    val pendingPhone by viewModel.pendingPhoneVerification.collectAsState()
+    val pendingConfirmEmail by viewModel.pendingConfirmEmail.collectAsState()
+    val pendingResetEmail by viewModel.pendingResetEmail.collectAsState()
+    val offlineBypass by viewModel.offlineBypass.collectAsState()
     val sharedPayload by viewModel.incomingShare.collectAsState()
     val capturedUri by viewModel.pendingCapturedUri.collectAsState()
     val toastEvent by viewModel.toastEvent.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     var showSplash by remember { mutableStateOf(true) }
-    val showLoginGate = !showSplash && !cloudConfig.isSignedIn
+    val showLoginGate = !showSplash && !cloudConfig.isSignedIn && !offlineBypass
 
     val redirectToDashboard: () -> Unit = {
         navController.navigate(BillSafeRoutes.HOME) {
@@ -518,7 +520,7 @@ private fun BillSafeRootApp(
                             cloudConfig = cloudConfig,
                             onSaveProfile = viewModel::updateUserProfile,
                             onSaveGeminiKey = viewModel::saveGeminiKey,
-                            onSignOut = viewModel::firebaseSignOut,
+                            onSignOut = viewModel::signOut,
                             onToggleLocalPushReminders = { enabled ->
                                 if (enabled) onRequestNotificationPermission()
                                 viewModel.toggleLocalPushReminders(enabled)
@@ -655,26 +657,25 @@ private fun BillSafeRootApp(
         ) {
             LoginScreen(
                 cloudConfig = cloudConfig,
-                pendingPhoneNumber = pendingPhone?.second,
+                pendingConfirmEmail = pendingConfirmEmail,
+                pendingResetEmail = pendingResetEmail,
                 onSignIn = { email, pw ->
-                    viewModel.firebaseSignIn(email, pw, onAuthenticated = redirectToDashboard)
+                    viewModel.signIn(email, pw, onAuthenticated = redirectToDashboard)
                 },
                 onSignUp = { email, pw ->
-                    viewModel.firebaseSignUp(email, pw, onAuthenticated = redirectToDashboard)
+                    viewModel.signUp(email, pw, onAuthenticated = redirectToDashboard)
                 },
-                onSendPhoneOtp = { phone ->
-                    val activity = context as? ComponentActivity
-                    if (activity != null) {
-                        viewModel.firebaseSendPhoneOtp(activity, phone, onAuthenticated = redirectToDashboard)
-                    } else {
-                        viewModel.showMessage("Cannot start phone verification from this screen.")
-                    }
+                onConfirmSignUp = { code ->
+                    viewModel.confirmSignUp(code, onAuthenticated = redirectToDashboard)
                 },
-                onVerifyPhoneOtp = { code ->
-                    viewModel.firebaseVerifyPhoneOtp(code, onAuthenticated = redirectToDashboard)
-                },
-                onClearPhoneOtp = viewModel::clearPendingPhoneOtp,
-                onResetPassword = viewModel::firebaseResetPassword
+                onResendSignUpCode = viewModel::resendSignUpCode,
+                onRequestPasswordReset = viewModel::requestPasswordReset,
+                onConfirmPasswordReset = viewModel::confirmPasswordReset,
+                onClearPendingAuth = viewModel::clearPendingAuthFlows,
+                onContinueOffline = {
+                    viewModel.continueOffline()
+                    redirectToDashboard()
+                }
             )
         }
 

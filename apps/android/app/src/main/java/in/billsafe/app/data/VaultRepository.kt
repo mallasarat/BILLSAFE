@@ -136,8 +136,11 @@ object VaultFileStorage {
         if (!parent.exists() && !parent.mkdirs()) {
             throw IOException("Could not create vault directory.")
         }
-        // Only rotate the backup from an existing readable vault file.
-        if (vaultFile.exists() && vaultFile.length() > 0L) {
+        if (vaultFile.exists() && vaultFile.isDirectory) {
+            throw IOException("Vault target path is a directory.")
+        }
+        // Only rotate the backup from an existing readable regular vault file.
+        if (vaultFile.exists() && vaultFile.isFile && vaultFile.length() > 0L) {
             val bakTmp = File(parent, "${backupFile.name}.tmp")
             FileOutputStream(bakTmp).use { out ->
                 vaultFile.inputStream().use { input -> input.copyTo(out) }
@@ -233,6 +236,9 @@ class VaultRepository(private val context: Context) {
 
     fun getCurrentState(): VaultState = _state.value
 
+    private fun nextTs(prevTs: Long = 0L, nowMs: Long = System.currentTimeMillis()): Long =
+        maxOf(nowMs, prevTs + 1L)
+
     fun getVaultFilesDir(): File = filesDir
 
     suspend fun updateAttachmentStoragePath(attachmentId: String, storagePath: String) = withContext(Dispatchers.IO) {
@@ -301,6 +307,7 @@ class VaultRepository(private val context: Context) {
 
         val assetId = "asset-${UUID.randomUUID().toString().take(8)}"
         val now = DateUtilsIst.nowIso()
+        val nowMs = System.currentTimeMillis()
         val asset = AssetRecord(
             id = assetId,
             name = name.trim().ifEmpty { "${brand.orEmpty().ifBlank { "Household" }} ${bm.label}" },
@@ -319,7 +326,9 @@ class VaultRepository(private val context: Context) {
             serialNumber = serialNumber?.trim()?.ifEmpty { null }?.uppercase(),
             ingestSource = ingestSource,
             notes = notes?.trim()?.ifEmpty { null },
-            createdAtIso = now
+            createdAtIso = now,
+            updatedAtMs = nowMs,
+            version = 1L
         )
 
         val newAttachments = current.attachments.toMutableList()
@@ -334,7 +343,9 @@ class VaultRepository(private val context: Context) {
                     sizeBytes = attachmentDraft.sizeBytes,
                     kind = AttachmentKind.INVOICE,
                     localPath = attachmentDraft.localPath,
-                    createdAtIso = now
+                    createdAtIso = now,
+                    updatedAtMs = nowMs,
+                    version = 1L
                 )
             )
         }
@@ -349,7 +360,9 @@ class VaultRepository(private val context: Context) {
                     kind = LifecycleKind.WARRANTY,
                     title = "${asset.name} warranty ends",
                     dueDate = warrantyExpiry,
-                    remindDays = current.profile.defaultRemindDays
+                    remindDays = current.profile.defaultRemindDays,
+                    updatedAtMs = nowMs,
+                    version = 1L
                 )
             )
         }
@@ -364,7 +377,9 @@ class VaultRepository(private val context: Context) {
                         kind = LifecycleKind.EXTENDED_WARRANTY_CUTOFF,
                         title = "Extended warranty cutoff (${cutoffDays}d) — ${asset.name}",
                         dueDate = cutoffDate,
-                        remindDays = listOf(30, 14, 7, 1)
+                        remindDays = listOf(30, 14, 7, 1),
+                        updatedAtMs = nowMs,
+                        version = 1L
                     )
                 )
             }
@@ -378,7 +393,9 @@ class VaultRepository(private val context: Context) {
                     title = "${preset.title} — ${asset.name}",
                     dueDate = DateUtilsIst.addDays(today, (preset.repeatIntervalDays ?: 180).toLong()),
                     repeatIntervalDays = preset.repeatIntervalDays,
-                    remindDays = preset.defaultRemindDays
+                    remindDays = preset.defaultRemindDays,
+                    updatedAtMs = nowMs,
+                    version = 1L
                 )
             )
         }
@@ -437,6 +454,7 @@ class VaultRepository(private val context: Context) {
             version = existing.version + 1L
         )
 
+        val nowMs = System.currentTimeMillis()
         val updatedAttachments = current.attachments.toMutableList()
         if (newAttachmentDraft != null) {
             updatedAttachments.add(
@@ -449,13 +467,24 @@ class VaultRepository(private val context: Context) {
                     sizeBytes = newAttachmentDraft.sizeBytes,
                     kind = AttachmentKind.INVOICE,
                     localPath = newAttachmentDraft.localPath,
-                    createdAtIso = DateUtilsIst.nowIso()
+                    createdAtIso = DateUtilsIst.nowIso(),
+                    updatedAtMs = nowMs,
+                    version = 1L
                 )
             )
         }
 
-        // Sync warranty & extended cutoff reminders with edited dates/brand/category
+        // Sync warranty & extended cutoff reminders with edited dates/brand/category.
+        // Emit durable tombstones for replaced lifecycles so they cannot resurrect on v2 sync.
         val today = DateUtilsIst.todayIso()
+        val replacedLifecycles = current.lifecycles.filter {
+            it.assetId == assetId && (it.kind == LifecycleKind.WARRANTY || it.kind == LifecycleKind.EXTENDED_WARRANTY_CUTOFF)
+        }
+        val replacedTombs = replacedLifecycles.map { lc ->
+            val ts = nextTs(lc.updatedAtMs, nowMs)
+            TombstoneEntry(VaultV2SyncLogic.SUB_LIFECYCLES, lc.id, ts, ts, lc.version + 1L)
+        }
+        val replacedKeys = replacedTombs.map { it.collection to it.id }.toSet()
         val keptLifecycles = current.lifecycles.filterNot {
             it.assetId == assetId && (it.kind == LifecycleKind.WARRANTY || it.kind == LifecycleKind.EXTENDED_WARRANTY_CUTOFF)
         }.toMutableList()
@@ -468,7 +497,9 @@ class VaultRepository(private val context: Context) {
                     kind = LifecycleKind.WARRANTY,
                     title = "${updated.name} warranty ends",
                     dueDate = warrantyExpiry,
-                    remindDays = current.profile.defaultRemindDays
+                    remindDays = current.profile.defaultRemindDays,
+                    updatedAtMs = nowMs,
+                    version = 1L
                 )
             )
         }
@@ -483,20 +514,23 @@ class VaultRepository(private val context: Context) {
                         kind = LifecycleKind.EXTENDED_WARRANTY_CUTOFF,
                         title = "Extended warranty cutoff (${cutoffDays}d) — ${updated.name}",
                         dueDate = cutoffDate,
-                        remindDays = listOf(30, 14, 7, 1)
+                        remindDays = listOf(30, 14, 7, 1),
+                        updatedAtMs = nowMs,
+                        version = 1L
                     )
                 )
             }
         }
 
-        persist(
+        val ok = persist(
             current.copy(
                 assets = current.assets.map { if (it.id == assetId) updated else it },
                 attachments = updatedAttachments,
-                lifecycles = keptLifecycles
+                lifecycles = keptLifecycles,
+                tombstones = current.tombstones.filterNot { (it.collection to it.id) in replacedKeys } + replacedTombs
             )
-        )
-        updated
+        ).isSuccess
+        if (ok) updated else null
     }
 
     suspend fun deleteAttachment(attachmentId: String) = withContext(Dispatchers.IO) {
@@ -568,6 +602,8 @@ class VaultRepository(private val context: Context) {
         val previous = current.lifecycles.firstOrNull { it.id == lifecycleId } ?: return@withContext null
         val today = DateUtilsIst.todayIso()
         val now = DateUtilsIst.nowIso()
+        val nextUpdatedAt = nextTs(previous.updatedAtMs)
+        val nextVer = previous.version + 1L
 
         val message: String
         val updatedItem: LifecycleRecord
@@ -577,34 +613,58 @@ class VaultRepository(private val context: Context) {
                 lastCompletedAtIso = now,
                 dueDate = nextDue,
                 doneAtIso = null,
-                lastNotifiedDate = null
+                lastNotifiedDate = null,
+                updatedAtMs = nextUpdatedAt,
+                version = nextVer
             )
             message = "Done! Next reminder on ${DateUtilsIst.formatDisplayDate(nextDue)}"
         } else if (previous.doneAtIso == null) {
-            updatedItem = previous.copy(lastCompletedAtIso = now, doneAtIso = now)
+            updatedItem = previous.copy(
+                lastCompletedAtIso = now,
+                doneAtIso = now,
+                updatedAtMs = nextUpdatedAt,
+                version = nextVer
+            )
             message = "Marked done: ${previous.title}"
         } else {
-            updatedItem = previous.copy(doneAtIso = null, lastNotifiedDate = null)
+            updatedItem = previous.copy(
+                doneAtIso = null,
+                lastNotifiedDate = null,
+                updatedAtMs = nextUpdatedAt,
+                version = nextVer
+            )
             message = "Reopened: ${previous.title}"
         }
 
-        persist(current.copy(lifecycles = current.lifecycles.map { if (it.id == lifecycleId) updatedItem else it }))
-        LifecycleToggleOutcome(previous, message)
+        val ok = persist(
+            current.copy(lifecycles = current.lifecycles.map { if (it.id == lifecycleId) updatedItem else it })
+        ).isSuccess
+        if (ok) LifecycleToggleOutcome(previous, message) else null
     }
 
     suspend fun restoreLifecycle(snapshot: LifecycleRecord) = withContext(Dispatchers.IO) {
         val current = _state.value
-        persist(current.copy(lifecycles = current.lifecycles.map { if (it.id == snapshot.id) snapshot else it }))
+        val existing = current.lifecycles.firstOrNull { it.id == snapshot.id }
+        val bumped = snapshot.copy(
+            updatedAtMs = nextTs(maxOf(snapshot.updatedAtMs, existing?.updatedAtMs ?: 0L)),
+            version = maxOf(snapshot.version, existing?.version ?: 0L) + 1L
+        )
+        persist(current.copy(lifecycles = current.lifecycles.map { if (it.id == snapshot.id) bumped else it }))
     }
 
     suspend fun markLifecyclesNotified(ids: List<String>, dateIso: String) = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext
         val idSet = ids.toSet()
         val current = _state.value
+        val nowMs = System.currentTimeMillis()
         persist(
             current.copy(
                 lifecycles = current.lifecycles.map { lc ->
-                    if (lc.id in idSet) lc.copy(lastNotifiedDate = dateIso) else lc
+                    if (lc.id in idSet) lc.copy(
+                        lastNotifiedDate = dateIso,
+                        updatedAtMs = nextTs(lc.updatedAtMs, nowMs),
+                        version = lc.version + 1L
+                    ) else lc
                 }
             )
         )
@@ -614,11 +674,16 @@ class VaultRepository(private val context: Context) {
 
     suspend fun saveAnalyzedProduct(record: AnalyzedProductRecord, learnedHint: String? = null) = withContext(Dispatchers.IO) {
         val current = _state.value
+        val existing = current.analyzedProducts.firstOrNull { it.id == record.id }
+        val stampedRecord = record.copy(
+            updatedAtMs = nextTs(maxOf(record.updatedAtMs, existing?.updatedAtMs ?: 0L)),
+            version = maxOf(record.version, existing?.version ?: 0L) + if (existing != null) 1L else 0L
+        )
         val existingIdx = current.analyzedProducts.indexOfFirst { it.id == record.id }
         val updatedProducts = if (existingIdx >= 0) {
-            current.analyzedProducts.toMutableList().apply { set(existingIdx, record) }
+            current.analyzedProducts.toMutableList().apply { set(existingIdx, stampedRecord) }
         } else {
-            listOf(record) + current.analyzedProducts
+            listOf(stampedRecord) + current.analyzedProducts
         }
         val prevProfile = current.usageProfile
         val nextHints = buildList {
@@ -631,14 +696,21 @@ class VaultRepository(private val context: Context) {
             analyzedCategories = nextCategories,
             lastUpdatedIso = DateUtilsIst.nowIso()
         )
-        persist(current.copy(analyzedProducts = updatedProducts, usageProfile = nextProfile))
+        persist(
+            current.copy(
+                analyzedProducts = updatedProducts,
+                usageProfile = nextProfile,
+                profileUpdatedAtMs = nextTs(current.profileUpdatedAtMs),
+                profileVersion = current.profileVersion + 1L
+            )
+        )
     }
 
     suspend fun deleteAnalyzedProduct(productId: String) = withContext(Dispatchers.IO) {
         val current = _state.value
         val target = current.analyzedProducts.firstOrNull { it.id == productId }
         val newTombs = if (target != null) {
-            val ts = maxOf(System.currentTimeMillis(), target.updatedAtMs + 1L)
+            val ts = nextTs(target.updatedAtMs)
             current.tombstones.filterNot {
                 it.collection == VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS && it.id == productId
             } + TombstoneEntry(VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, target.id, ts, ts, target.version + 1L)
@@ -654,11 +726,14 @@ class VaultRepository(private val context: Context) {
     suspend fun toggleAnalyzerTaskToday(productId: String, taskId: String): Boolean = withContext(Dispatchers.IO) {
         val today = DateUtilsIst.todayIso()
         val current = _state.value
+        val nowMs = System.currentTimeMillis()
         var markedDone = false
         val updatedProducts = current.analyzedProducts.map { prod ->
             if (prod.id != productId) prod
             else prod.copy(
                 lastCheckInDate = today,
+                updatedAtMs = nextTs(prod.updatedAtMs, nowMs),
+                version = prod.version + 1L,
                 dailyPlan = prod.dailyPlan.map { t ->
                     if (t.id != taskId) t
                     else if (today in t.completedDates) {
@@ -685,7 +760,9 @@ class VaultRepository(private val context: Context) {
                     totalCheckIns = nextCheckIns,
                     usageIntensity = intensity,
                     lastUpdatedIso = DateUtilsIst.nowIso()
-                )
+                ),
+                profileUpdatedAtMs = nextTs(current.profileUpdatedAtMs, nowMs),
+                profileVersion = current.profileVersion + 1L
             )
         )
         markedDone
@@ -693,9 +770,12 @@ class VaultRepository(private val context: Context) {
 
     suspend fun skipAnalyzerTaskToday(productId: String, taskId: String) = withContext(Dispatchers.IO) {
         val current = _state.value
+        val nowMs = System.currentTimeMillis()
         val updatedProducts = current.analyzedProducts.map { prod ->
             if (prod.id != productId) prod
             else prod.copy(
+                updatedAtMs = nextTs(prod.updatedAtMs, nowMs),
+                version = prod.version + 1L,
                 dailyPlan = prod.dailyPlan.map { t ->
                     if (t.id != taskId) t else t.copy(skippedCount = t.skippedCount + 1)
                 }
@@ -708,18 +788,25 @@ class VaultRepository(private val context: Context) {
                 usageProfile = prevProf.copy(
                     totalSkips = prevProf.totalSkips + 1,
                     lastUpdatedIso = DateUtilsIst.nowIso()
-                )
+                ),
+                profileUpdatedAtMs = nextTs(current.profileUpdatedAtMs, nowMs),
+                profileVersion = current.profileVersion + 1L
             )
         )
     }
 
     suspend fun markAssetLifecycleAlert(assetId: String, milestonePercent: Int) = withContext(Dispatchers.IO) {
         val current = _state.value
+        val nowMs = System.currentTimeMillis()
         persist(
             current.copy(
                 assets = current.assets.map { a ->
                     if (a.id == assetId && milestonePercent > a.lastLifecycleAlertPercent) {
-                        a.copy(lastLifecycleAlertPercent = milestonePercent)
+                        a.copy(
+                            lastLifecycleAlertPercent = milestonePercent,
+                            updatedAtMs = nextTs(a.updatedAtMs, nowMs),
+                            version = a.version + 1L
+                        )
                     } else a
                 }
             )
@@ -729,13 +816,16 @@ class VaultRepository(private val context: Context) {
     suspend fun markAnalyzedProductAlert(productId: String, milestonePercent: Int, dailyNudgeDate: String? = null) =
         withContext(Dispatchers.IO) {
             val current = _state.value
+            val nowMs = System.currentTimeMillis()
             persist(
                 current.copy(
                     analyzedProducts = current.analyzedProducts.map { p ->
                         if (p.id != productId) p
                         else p.copy(
                             lastLifecycleAlertPercent = maxOf(p.lastLifecycleAlertPercent, milestonePercent),
-                            lastDailyNudgeDate = dailyNudgeDate ?: p.lastDailyNudgeDate
+                            lastDailyNudgeDate = dailyNudgeDate ?: p.lastDailyNudgeDate,
+                            updatedAtMs = nextTs(p.updatedAtMs, nowMs),
+                            version = p.version + 1L
                         )
                     }
                 )
@@ -744,7 +834,13 @@ class VaultRepository(private val context: Context) {
 
     suspend fun updateProfile(transform: (UserProfile) -> UserProfile) = withContext(Dispatchers.IO) {
         val current = _state.value
-        persist(current.copy(profile = transform(current.profile)))
+        persist(
+            current.copy(
+                profile = transform(current.profile),
+                profileUpdatedAtMs = nextTs(current.profileUpdatedAtMs),
+                profileVersion = current.profileVersion + 1L
+            )
+        )
     }
 
     suspend fun replaceAllState(next: VaultState) = withContext(Dispatchers.IO) {

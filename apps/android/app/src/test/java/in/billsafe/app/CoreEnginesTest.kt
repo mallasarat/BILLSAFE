@@ -19,7 +19,7 @@ import `in`.billsafe.app.core.TombstoneEntry
 import `in`.billsafe.app.core.UsagePatternProfile
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.core.WarrantyStatus
-import `in`.billsafe.app.data.FirebaseSyncClient
+import `in`.billsafe.app.data.AmplifySyncClient
 import `in`.billsafe.app.data.GeminiAnalyzerService
 import `in`.billsafe.app.data.VaultFileStorage
 import `in`.billsafe.app.data.VaultV2SyncLogic
@@ -312,18 +312,21 @@ class CoreEnginesTest {
     }
 
     @Test
-    fun firebaseStoragePathMatchesRulesConvention() {
-        val clean = FirebaseSyncClient.sanitizeStorageFileName("My AC Tax Invoice (Final)!.PDF")
+    fun amplifyStoragePathMatchesPrivateConvention() {
+        val clean = AmplifySyncClient.sanitizeStorageFileName("My AC Tax Invoice (Final)!.PDF")
         assertEquals("my-ac-tax-invoice-final.pdf", clean)
 
-        val path = FirebaseSyncClient.buildStorageObjectPath(
-            userId = "user-123",
+        val path = AmplifySyncClient.buildStorageObjectPath(
+            identityId = "ap-south-1:user-123",
             assetId = "asset-abc",
             attachmentId = "att-xyz",
             fileName = "Receipt #1.webp"
         )
-        assertEquals("billsafe-vault/user-123/asset-abc/att-xyz-receipt-1.webp", path)
-        assertTrue(path.startsWith("billsafe-vault/user-123/"))
+        assertEquals("private/ap-south-1:user-123/asset-abc/att-xyz-receipt-1.webp", path)
+        assertTrue(path.startsWith("private/ap-south-1:user-123/"))
+        assertTrue(AmplifySyncClient.isAllowedMimeType("application/pdf"))
+        assertTrue(AmplifySyncClient.isAllowedMimeType("image/webp"))
+        assertFalse(AmplifySyncClient.isAllowedMimeType("application/x-msdownload"))
     }
 
     @Test
@@ -410,7 +413,7 @@ class CoreEnginesTest {
         assertEquals("asset-1", winningTombs.first().id)
         assertEquals(setOf("asset-1"), localWins)
 
-        // CSPRNG token matches Firestore rule regex
+        // CSPRNG token matches inbound email token regex
         val token = VaultV2SyncLogic.generateInboundToken()
         assertTrue(Regex("^bs-[0-9a-f]{32}$").matches(token))
     }
@@ -516,5 +519,74 @@ class CoreEnginesTest {
             nowMs = 1760000000000L
         )
         assertEquals(2, corrupt.warnings.size)
+    }
+
+    @Test
+    fun syncReliabilityHandlesOfflineEditsReplacedWarrantyTombstonesProfileLwwAndFailedSaves() {
+        // 1. Offline edit on Android (bumped updatedAtMs + version) beats stale web copy
+        assertTrue(
+            VaultV2SyncLogic.compareRecordVersions(
+                localUpdatedAtMs = 5_000L,
+                localVersion = 2L,
+                localDeleted = false,
+                remoteUpdatedAtMs = 4_000L,
+                remoteVersion = 2L,
+                remoteDeleted = false
+            ) > 0
+        )
+        // Same timestamp, deleted tombstone beats active record
+        assertTrue(
+            VaultV2SyncLogic.compareRecordVersions(
+                localUpdatedAtMs = 5_000L,
+                localVersion = 2L,
+                localDeleted = true,
+                remoteUpdatedAtMs = 5_000L,
+                remoteVersion = 2L,
+                remoteDeleted = false
+            ) > 0
+        )
+
+        // 2. Replaced warranty lifecycle tombstone prevents resurrection while new lifecycle pushes
+        val oldWarrantyTomb = TombstoneEntry(
+            collection = VaultV2SyncLogic.SUB_LIFECYCLES,
+            id = "lc-old-warranty",
+            updatedAtMs = 9_000L,
+            deletedAtMs = 9_000L,
+            version = 2L
+        )
+        val (activeLcs, winningTombs, localWins) = VaultV2SyncLogic.mergeByMeta(
+            collection = VaultV2SyncLogic.SUB_LIFECYCLES,
+            localActive = mapOf("lc-new-warranty" to (9_000L to 1L)),
+            localTombstones = listOf(oldWarrantyTomb),
+            remoteDocs = mapOf("lc-old-warranty" to Triple(8_000L, 1L, null))
+        )
+        assertEquals(setOf("lc-new-warranty"), activeLcs)
+        assertEquals(listOf("lc-old-warranty"), winningTombs.map { it.id })
+        assertEquals(setOf("lc-new-warranty", "lc-old-warranty"), localWins)
+
+        // 3. Profile LWW: newer local profile beats stale remote profile
+        assertTrue(
+            VaultV2SyncLogic.compareRecordVersions(
+                localUpdatedAtMs = 12_000L,
+                localVersion = 3L,
+                localDeleted = false,
+                remoteUpdatedAtMs = 10_000L,
+                remoteVersion = 2L,
+                remoteDeleted = false
+            ) > 0
+        )
+
+        // 4. Failed disk write leaves previous backup untouched and returns failure
+        val dir = createTempDirectory("billsafe-save-fail").toFile()
+        try {
+            val backupFile = File(dir, "billsafe_vault.json.bak")
+            backupFile.writeText("""{"lastUpdatedIso":"2026-12-01T00:00:00Z"}""")
+            val unreadableDirTarget = File(dir, "vault_as_dir").apply { mkdirs() }
+            val result = VaultFileStorage.writeAtomicWithBackup(unreadableDirTarget, backupFile, "{}")
+            assertTrue(result.isFailure)
+            assertEquals("""{"lastUpdatedIso":"2026-12-01T00:00:00Z"}""", backupFile.readText())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

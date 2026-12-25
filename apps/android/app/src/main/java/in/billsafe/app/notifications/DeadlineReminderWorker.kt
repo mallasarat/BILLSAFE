@@ -13,6 +13,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -20,9 +22,93 @@ import `in`.billsafe.app.BillSafeApp
 import `in`.billsafe.app.MainActivity
 import `in`.billsafe.app.R
 import `in`.billsafe.app.core.DateUtilsIst
-import `in`.billsafe.app.core.LifespanEngine
 import `in`.billsafe.app.core.LifecycleKind
+import `in`.billsafe.app.core.LifecycleRecord
+import `in`.billsafe.app.core.LifespanEngine
+import java.time.Duration
+import java.time.Instant
+import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
+
+data class PlannedLocalReminder(
+    val lifecycle: LifecycleRecord,
+    val daysLeft: Long,
+    val dedupeKey: String
+)
+
+/**
+ * Pure Kotlin IST reminder planning & scheduling logic matching `packages/core/src/reminders.ts`.
+ * Kept Android-free so JUnit tests verify IST rollover and duplicate suppression directly.
+ */
+object ReminderScheduler {
+    const val MAX_STORED_DEDUPE_KEYS = 400
+    const val DEFAULT_TARGET_HOUR_IST = 9
+    const val DEFAULT_TARGET_MINUTE_IST = 0
+
+    fun todayIst(now: Instant): String = now.atZone(DateUtilsIst.IST_ZONE).toLocalDate().toString()
+
+    fun buildDedupeKey(
+        uid: String?,
+        lifecycleId: String,
+        kind: LifecycleKind,
+        dateIst: String,
+        daysLeft: Long
+    ): String {
+        val safeUid = uid?.takeIf { it.isNotBlank() } ?: "local"
+        return "$safeUid:$lifecycleId:${kind.name.lowercase()}:local_push:$dateIst:$daysLeft"
+    }
+
+    /** Returns the positive delay (in ms) until the next occurrence of targetHourIst:targetMinuteIst in IST. */
+    fun computeInitialDelayToIstMs(
+        now: Instant,
+        targetHourIst: Int = DEFAULT_TARGET_HOUR_IST,
+        targetMinuteIst: Int = DEFAULT_TARGET_MINUTE_IST
+    ): Long {
+        val nowIst: ZonedDateTime = now.atZone(DateUtilsIst.IST_ZONE)
+        var next = nowIst.toLocalDate().atTime(targetHourIst, targetMinuteIst).atZone(DateUtilsIst.IST_ZONE)
+        if (!next.isAfter(nowIst)) {
+            next = next.plusDays(1)
+        }
+        return Duration.between(nowIst, next).toMillis().coerceAtLeast(60_000L)
+    }
+
+    fun planDueLifecycles(
+        uid: String?,
+        lifecycles: List<LifecycleRecord>,
+        sentDedupeKeys: Set<String>,
+        todayIst: String,
+        defaultRemindDays: List<Int> = listOf(30, 7, 1),
+        overdueGraceDays: Long = 7L,
+        maxItems: Int = 3
+    ): List<PlannedLocalReminder> {
+        return lifecycles
+            .filter { it.doneAtIso == null && it.lastNotifiedDate != todayIst && it.dueDate.length >= 10 }
+            .mapNotNull { lc ->
+                val days = DateUtilsIst.diffDays(todayIst, lc.dueDate)
+                val remindDays = if (lc.remindDays.isNotEmpty()) lc.remindDays else defaultRemindDays
+                val shouldNotify = when {
+                    days < 0L -> days >= -overdueGraceDays
+                    days == 0L -> true
+                    days <= 60L -> days.toInt() in remindDays
+                    else -> false
+                }
+                if (!shouldNotify) return@mapNotNull null
+                val key = buildDedupeKey(uid, lc.id, lc.kind, todayIst, days)
+                if (key in sentDedupeKeys) return@mapNotNull null
+                PlannedLocalReminder(lifecycle = lc, daysLeft = days, dedupeKey = key)
+            }
+            .sortedWith(compareBy<PlannedLocalReminder> { it.daysLeft }.thenBy { it.lifecycle.title })
+            .take(maxItems)
+    }
+
+    fun trimDedupeKeys(existing: List<String>, added: List<String>, maxKeys: Int = MAX_STORED_DEDUPE_KEYS): List<String> {
+        val ordered = LinkedHashSet<String>()
+        existing.forEach { if (it.isNotBlank()) ordered.add(it) }
+        added.forEach { if (it.isNotBlank()) ordered.add(it) }
+        val all = ordered.toList()
+        return if (all.size > maxKeys) all.takeLast(maxKeys) else all
+    }
+}
 
 class DeadlineReminderWorker(
     appContext: Context,
@@ -36,27 +122,26 @@ class DeadlineReminderWorker(
         if (!hasNotificationPermission(applicationContext)) return Result.success()
 
         ensureChannel(applicationContext)
-        val today = DateUtilsIst.todayIso()
+        val today = ReminderScheduler.todayIst(Instant.now())
+        val uid = state.ownerUid
         val pi = openAppIntent(applicationContext)
         val manager = NotificationManagerCompat.from(applicationContext)
+        val sentKeys = loadSentDedupeKeys(applicationContext)
+        val newlySentKeys = mutableListOf<String>()
 
-        // 1. Bill & Warranty fading alerts (60, 30, 14, 7, 1 days + extended warranty cutoff + overdue up to 7d)
-        val dueNow = state.lifecycles
-            .filter { it.doneAtIso == null && it.lastNotifiedDate != today }
-            .map { it to DateUtilsIst.diffDays(today, it.dueDate) }
-            .filter { (lc, days) ->
-                when {
-                    days < 0L -> days >= -7L
-                    days == 0L -> true
-                    days <= 60L -> days.toInt() in lc.remindDays
-                    else -> false
-                }
-            }
-            .sortedBy { it.second }
-            .take(3)
+        // 1. Bill & Warranty alerts using IST date + deterministic dedupeKey ledger
+        val dueNow = ReminderScheduler.planDueLifecycles(
+            uid = uid,
+            lifecycles = state.lifecycles,
+            sentDedupeKeys = sentKeys,
+            todayIst = today,
+            defaultRemindDays = state.profile.defaultRemindDays
+        )
 
         val notifiedLifecycleIds = mutableListOf<String>()
-        dueNow.forEach { (lc, daysLeft) ->
+        dueNow.forEach { planned ->
+            val lc = planned.lifecycle
+            val daysLeft = planned.daysLeft
             val (title, body) = when (lc.kind) {
                 LifecycleKind.WARRANTY -> when {
                     daysLeft < 0L -> "Warranty ended ${-daysLeft}d ago" to "${lc.title} — save bill for paid service quotes."
@@ -76,8 +161,10 @@ class DeadlineReminderWorker(
                     else -> "BillSafe · Due in ${daysLeft}d" to lc.title
                 }
             }
-            notify(manager, lc.id.hashCode(), title, body, pi)
-            notifiedLifecycleIds += lc.id
+            if (notify(manager, lc.id.hashCode(), title, body, pi)) {
+                notifiedLifecycleIds += lc.id
+                newlySentKeys += planned.dedupeKey
+            }
         }
         if (notifiedLifecycleIds.isNotEmpty()) {
             repo.markLifecyclesNotified(notifiedLifecycleIds, today)
@@ -85,6 +172,7 @@ class DeadlineReminderWorker(
 
         // 2. Bill asset lifespan completion alerts (75%, 85%, 95% — warns BEFORE expiry)
         val milestones = listOf(75, 85, 95)
+        val safeUid = uid?.takeIf { it.isNotBlank() } ?: "local"
         state.assets
             .filter { !it.purchaseDate.isNullOrBlank() && it.expectedLifespanMonths > 0 }
             .forEach { asset ->
@@ -95,14 +183,17 @@ class DeadlineReminderWorker(
                     todayIso = today
                 )
                 val hit = milestones.lastOrNull { health.lifespanUsedPercent >= it } ?: 0
-                if (hit > asset.lastLifecycleAlertPercent) {
+                val key = "asset-life:$safeUid:${asset.id}:$hit"
+                if (hit > asset.lastLifecycleAlertPercent && key !in sentKeys) {
                     val title = if (hit >= 95) "${asset.name} nearly complete" else "${asset.name} at ${hit}% life"
                     val body = when {
                         hit >= 95 -> "Estimated life is almost used up (~${health.remainingMonths} mo left). Plan replacement or inspect it."
                         else -> "Nearing completion (~${health.remainingMonths} mo left). Schedule a manual checkup to stretch its life."
                     }
-                    notify(manager, ("asset-life-" + asset.id).hashCode(), title, body, pi)
-                    repo.markAssetLifecycleAlert(asset.id, hit)
+                    if (notify(manager, ("asset-life-" + asset.id).hashCode(), title, body, pi)) {
+                        newlySentKeys += key
+                        repo.markAssetLifecycleAlert(asset.id, hit)
+                    }
                 }
             }
 
@@ -111,11 +202,14 @@ class DeadlineReminderWorker(
         val nudgeProductIds = mutableListOf<String>()
         state.analyzedProducts.forEach { prod ->
             val hit = milestones.lastOrNull { prod.lifeUsedPercent >= it } ?: 0
-            if (hit > prod.lastLifecycleAlertPercent) {
+            val lifeKey = "anl-life:$safeUid:${prod.id}:$hit"
+            if (hit > prod.lastLifecycleAlertPercent && lifeKey !in sentKeys) {
                 val title = if (hit >= 95) "${prod.productName} almost complete" else "${prod.productName} at ${hit}% life"
                 val body = "~${prod.estimatedRemainingDays} days left based on your usage. Check it now or refresh your Analyzer plan."
-                notify(manager, ("anl-life-" + prod.id).hashCode(), title, body, pi)
-                repo.markAnalyzedProductAlert(prod.id, hit)
+                if (notify(manager, ("anl-life-" + prod.id).hashCode(), title, body, pi)) {
+                    newlySentKeys += lifeKey
+                    repo.markAnalyzedProductAlert(prod.id, hit)
+                }
             }
 
             val dueTodayCount = prod.dailyPlan.count {
@@ -127,18 +221,25 @@ class DeadlineReminderWorker(
             }
         }
 
-        // 4. Consolidated gentle daily tracker nudge (max 1 notification per day)
-        if (pendingDailyTasks > 0) {
+        // 4. Consolidated gentle daily tracker nudge (max 1 notification per IST day)
+        val dailyNudgeKey = "daily-nudge:$safeUid:$today"
+        if (pendingDailyTasks > 0 && dailyNudgeKey !in sentKeys) {
             val summary = if (nudgeProductIds.size == 1) {
                 val only = state.analyzedProducts.first { it.id == nudgeProductIds.first() }
                 "$pendingDailyTasks quick care step(s) for ${only.productName} today."
             } else {
                 "$pendingDailyTasks quick care steps across ${nudgeProductIds.size} daily products."
             }
-            notify(manager, DAILY_NUDGE_ID, "Daily care plan ready", summary, pi)
-            nudgeProductIds.forEach { pid ->
-                repo.markAnalyzedProductAlert(pid, milestonePercent = 0, dailyNudgeDate = today)
+            if (notify(manager, DAILY_NUDGE_ID, "Daily care plan ready", summary, pi)) {
+                newlySentKeys += dailyNudgeKey
+                nudgeProductIds.forEach { pid ->
+                    repo.markAnalyzedProductAlert(pid, milestonePercent = 0, dailyNudgeDate = today)
+                }
             }
+        }
+
+        if (newlySentKeys.isNotEmpty()) {
+            saveSentDedupeKeys(applicationContext, sentKeys.toList(), newlySentKeys)
         }
 
         return Result.success()
@@ -150,7 +251,7 @@ class DeadlineReminderWorker(
         title: String,
         body: String,
         pi: PendingIntent
-    ) {
+    ): Boolean {
         val notif = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(title)
@@ -164,19 +265,39 @@ class DeadlineReminderWorker(
             ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
         }
-        try {
+        return try {
             manager.notify(id, notif)
+            true
         } catch (_: SecurityException) {
             // Permission revoked between check and notify
+            false
         }
     }
 
     companion object {
         const val CHANNEL_ID = "billsafe_deadlines"
         private const val WORK_NAME = "billsafe_daily_deadlines"
+        private const val IMMEDIATE_WORK_NAME = "billsafe_deadlines_now"
         private const val DAILY_NUDGE_ID = 9001
+        private const val DEDUPE_PREFS = "billsafe_reminder_dedupe_v1"
+        private const val DEDUPE_KEY_LIST = "sent_keys"
+
+        private fun loadSentDedupeKeys(context: Context): Set<String> {
+            val prefs = context.getSharedPreferences(DEDUPE_PREFS, Context.MODE_PRIVATE)
+            val raw = prefs.getString(DEDUPE_KEY_LIST, null).orEmpty()
+            if (raw.isBlank()) return emptySet()
+            return raw.lineSequence().filter { it.isNotBlank() }.toSet()
+        }
+
+        private fun saveSentDedupeKeys(context: Context, existing: List<String>, added: List<String>) {
+            val trimmed = ReminderScheduler.trimDedupeKeys(existing, added)
+            context.getSharedPreferences(DEDUPE_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(DEDUPE_KEY_LIST, trimmed.joinToString("\n"))
+                .apply()
+        }
 
         fun hasNotificationPermission(context: Context): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -235,11 +356,23 @@ class DeadlineReminderWorker(
         }
 
         fun schedule(context: Context) {
-            val work = PeriodicWorkRequestBuilder<DeadlineReminderWorker>(12, TimeUnit.HOURS).build()
+            val initialDelayMs = ReminderScheduler.computeInitialDelayToIstMs(Instant.now())
+            val work = PeriodicWorkRequestBuilder<DeadlineReminderWorker>(12, TimeUnit.HOURS)
+                .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
+                .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
                 ExistingPeriodicWorkPolicy.UPDATE,
                 work
+            )
+        }
+
+        fun enqueueImmediateCheck(context: Context) {
+            val req = OneTimeWorkRequestBuilder<DeadlineReminderWorker>().build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                IMMEDIATE_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                req
             )
         }
 

@@ -10,8 +10,10 @@ Scan or upload bills, track warranties & Day-300 extended-cover cutoffs in IST, 
 
 ```text
 apps/android/          Native Android app (Kotlin + Jetpack Compose + Material 3)
-                       Firebase Auth/Firestore/Storage, R8 release shrinking,
-                       device app lock, Hindi/Telugu strings & local crash reporter
+                       AWS Amplify Gen 2 (Cognito Email Auth, AppSync + DynamoDB, S3),
+                       local-first vault, R8 release shrinking, device app lock,
+                       Hindi/Telugu strings & local crash reporter
+amplify/               AWS Amplify Gen 2 backend (free-tier tuned, ap-south-1 Mumbai)
 apps/email-worker/     Cloudflare Email Worker (@in.billsafe.in) using postal-mime
                        (PDF/image extraction, Gmail verification capture, HMAC ingest)
 packages/core/         @billsafe/core — Shared TypeScript engines, design tokens & Vitest
@@ -19,16 +21,16 @@ packages/core/data/    Single source of truth JSON synced into Android assets:
                        - brandGuides.json (16 Indian brand warranty & escalation guides)
                        - cpa2019Rules.json (CPA 2019 slabs, filing fees & escalation steps)
 scripts/               sync-shared-data.mjs (syncs JSON -> generated TS + Android assets)
-tests/                 Firestore Security Rules emulator tests
-.github/workflows/     CI: shared-data drift check, typecheck, core tests, build & rules tests
+.github/workflows/     CI: shared-data drift check, typecheck, core tests, build & Amplify typecheck
 ```
 
 ---
 
 ## Prerequisites
 
-- **Android Studio** (bundles JBR / Java 25 for Gradle and Firebase Emulator rule tests)
-- **Node.js** `>= 20` (for shared data sync, `@billsafe/core`, `@billsafe/email-worker`, and Firestore rule tests)
+- **Android Studio** (bundles JBR / Java 25 for Gradle)
+- **Node.js** `>= 20` (for shared data sync, `@billsafe/core`, `@billsafe/email-worker`, and Amplify Gen 2)
+- **AWS CLI v2** (optional, required only to deploy `amplify/` and generate `amplify_outputs.json`)
 
 ---
 
@@ -42,8 +44,8 @@ cd apps/android
 .\gradlew.bat assembleRelease   # R8 minify + resource shrinking enabled
 ```
 
-- Firebase project: `direct-icon-tds98` (Auth, named Cloud Firestore database, Storage).
-- Security rules live in `apps/android/firestore.rules` and `apps/android/storage.rules`.
+- Cloud backend: **AWS Amplify Gen 2** (see [`amplify/README.md`](amplify/README.md)).
+- The app runs cleanly offline/local-first if `apps/android/app/src/main/res/raw/amplify_outputs.json` is not present.
 - Local crash summaries are written to app-private `last_crash.log` (PII-redacted, excluded from backups).
 
 ---
@@ -68,9 +70,9 @@ npm run check:shared-data
 ```bash
 npm run check:shared-data   # verify Android assets match packages/core/data/
 npm run typecheck           # core + email-worker TypeScript check
+npm run typecheck:amplify   # Amplify Gen 2 backend TypeScript check
 npm test                    # @billsafe/core Vitest unit tests
 npm run build               # core + email-worker build
-npm run test:rules          # Firestore Security Rules suite via local Emulator
 ```
 
 ---

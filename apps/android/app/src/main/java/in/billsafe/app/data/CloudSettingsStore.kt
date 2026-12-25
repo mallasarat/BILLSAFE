@@ -20,7 +20,8 @@ data class CloudConfigUiState(
     val syncStatusMessage: String? = null,
     val pendingRemoteDeleteCount: Int = 0,
     val appLockEnabled: Boolean = false,
-    val preferredLanguage: String = "en"
+    val preferredLanguage: String = "en",
+    val cloudConfigured: Boolean = false
 ) {
     val hasGeminiKey: Boolean get() = geminiApiKey.isNotBlank()
     val isSignedIn: Boolean get() = !userId.isNullOrBlank()
@@ -93,9 +94,9 @@ class CloudSettingsStore(context: Context) {
 
     fun readState(isSyncing: Boolean = false, syncStatusMessage: String? = null): CloudConfigUiState {
         val effectiveGemini = readDecryptedGeminiKey()
-        val fbUser = FirebaseSyncClient.currentUser()
-        val effectiveUid = fbUser?.uid ?: prefs.getString(KEY_USER_ID, null)?.takeIf { it.isNotBlank() }
-        val effectiveIdentifier = fbUser?.identifier
+        val cloudUser = AmplifySyncClient.currentUser()
+        val effectiveUid = cloudUser?.uid ?: prefs.getString(KEY_USER_ID, null)?.takeIf { it.isNotBlank() }
+        val effectiveIdentifier = cloudUser?.identifier
             ?: prefs.getString(KEY_USER_IDENTIFIER, null)?.takeIf { it.isNotBlank() }
 
         return CloudConfigUiState(
@@ -108,7 +109,8 @@ class CloudSettingsStore(context: Context) {
             syncStatusMessage = syncStatusMessage,
             pendingRemoteDeleteCount = getPendingRemoteDeletes().size,
             appLockEnabled = prefs.getBoolean(KEY_APP_LOCK_ENABLED, false),
-            preferredLanguage = prefs.getString(KEY_PREFERRED_LANG, "en") ?: "en"
+            preferredLanguage = prefs.getString(KEY_PREFERRED_LANG, "en") ?: "en",
+            cloudConfigured = AmplifySyncClient.isConfigured()
         )
     }
 
@@ -141,7 +143,7 @@ class CloudSettingsStore(context: Context) {
 
     fun getEffectiveGeminiKey(): String = readDecryptedGeminiKey()
 
-    fun getUserId(): String = FirebaseSyncClient.currentUser()?.uid
+    fun getUserId(): String = AmplifySyncClient.currentUser()?.uid
         ?: prefs.getString(KEY_USER_ID, "").orEmpty()
 
     fun saveGeminiApiKey(key: String) {
@@ -159,7 +161,7 @@ class CloudSettingsStore(context: Context) {
         }
     }
 
-    fun saveUserCache(user: FirebaseUserInfo) {
+    fun saveUserCache(user: CloudUserInfo) {
         prefs.edit()
             .putString(KEY_USER_ID, user.uid)
             .putString(KEY_USER_IDENTIFIER, user.identifier)
@@ -200,9 +202,9 @@ class CloudSettingsStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "billsafe_cloud_settings"
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
-        private const val KEY_USER_ID = "firebase_user_id"
-        private const val KEY_USER_IDENTIFIER = "firebase_user_identifier"
-        private const val KEY_LAST_SYNC_ISO = "firebase_last_sync_iso"
+        private const val KEY_USER_ID = "cloud_user_id"
+        private const val KEY_USER_IDENTIFIER = "cloud_user_identifier"
+        private const val KEY_LAST_SYNC_ISO = "cloud_last_sync_iso"
         private const val KEY_PENDING_REMOTE_DELETES = "pending_remote_storage_deletes"
         private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
         private const val KEY_PREFERRED_LANG = "preferred_language"
