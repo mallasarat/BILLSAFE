@@ -2,9 +2,6 @@ package `in`.billsafe.app.data
 
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.firestore
 import `in`.billsafe.app.core.AnalyzerAnswer
 import `in`.billsafe.app.core.AnalyzerDailyTask
 import `in`.billsafe.app.core.AnalyzedProductRecord
@@ -25,7 +22,6 @@ import `in`.billsafe.app.core.UsagePatternProfile
 import `in`.billsafe.app.core.UserProfile
 import `in`.billsafe.app.core.VaultState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -456,26 +452,24 @@ sealed class V2SyncResult {
         val ownerIsolated: Boolean = false
     ) : V2SyncResult()
 
-    data object RulesPendingFallback : V2SyncResult()
     data class Failure(val message: String) : V2SyncResult()
 }
 
 /**
- * Firestore v2 per-record sync engine under `users/{uid}/`.
- * - Shares identical schema & conflict resolution with Web (`@billsafe/core/vaultSchema.ts`).
- * - Never deletes or overwrites legacy `vault_states` or `web_vault_states` documents during migration.
+ * Cloudflare D1 v2 per-record sync engine (authenticated by Firebase Auth ID token).
+ * - Shares identical schema & LWW + tombstone conflict resolution with Web (`@billsafe/core/vaultSchema.ts`).
  * - Guards against cross-user local data uploads.
  */
 object VaultV2SyncEngine {
-    private const val MAX_BATCH_OPS = 420
-    private fun db() = Firebase.firestore(FirebaseSyncClient.DATABASE_ID)
-
     suspend fun syncVault(localState: VaultState): V2SyncResult = withContext(Dispatchers.IO) {
         val user = Firebase.auth.currentUser
             ?: return@withContext V2SyncResult.Failure("Please sign in to sync your vault.")
         val uid = user.uid
         val nowMs = System.currentTimeMillis()
         val nowIso = DateUtilsIst.nowIso()
+
+        val idToken = FirebaseSyncClient.getIdToken(false)
+            ?: return@withContext V2SyncResult.Failure("Could not verify your Firebase Auth session.")
 
         val guard = VaultV2SyncLogic.checkOwnerGuard(
             localOwnerUid = localState.ownerUid,
@@ -490,68 +484,16 @@ object VaultV2SyncEngine {
         }
 
         try {
-            val firestore = db()
-            val profileRef = firestore.collection(VaultV2SyncLogic.COL_USERS).document(uid)
-            val profileSnap = profileRef.get().await()
+            val remote = CloudflareSyncClient.fetchVault(idToken).getOrThrow()
 
-            if (!profileSnap.exists()) {
-                // First v2 sync for this user -> check if legacy docs exist (without touching them).
-                val androidLegacy = firestore.collection(FirebaseSyncClient.COLLECTION_VAULT_STATES).document(uid).get().await()
-                val webLegacy = firestore.collection(FirebaseSyncClient.COLLECTION_WEB_VAULT_STATES).document(uid).get().await()
+            val remoteProfileMap = remote.profile
+            val remoteAssets = remote.assets
+            val remoteAtts = remote.attachments
+            val remoteLcs = remote.lifecycles
+            val remoteClaims = remote.claims
+            val remoteProds = remote.analyzedProducts
 
-                val androidJson = if (androidLegacy.exists()) androidLegacy.getString("stateJson") else null
-                val webJson = if (webLegacy.exists()) webLegacy.getString("stateJson") else null
-                val migration = VaultV2SyncLogic.parseAndMergeLegacyJson(
-                    uid = uid,
-                    androidStateJson = androidJson,
-                    webStateJson = webJson,
-                    localSeed = safeLocalState,
-                    emailFallback = user.email.orEmpty(),
-                    nowMs = nowMs
-                )
-                val seedState = migration.state
-                val migratedFromLegacy = !androidJson.isNullOrBlank() || !webJson.isNullOrBlank()
-
-                // Write profile + current records under users/{uid}/ in batches.
-                val initialWrites = mutableListOf<Pair<List<String>, Map<String, Any?>>>()
-                initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid) to profileToMap(seedState, uid, nowMs)
-                seedState.assets.forEach { a ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ASSETS, a.id) to assetToMap(a, uid, nowMs, null)
-                }
-                seedState.attachments.forEach { att ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ATTACHMENTS, att.id) to attachmentToMap(att, uid, nowMs, null)
-                }
-                seedState.lifecycles.forEach { lc ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_LIFECYCLES, lc.id) to lifecycleToMap(lc, uid, nowMs, null)
-                }
-                seedState.claims.forEach { c ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_CLAIMS, c.id) to claimToMap(c, uid, nowMs, null)
-                }
-                seedState.analyzedProducts.forEach { p ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, p.id) to analyzedProductToMap(p, uid, nowMs, null)
-                }
-                commitBatches(firestore, initialWrites)
-                return@withContext V2SyncResult.Success(
-                    mergedState = seedState.copy(lastUpdatedIso = nowIso),
-                    directionLabel = when {
-                        !guard.canUploadLocal -> "Isolated account · initialized v2"
-                        migratedFromLegacy -> "Migrated legacy vault to v2"
-                        else -> "Synced v2 vault"
-                    },
-                    syncedAtIso = nowIso,
-                    ownerIsolated = !guard.canUploadLocal
-                )
-            }
-
-            // Fetch all v2 subcollections under users/{uid}/
-            val remoteProfileMap = profileSnap.data.orEmpty()
-            val remoteAssets = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_ASSETS)
-            val remoteAtts = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_ATTACHMENTS)
-            val remoteLcs = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_LIFECYCLES)
-            val remoteClaims = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_CLAIMS)
-            val remoteProds = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS)
-
-            val pendingWrites = mutableListOf<Pair<List<String>, Map<String, Any?>>>()
+            val pendingMutations = mutableListOf<CloudflareMutation>()
             val nextTombstones = mutableListOf<TombstoneEntry>()
 
             // Merge Assets
@@ -571,11 +513,17 @@ object VaultV2SyncEngine {
                 val tomb = assetMerge.second.firstOrNull { it.id == id }
                 val rec = localAssetMap[id]
                 if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ASSETS, id) to
+                    pendingMutations += CloudflareMutation(
+                        VaultV2SyncLogic.SUB_ASSETS,
+                        id,
                         tombstoneMap(id, uid, tomb, remoteAssets[id])
+                    )
                 } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ASSETS, id) to
+                    pendingMutations += CloudflareMutation(
+                        VaultV2SyncLogic.SUB_ASSETS,
+                        id,
                         assetToMap(rec, uid, nowMs, null)
+                    )
                 }
             }
 
@@ -597,11 +545,17 @@ object VaultV2SyncEngine {
                 val tomb = attMerge.second.firstOrNull { it.id == id }
                 val rec = localAttMap[id]
                 if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ATTACHMENTS, id) to
+                    pendingMutations += CloudflareMutation(
+                        VaultV2SyncLogic.SUB_ATTACHMENTS,
+                        id,
                         tombstoneMap(id, uid, tomb, remoteAtts[id])
+                    )
                 } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ATTACHMENTS, id) to
+                    pendingMutations += CloudflareMutation(
+                        VaultV2SyncLogic.SUB_ATTACHMENTS,
+                        id,
                         attachmentToMap(rec, uid, nowMs, null)
+                    )
                 }
             }
 
@@ -622,11 +576,17 @@ object VaultV2SyncEngine {
                 val tomb = lcMerge.second.firstOrNull { it.id == id }
                 val rec = localLcMap[id]
                 if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_LIFECYCLES, id) to
+                    pendingMutations += CloudflareMutation(
+                        VaultV2SyncLogic.SUB_LIFECYCLES,
+                        id,
                         tombstoneMap(id, uid, tomb, remoteLcs[id])
+                    )
                 } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_LIFECYCLES, id) to
+                    pendingMutations += CloudflareMutation(
+                        VaultV2SyncLogic.SUB_LIFECYCLES,
+                        id,
                         lifecycleToMap(rec, uid, nowMs, null)
+                    )
                 }
             }
 
@@ -647,11 +607,17 @@ object VaultV2SyncEngine {
                 val tomb = claimMerge.second.firstOrNull { it.id == id }
                 val rec = localClaimMap[id]
                 if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_CLAIMS, id) to
+                    pendingMutations += CloudflareMutation(
+                        VaultV2SyncLogic.SUB_CLAIMS,
+                        id,
                         tombstoneMap(id, uid, tomb, remoteClaims[id])
+                    )
                 } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_CLAIMS, id) to
+                    pendingMutations += CloudflareMutation(
+                        VaultV2SyncLogic.SUB_CLAIMS,
+                        id,
                         claimToMap(rec, uid, nowMs, null)
+                    )
                 }
             }
 
@@ -672,16 +638,22 @@ object VaultV2SyncEngine {
                 val tomb = prodMerge.second.firstOrNull { it.id == id }
                 val rec = localProdMap[id]
                 if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, id) to
+                    pendingMutations += CloudflareMutation(
+                        VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS,
+                        id,
                         tombstoneMap(id, uid, tomb, remoteProds[id])
+                    )
                 } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, id) to
+                    pendingMutations += CloudflareMutation(
+                        VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS,
+                        id,
                         analyzedProductToMap(rec, uid, nowMs, null)
+                    )
                 }
             }
 
-            if (pendingWrites.isNotEmpty()) {
-                commitBatches(firestore, pendingWrites)
+            if (pendingMutations.isNotEmpty()) {
+                CloudflareSyncClient.syncMutations(idToken, pendingMutations).getOrThrow()
             }
 
             val mergedProfile = mapToProfile(remoteProfileMap, safeLocalState.profile, user.email.orEmpty())
@@ -701,47 +673,13 @@ object VaultV2SyncEngine {
                 lastUpdatedIso = nowIso
             )
             val label = when {
-                !guard.canUploadLocal -> "Isolated account · pulled from cloud"
-                pendingWrites.isNotEmpty() -> "Synced ${pendingWrites.size} record(s)"
+                !guard.canUploadLocal -> "Isolated account · pulled from Cloudflare"
+                pendingMutations.isNotEmpty() -> "Synced ${pendingMutations.size} record(s)"
                 else -> "Up to date"
             }
             V2SyncResult.Success(merged, label, nowIso, ownerIsolated = !guard.canUploadLocal)
-        } catch (e: FirebaseFirestoreException) {
-            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                V2SyncResult.RulesPendingFallback
-            } else {
-                V2SyncResult.Failure(e.message ?: "Cloud sync failed")
-            }
         } catch (e: Exception) {
-            V2SyncResult.Failure(e.message ?: "Cloud sync failed")
-        }
-    }
-
-    private suspend fun fetchCollection(
-        firestore: com.google.firebase.firestore.FirebaseFirestore,
-        uid: String,
-        sub: String
-    ): Map<String, Map<String, Any?>> {
-        val snap = firestore.collection(VaultV2SyncLogic.COL_USERS).document(uid).collection(sub).get().await()
-        return snap.documents.associate { it.id to it.data.orEmpty() }
-    }
-
-    private suspend fun commitBatches(
-        firestore: com.google.firebase.firestore.FirebaseFirestore,
-        writes: List<Pair<List<String>, Map<String, Any?>>>
-    ) {
-        writes.chunked(MAX_BATCH_OPS).forEach { chunk ->
-            val batch = firestore.batch()
-            chunk.forEach { (segments, data) ->
-                var ref = firestore.collection(segments[0]).document(segments[1])
-                var idx = 2
-                while (idx + 1 < segments.size) {
-                    ref = ref.collection(segments[idx]).document(segments[idx + 1])
-                    idx += 2
-                }
-                batch.set(ref, data + ("updatedAt" to FieldValue.serverTimestamp()))
-            }
-            batch.commit().await()
+            V2SyncResult.Failure(e.message ?: "Cloudflare sync failed")
         }
     }
 

@@ -1,33 +1,21 @@
+import type { User as FirebaseUser } from 'firebase/auth';
 import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  serverTimestamp,
-  writeBatch,
-  type Firestore,
-} from 'firebase/firestore';
-import {
-  LEGACY_COLLECTIONS,
-  USERS_COLLECTION,
   VAULT_SCHEMA_VERSION,
   VAULT_SUBCOLLECTIONS,
-  buildLegacySnapshotsFromV2,
   checkLocalOwnerGuard,
   createDefaultProfileDoc,
   createTombstone,
   filterActiveRecords,
   mergeRecordSets,
-  migrateLegacyVaultsToV2,
   type SyncMetadata,
-  type VaultAnalyzedProductDoc,
-  type VaultAssetDoc,
-  type VaultAttachmentDoc,
-  type VaultClaimDoc,
-  type VaultLifecycleDoc,
   type VaultProfileDoc,
   type VaultV2Snapshot,
 } from '@billsafe/core';
+import {
+  cfFetchVault,
+  cfSyncMutations,
+  isOfflineOrTransientError,
+} from './cloudflareApi';
 import type {
   AssetRecord,
   AttachmentRecord,
@@ -35,8 +23,6 @@ import type {
   LifecycleRecord,
   UserProfile,
 } from './types';
-
-const MAX_BATCH_OPS = 420;
 
 export interface OutboxMutation {
   subcollection: (typeof VAULT_SUBCOLLECTIONS)[keyof typeof VAULT_SUBCOLLECTIONS] | 'profile';
@@ -142,86 +128,30 @@ export function countSnapshotRecords(snap: VaultV2Snapshot): number {
   );
 }
 
-async function commitBatchedWrites(
-  db: Firestore,
-  ops: Array<{ path: string[]; data: Record<string, unknown> }>
-): Promise<void> {
-  for (let i = 0; i < ops.length; i += MAX_BATCH_OPS) {
-    const slice = ops.slice(i, i + MAX_BATCH_OPS);
-    const batch = writeBatch(db);
-    for (const op of slice) {
-      const [first, ...rest] = op.path;
-      batch.set(doc(db, first!, ...rest), {
-        ...op.data,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    await batch.commit();
-  }
-}
-
 export async function writeV2Mutations(
-  db: Firestore,
-  uid: string,
+  user: FirebaseUser,
   mutations: OutboxMutation[]
 ): Promise<void> {
   if (mutations.length === 0) return;
-  const ops: Array<{ path: string[]; data: Record<string, unknown> }> = [];
   for (const m of mutations) {
-    if (m.subcollection === 'profile') {
-      const profile = m.payload as VaultProfileDoc;
-      if (profile.uid !== uid) {
-        throw new Error('Blocked write: profile UID does not match signed-in user.');
-      }
-      ops.push({
-        path: [USERS_COLLECTION, uid],
-        data: { ...profile, schemaVersion: VAULT_SCHEMA_VERSION, uid },
-      });
-    } else {
-      const rec = m.payload as SyncMetadata;
-      if (rec.uid !== uid) {
-        throw new Error('Blocked write: record UID does not match signed-in user.');
-      }
-      ops.push({
-        path: [USERS_COLLECTION, uid, m.subcollection, m.id],
-        data: { ...rec, schemaVersion: VAULT_SCHEMA_VERSION, uid },
-      });
+    if (m.payload.uid !== user.uid) {
+      throw new Error('Blocked write: record UID does not match signed-in user.');
     }
   }
-  await commitBatchedWrites(db, ops);
+  await cfSyncMutations(user, mutations);
 }
 
-export async function flushOutbox(db: Firestore, uid: string): Promise<number> {
-  const pending = loadOutbox(uid);
+export async function flushOutbox(user: FirebaseUser): Promise<number> {
+  const pending = loadOutbox(user.uid);
   if (pending.length === 0) return 0;
-  const invalidOwner = pending.some((m) => m.payload.uid !== uid);
+  const invalidOwner = pending.some((m) => m.payload.uid !== user.uid);
   if (invalidOwner) {
-    saveOutbox(uid, []);
+    saveOutbox(user.uid, []);
     throw new Error('Discarded mismatched offline queue entries to protect your account.');
   }
-  await writeV2Mutations(db, uid, pending);
-  saveOutbox(uid, []);
+  await writeV2Mutations(user, pending);
+  saveOutbox(user.uid, []);
   return pending.length;
-}
-
-async function fetchSubcollection<T extends SyncMetadata>(
-  db: Firestore,
-  uid: string,
-  sub: (typeof VAULT_SUBCOLLECTIONS)[keyof typeof VAULT_SUBCOLLECTIONS]
-): Promise<T[]> {
-  const snap = await getDocs(collection(db, USERS_COLLECTION, uid, sub));
-  const out: T[] = [];
-  snap.forEach((docSnap) => {
-    const data = docSnap.data() as Record<string, unknown>;
-    if (data && typeof data === 'object') {
-      out.push({
-        ...data,
-        id: typeof data.id === 'string' ? data.id : docSnap.id,
-        uid: typeof data.uid === 'string' ? data.uid : uid,
-      } as T);
-    }
-  });
-  return out;
 }
 
 export interface LoadV2Result {
@@ -229,146 +159,48 @@ export interface LoadV2Result {
   migratedFromLegacy: boolean;
   flushedOutboxCount: number;
   warnings: string[];
-  /** True if Firestore rules for `users/{uid}` are not deployed yet. */
-  v2RulesPending?: boolean;
-}
-
-function getErrorCode(err: unknown): string {
-  if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
-    return err.code;
-  }
-  return '';
-}
-
-function toMsFromFirestoreTimestamp(raw: unknown, fallbackMs: number): number {
-  if (raw && typeof raw === 'object' && 'toMillis' in raw && typeof raw.toMillis === 'function') {
-    const ms = (raw as { toMillis: () => number }).toMillis();
-    if (Number.isFinite(ms) && ms > 0) return ms;
-  }
-  return fallbackMs;
 }
 
 /**
- * Loads the signed-in user's v2 per-record vault from `users/{uid}/`.
- * - If `users/{uid}` does not exist yet, checks `web_vault_states/{uid}` and `vault_states/{uid}`,
- *   performs a non-destructive, reversible migration into `users/{uid}/`, and leaves legacy docs untouched.
- * - Merges any cached local/outbox edits belonging strictly to `uid` using LWW + tombstone dominance.
+ * Loads the signed-in user's canonical v2 vault from Cloudflare D1 (authenticated by Firebase Auth ID token).
+ * Merges any owner-matched local cache/outbox edits using LWW + tombstone dominance.
  */
 export async function loadOrMigrateV2Vault(params: {
-  db: Firestore;
-  uid: string;
-  email: string;
+  user: FirebaseUser;
   generateInboundToken: () => string;
 }): Promise<LoadV2Result> {
-  const { db, uid, email, generateInboundToken } = params;
+  const { user, generateInboundToken } = params;
+  const uid = user.uid;
+  const email = user.email ?? '';
   const warnings: string[] = [];
 
-  // 1. Flush any owner-matched offline mutations first (best-effort; kept if still offline).
+  // 1. Flush any owner-matched offline mutations first (best-effort if offline).
   let flushedOutboxCount = 0;
   try {
-    flushedOutboxCount = await flushOutbox(db, uid);
+    flushedOutboxCount = await flushOutbox(user);
   } catch (err) {
-    if (getErrorCode(err) !== 'unavailable') {
+    if (!isOfflineOrTransientError(err)) {
       throw err;
     }
   }
 
-  // 2. Read canonical profile document at `users/{uid}`.
-  const profileRef = doc(db, USERS_COLLECTION, uid);
-  const profileSnap = await getDoc(profileRef);
-  let snapshot: VaultV2Snapshot;
-  let migratedFromLegacy = false;
+  // 2. Fetch canonical vault from Cloudflare D1 API.
+  const remote = await cfFetchVault(user);
+  let snapshot: VaultV2Snapshot = {
+    profile: {
+      ...createDefaultProfileDoc(uid, email, remote.snapshot.profile?.inboundEmailToken || generateInboundToken()),
+      ...remote.snapshot.profile,
+      uid,
+      email: email || remote.snapshot.profile?.email || '',
+    },
+    assets: Array.isArray(remote.snapshot.assets) ? remote.snapshot.assets : [],
+    attachments: Array.isArray(remote.snapshot.attachments) ? remote.snapshot.attachments : [],
+    lifecycles: Array.isArray(remote.snapshot.lifecycles) ? remote.snapshot.lifecycles : [],
+    claims: Array.isArray(remote.snapshot.claims) ? remote.snapshot.claims : [],
+    analyzedProducts: Array.isArray(remote.snapshot.analyzedProducts) ? remote.snapshot.analyzedProducts : [],
+  };
 
-  if (profileSnap.exists()) {
-    const remoteProfile = profileSnap.data() as VaultProfileDoc;
-    const [assets, attachments, lifecycles, claims, analyzedProducts] = await Promise.all([
-      fetchSubcollection<VaultAssetDoc>(db, uid, VAULT_SUBCOLLECTIONS.assets),
-      fetchSubcollection<VaultAttachmentDoc>(db, uid, VAULT_SUBCOLLECTIONS.attachments),
-      fetchSubcollection<VaultLifecycleDoc>(db, uid, VAULT_SUBCOLLECTIONS.lifecycles),
-      fetchSubcollection<VaultClaimDoc>(db, uid, VAULT_SUBCOLLECTIONS.claims),
-      fetchSubcollection<VaultAnalyzedProductDoc>(db, uid, VAULT_SUBCOLLECTIONS.analyzedProducts),
-    ]);
-    snapshot = {
-      profile: {
-        ...createDefaultProfileDoc(uid, email, remoteProfile.inboundEmailToken || generateInboundToken()),
-        ...remoteProfile,
-        uid,
-        email: email || remoteProfile.email,
-      },
-      assets,
-      attachments,
-      lifecycles,
-      claims,
-      analyzedProducts,
-    };
-  } else {
-    // 3. No v2 doc yet -> check both legacy collections for safe, non-destructive migration.
-    const [webLegacySnap, androidLegacySnap] = await Promise.all([
-      getDoc(doc(db, LEGACY_COLLECTIONS.webVaultStates, uid)),
-      getDoc(doc(db, LEGACY_COLLECTIONS.androidVaultStates, uid)),
-    ]);
-
-    const hasLegacy = webLegacySnap.exists() || androidLegacySnap.exists();
-    if (hasLegacy) {
-      const nowMs = Date.now();
-      const webData = webLegacySnap.exists() ? webLegacySnap.data() : undefined;
-      const androidData = androidLegacySnap.exists() ? androidLegacySnap.data() : undefined;
-      const migrated = migrateLegacyVaultsToV2({
-        uid,
-        email,
-        fallbackInboundEmailToken: generateInboundToken(),
-        webStateJson: typeof webData?.stateJson === 'string' ? webData.stateJson : null,
-        androidStateJson: typeof androidData?.stateJson === 'string' ? androidData.stateJson : null,
-        webUpdatedAtMs: toMsFromFirestoreTimestamp(webData?.updatedAt, nowMs),
-        androidUpdatedAtMs: toMsFromFirestoreTimestamp(androidData?.updatedAt, nowMs),
-        nowMs,
-      });
-      snapshot = migrated.snapshot;
-      warnings.push(...migrated.warnings);
-      migratedFromLegacy = true;
-
-      // Persist v2 docs WITHOUT modifying or deleting legacy docs!
-      const ops: Array<{ path: string[]; data: Record<string, unknown> }> = [
-        { path: [USERS_COLLECTION, uid], data: { ...snapshot.profile } },
-        ...snapshot.assets.map((a) => ({
-          path: [USERS_COLLECTION, uid, VAULT_SUBCOLLECTIONS.assets, a.id],
-          data: { ...a },
-        })),
-        ...snapshot.attachments.map((att) => ({
-          path: [USERS_COLLECTION, uid, VAULT_SUBCOLLECTIONS.attachments, att.id],
-          data: { ...att },
-        })),
-        ...snapshot.lifecycles.map((lc) => ({
-          path: [USERS_COLLECTION, uid, VAULT_SUBCOLLECTIONS.lifecycles, lc.id],
-          data: { ...lc },
-        })),
-        ...snapshot.claims.map((c) => ({
-          path: [USERS_COLLECTION, uid, VAULT_SUBCOLLECTIONS.claims, c.id],
-          data: { ...c },
-        })),
-        ...snapshot.analyzedProducts.map((p) => ({
-          path: [USERS_COLLECTION, uid, VAULT_SUBCOLLECTIONS.analyzedProducts, p.id],
-          data: { ...p },
-        })),
-      ];
-      await commitBatchedWrites(db, ops);
-    } else {
-      // Brand new user: initialize canonical v2 profile doc.
-      snapshot = {
-        profile: createDefaultProfileDoc(uid, email, generateInboundToken()),
-        assets: [],
-        attachments: [],
-        lifecycles: [],
-        claims: [],
-        analyzedProducts: [],
-      };
-      await commitBatchedWrites(db, [
-        { path: [USERS_COLLECTION, uid], data: { ...snapshot.profile } },
-      ]);
-    }
-  }
-
-  // 4. Merge any owner-matched local cache (e.g. offline edits awaiting sync).
+  // 3. Merge any owner-matched local cache (e.g. offline edits awaiting sync).
   const cached = loadLocalV2Cache(uid);
   if (cached) {
     const assetMerge = mergeRecordSets(cached.snapshot.assets, snapshot.assets);
@@ -423,18 +255,18 @@ export async function loadOrMigrateV2Vault(params: {
         })),
       ];
       if (diffOps.length > 0) {
-        await writeV2Mutations(db, uid, diffOps);
+        await writeV2Mutations(user, diffOps);
       }
     }
   }
 
   saveLocalV2Cache(uid, snapshot);
-  return { snapshot, migratedFromLegacy, flushedOutboxCount, warnings };
+  return { snapshot, migratedFromLegacy: false, flushedOutboxCount, warnings };
 }
 
 /**
  * Computes exact per-record diffs (upserts & tombstones) between previous and next v2 snapshots
- * so only modified/deleted documents are written to Firestore.
+ * so only modified/deleted documents are written to Cloudflare D1.
  */
 export function diffV2Snapshots(
   prev: VaultV2Snapshot,
@@ -479,7 +311,10 @@ export function diffV2Snapshots(
         };
         result.push(created);
         mutations.push({ subcollection, id: created.id, payload: created, queuedAtMs: nowMs });
-      } else if (JSON.stringify({ ...existing, updatedAtMs: 0, version: 0 }) !== JSON.stringify({ ...item, updatedAtMs: 0, version: 0 })) {
+      } else if (
+        JSON.stringify({ ...existing, updatedAtMs: 0, version: 0 }) !==
+        JSON.stringify({ ...item, updatedAtMs: 0, version: 0 })
+      ) {
         const updated: T = {
           ...item,
           schemaVersion: VAULT_SCHEMA_VERSION,
@@ -539,26 +374,6 @@ export function diffV2Snapshots(
     },
     mutations,
   };
-}
-
-/** Reversible helper: rebuilds legacy JSON backups from a v2 snapshot without removing v2 data. */
-export async function exportReversibleLegacyBackup(
-  db: Firestore,
-  uid: string,
-  snapshot: VaultV2Snapshot
-): Promise<{ webStateJson: string; androidStateJson: string }> {
-  const { webStateJson, androidStateJson } = buildLegacySnapshotsFromV2(snapshot);
-  await commitBatchedWrites(db, [
-    {
-      path: [LEGACY_COLLECTIONS.webVaultStates, uid],
-      data: { uid, stateJson: webStateJson, schemaVersion: 1 },
-    },
-    {
-      path: [LEGACY_COLLECTIONS.androidVaultStates, uid],
-      data: { uid, stateJson: androidStateJson, schemaVersion: 1 },
-    },
-  ]);
-  return { webStateJson, androidStateJson };
 }
 
 // ==================== UI Adapters (Web `VaultData` <-> Canonical `VaultV2Snapshot`) ====================

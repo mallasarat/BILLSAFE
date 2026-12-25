@@ -11,10 +11,10 @@ export interface ReceiverEnv {
 
 /**
  * Portable HTTP receiver handler for `apps/email-worker`.
- * Mount inside Firebase Cloud Functions v2 (with `firebase-admin` Firestore & Storage deps)
- * or a dedicated Cloudflare Worker / Node server after configuring `INGEST_WEBHOOK_SECRET`.
+ * BillSafe mounts the equivalent Cloudflare D1 + R2 handler at `apps/api-worker/src/emailIngest.ts`
+ * (connected directly via Cloudflare Service Binding `API_WORKER`).
  *
- * Deployment requires user approval for secrets / backend hosting before going live.
+ * Deployment requires configuring `INGEST_WEBHOOK_SECRET` on both Workers.
  */
 export async function handleIngestHttpRequest(
   request: Request,

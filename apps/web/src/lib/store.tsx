@@ -1,27 +1,21 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { User as FirebaseUser } from 'firebase/auth';
-import type { Firestore } from 'firebase/firestore';
 import {
   addDays,
   buildDuplicateInvoiceKey,
-  createDefaultProfileDoc,
   getTodayIstIso,
   validateGstin,
   type VaultV2Snapshot,
 } from '@billsafe/core';
 import { buildDemoSeed } from './demoData';
 import {
-  FIREBASE_FEEDBACK_COLLECTION,
-  FIREBASE_STORAGE_ROOT,
-  getFirebaseAuthAsync,
-  getFirebaseDbAsync,
-  getFirebaseStorageAsync,
-  loadAuthSdk,
-  loadFirestoreSdk,
-  loadStorageSdk,
-  loadVaultV2Sync,
-  sanitizeStorageFileName,
-} from './firebase';
+  cfDeleteAttachment,
+  cfRotateInboundToken,
+  cfSubmitFeedback,
+  cfUploadAttachment,
+  isOfflineOrTransientError,
+} from './cloudflareApi';
+import { getFirebaseAuthAsync, loadAuthSdk, loadVaultV2Sync } from './firebase';
 import type { VaultJsonBackup } from './vaultBackup';
 import { dispatchDueWebNotifications } from './notifications';
 import type {
@@ -32,20 +26,12 @@ import type {
   LifecycleRecord,
   UserProfile,
 } from './types';
-import {
-  deleteCloudAccountAndData,
-  fetchLegacyCloudVault,
-  saveLegacyCloudVault,
-} from './store/cloudAccountOps';
+import { deleteCloudAccountAndData } from './store/cloudAccountOps';
 import {
   DEMO_STORAGE_KEY,
   REAUTH_REQUIRED_CODE,
-  claimUniqueInboundToken,
-  deleteStorageObjectSafe,
   generateInboundEmailToken,
-  getFirebaseErrorCode,
   loadDemoState,
-  makeEmptyProfile,
   saveDemoState,
 } from './store/storeHelpers';
 import type {
@@ -64,7 +50,6 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [vaultLoaded, setVaultLoaded] = useState(false);
   const [vaultLoadError, setVaultLoadError] = useState<string | null>(null);
-  const [syncProtocol, setSyncProtocol] = useState<'v2' | 'legacy_fallback'>('v2');
   const [demoState, setDemoState] = useState<DemoState>(() => loadDemoState());
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
   const [fbVault, setFbVault] = useState<VaultData | null>(null);
@@ -72,56 +57,19 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
   const usingFirebase = Boolean(fbUser);
 
-  const loadLegacyCloudVault = useCallback(async (db: Firestore, user: FirebaseUser): Promise<void> => {
-    const legacy = await fetchLegacyCloudVault(db, user);
-    setFbVault(legacy);
-    setFbV2Snapshot(null);
-    setSyncProtocol('legacy_fallback');
-    setVaultLoaded(true);
-    setVaultLoadError(null);
-  }, []);
-
   const loadCloudVault = useCallback(async (user: FirebaseUser): Promise<void> => {
     setVaultLoadError(null);
-    const db = await getFirebaseDbAsync();
-    if (!db) {
-      setVaultLoaded(false);
-      setVaultLoadError('Cloud database is not configured. Writes are paused to protect your data.');
-      return;
-    }
-
     try {
       const { loadOrMigrateV2Vault, v2ToWebView } = await loadVaultV2Sync();
       const v2 = await loadOrMigrateV2Vault({
-        db,
-        uid: user.uid,
-        email: user.email ?? '',
+        user,
         generateInboundToken: generateInboundEmailToken,
       });
       setFbV2Snapshot(v2.snapshot);
       setFbVault(v2ToWebView(v2.snapshot));
-      setSyncProtocol('v2');
       setVaultLoaded(true);
       setVaultLoadError(null);
-      return;
     } catch (err) {
-      const code = getFirebaseErrorCode(err);
-      // Until updated Firestore rules for users/{uid} are deployed, fall back safely
-      // to legacy web_vault_states/{uid} without overwriting any data.
-      if (code === 'permission-denied') {
-        try {
-          await loadLegacyCloudVault(db, user);
-          return;
-        } catch (legacyErr) {
-          const msg =
-            legacyErr instanceof Error && legacyErr.message
-              ? legacyErr.message
-              : 'Could not load your cloud vault.';
-          setVaultLoaded(false);
-          setVaultLoadError(`${msg} Saving is paused so existing cloud data cannot be overwritten.`);
-          return;
-        }
-      }
       const message =
         err instanceof Error && err.message
           ? err.message
@@ -129,7 +77,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       setVaultLoaded(false);
       setVaultLoadError(`${message} Saving is paused so existing cloud data cannot be overwritten.`);
     }
-  }, [loadLegacyCloudVault]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -165,20 +113,18 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
   // Flush owner-scoped offline outbox automatically when connectivity returns.
   useEffect(() => {
-    if (!fbUser || syncProtocol !== 'v2') return;
+    if (!fbUser) return;
     const onOnline = () => {
       void (async () => {
-        const db = await getFirebaseDbAsync();
-        if (!db) return;
         const { flushOutbox } = await loadVaultV2Sync();
-        await flushOutbox(db, fbUser.uid);
+        await flushOutbox(fbUser);
       })().catch(() => {
         // Leave queued for the next retry/refresh
       });
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [fbUser, syncProtocol]);
+  }, [fbUser]);
 
   const enterDemoMode = useCallback(() => {
     setDemoState((prev) => {
@@ -188,72 +134,29 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const signInWithEmail = useCallback(async (email: string, password: string) => {
-    const auth = await getFirebaseAuthAsync();
-    if (!auth) throw new Error('Firebase Auth is not configured.');
-    const { signInWithEmailAndPassword } = await loadAuthSdk();
-    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    setFbUser(cred.user);
-    await loadCloudVault(cred.user);
-  }, [loadCloudVault]);
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const auth = await getFirebaseAuthAsync();
+      if (!auth) throw new Error('Firebase Auth is not configured.');
+      const { signInWithEmailAndPassword } = await loadAuthSdk();
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      setFbUser(cred.user);
+      await loadCloudVault(cred.user);
+    },
+    [loadCloudVault]
+  );
 
-  const signUpWithEmail = useCallback(async (email: string, password: string) => {
-    const auth = await getFirebaseAuthAsync();
-    if (!auth) throw new Error('Firebase Auth is not configured.');
-    const db = await getFirebaseDbAsync();
-    const { createUserWithEmailAndPassword } = await loadAuthSdk();
-    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    setFbUser(cred.user);
-    let token = generateInboundEmailToken();
-    if (db) {
-      try {
-        const claimed = await claimUniqueInboundToken(db, cred.user.uid, null);
-        token = claimed.token;
-      } catch {
-        // Keep generated CSPRNG token if registry write is unavailable
-      }
-    }
-    const cleanEmail = cred.user.email ?? email.trim();
-    const empty: VaultData = {
-      profile: makeEmptyProfile(cred.user.uid, cleanEmail, token),
-      assets: [],
-      attachments: [],
-      lifecycles: [],
-      claims: [],
-    };
-    if (db) {
-      try {
-        const { writeV2Mutations, saveLocalV2Cache } = await loadVaultV2Sync();
-        const profileDoc = createDefaultProfileDoc(cred.user.uid, cleanEmail, token);
-        await writeV2Mutations(db, cred.user.uid, [
-          { subcollection: 'profile', id: cred.user.uid, payload: profileDoc, queuedAtMs: Date.now() },
-        ]);
-        const snap: VaultV2Snapshot = {
-          profile: profileDoc,
-          assets: [],
-          attachments: [],
-          lifecycles: [],
-          claims: [],
-          analyzedProducts: [],
-        };
-        setFbV2Snapshot(snap);
-        setFbVault(empty);
-        setSyncProtocol('v2');
-        saveLocalV2Cache(cred.user.uid, snap);
-        setVaultLoaded(true);
-        setVaultLoadError(null);
-        return;
-      } catch (err) {
-        if (getFirebaseErrorCode(err) !== 'permission-denied') throw err;
-      }
-    }
-    await saveLegacyCloudVault(cred.user.uid, empty);
-    setFbV2Snapshot(null);
-    setSyncProtocol('legacy_fallback');
-    setFbVault(empty);
-    setVaultLoaded(true);
-    setVaultLoadError(null);
-  }, []);
+  const signUpWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const auth = await getFirebaseAuthAsync();
+      if (!auth) throw new Error('Firebase Auth is not configured.');
+      const { createUserWithEmailAndPassword } = await loadAuthSdk();
+      const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      setFbUser(cred.user);
+      await loadCloudVault(cred.user);
+    },
+    [loadCloudVault]
+  );
 
   const resetPassword = useCallback(async (email: string) => {
     const auth = await getFirebaseAuthAsync();
@@ -288,22 +191,25 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     setDemoState({ ...buildDemoSeed(), signedIn: false });
   }, []);
 
-  const deleteAccountAndData = useCallback(async (password?: string) => {
-    if (!usingFirebase || !fbUser) {
-      resetAndDeleteDemo();
-      return;
-    }
-    await deleteCloudAccountAndData({
-      user: fbUser,
-      initialToken: fbVault?.profile.inbound_email_token ?? null,
-      password,
-    });
-    setFbUser(null);
-    setFbVault(null);
-    setFbV2Snapshot(null);
-    setVaultLoaded(false);
-    setVaultLoadError(null);
-  }, [usingFirebase, fbUser, fbVault, resetAndDeleteDemo]);
+  const deleteAccountAndData = useCallback(
+    async (password?: string) => {
+      if (!usingFirebase || !fbUser) {
+        resetAndDeleteDemo();
+        return;
+      }
+      await deleteCloudAccountAndData({
+        user: fbUser,
+        initialToken: fbVault?.profile.inbound_email_token ?? null,
+        password,
+      });
+      setFbUser(null);
+      setFbVault(null);
+      setFbV2Snapshot(null);
+      setVaultLoaded(false);
+      setVaultLoadError(null);
+    },
+    [usingFirebase, fbUser, fbVault, resetAndDeleteDemo]
+  );
 
   const refreshData = useCallback(async () => {
     if (fbUser) {
@@ -318,43 +224,36 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const updateVault = useCallback(
     async (updater: (current: VaultData) => VaultData): Promise<VaultData> => {
       if (usingFirebase && fbUser) {
-        if (!vaultLoaded || !fbVault || vaultLoadError) {
+        if (!vaultLoaded || !fbVault || !fbV2Snapshot || vaultLoadError) {
           throw new Error(
             'Your cloud vault has not loaded safely yet. Please retry loading before making changes.'
           );
         }
         const next = updater(fbVault);
-        if (syncProtocol === 'v2' && fbV2Snapshot) {
-          const db = await getFirebaseDbAsync();
-          if (!db) throw new Error('Firebase Firestore is not configured.');
-          const {
-            applyWebViewToV2,
-            diffV2Snapshots,
-            enqueueOutboxMutations,
-            saveLocalV2Cache,
-            v2ToWebView,
-            writeV2Mutations,
-          } = await loadVaultV2Sync();
-          const nextV2Raw = applyWebViewToV2(fbV2Snapshot, next);
-          const { nextWithMeta, mutations } = diffV2Snapshots(fbV2Snapshot, nextV2Raw);
-          if (mutations.length > 0) {
-            try {
-              await writeV2Mutations(db, fbUser.uid, mutations);
-            } catch (err) {
-              if (getFirebaseErrorCode(err) === 'unavailable' || !navigator.onLine) {
-                enqueueOutboxMutations(fbUser.uid, mutations);
-              } else {
-                throw err;
-              }
+        const {
+          applyWebViewToV2,
+          diffV2Snapshots,
+          enqueueOutboxMutations,
+          saveLocalV2Cache,
+          v2ToWebView,
+          writeV2Mutations,
+        } = await loadVaultV2Sync();
+        const nextV2Raw = applyWebViewToV2(fbV2Snapshot, next);
+        const { nextWithMeta, mutations } = diffV2Snapshots(fbV2Snapshot, nextV2Raw);
+        if (mutations.length > 0) {
+          try {
+            await writeV2Mutations(fbUser, mutations);
+          } catch (err) {
+            if (isOfflineOrTransientError(err)) {
+              enqueueOutboxMutations(fbUser.uid, mutations);
+            } else {
+              throw err;
             }
           }
-          saveLocalV2Cache(fbUser.uid, nextWithMeta);
-          setFbV2Snapshot(nextWithMeta);
-          setFbVault(v2ToWebView(nextWithMeta));
-          return next;
         }
-        await saveLegacyCloudVault(fbUser.uid, next);
-        setFbVault(next);
+        saveLocalV2Cache(fbUser.uid, nextWithMeta);
+        setFbV2Snapshot(nextWithMeta);
+        setFbVault(v2ToWebView(nextWithMeta));
         return next;
       }
       let nextVault: VaultData = demoState;
@@ -367,40 +266,32 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       });
       return nextVault;
     },
-    [
-      usingFirebase,
-      fbUser,
-      fbVault,
-      fbV2Snapshot,
-      syncProtocol,
-      vaultLoaded,
-      vaultLoadError,
-      demoState,
-    ]
+    [usingFirebase, fbUser, fbVault, fbV2Snapshot, vaultLoaded, vaultLoadError, demoState]
   );
 
-  const activeVault: VaultData = usingFirebase && fbVault
-    ? fbVault
-    : usingFirebase && fbUser
-      ? {
-          profile: {
-            user_id: fbUser.uid,
-            email: fbUser.email ?? '',
-            inbound_email_token: '',
-            last_verification_code: null,
-            last_verification_at: null,
-            plan_tier: 'free',
-            email_reminders: true,
-            push_reminders: false,
-            default_remind_days: [30, 7, 1],
-            timezone: 'Asia/Kolkata',
-          },
-          assets: [],
-          attachments: [],
-          lifecycles: [],
-          claims: [],
-        }
-      : demoState;
+  const activeVault: VaultData =
+    usingFirebase && fbVault
+      ? fbVault
+      : usingFirebase && fbUser
+        ? {
+            profile: {
+              user_id: fbUser.uid,
+              email: fbUser.email ?? '',
+              inbound_email_token: '',
+              last_verification_code: null,
+              last_verification_at: null,
+              plan_tier: 'free',
+              email_reminders: true,
+              push_reminders: false,
+              default_remind_days: [30, 7, 1],
+              timezone: 'Asia/Kolkata',
+            },
+            assets: [],
+            attachments: [],
+            lifecycles: [],
+            claims: [],
+          }
+        : demoState;
 
   const addAsset = useCallback(
     async (input: AddAssetInput): Promise<{ asset: AssetRecord; duplicateWarning: boolean }> => {
@@ -440,20 +331,18 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
       let storagePath: string | undefined;
       const attId = `att-${crypto.randomUUID()}`;
-      if (usingFirebase && fbUser && input.attachment) {
-        const storage = await getFirebaseStorageAsync();
-        if (storage && input.attachment.size_bytes <= 10 * 1024 * 1024) {
-          const { ref: storageRef, uploadBytes } = await loadStorageSdk();
-          const safeName = sanitizeStorageFileName(input.attachment.file_name);
-          const candidatePath = `${FIREBASE_STORAGE_ROOT}/${fbUser.uid}/${asset.id}/${attId}-${safeName}`;
-          try {
-            await uploadBytes(storageRef(storage, candidatePath), input.attachment.file, {
-              contentType: input.attachment.mime_type,
-            });
-            storagePath = candidatePath;
-          } catch {
-            // Storage bucket may not be initialized yet; keep metadata synced in Firestore
-          }
+      if (usingFirebase && fbUser && input.attachment && input.attachment.size_bytes <= 10 * 1024 * 1024) {
+        try {
+          const uploaded = await cfUploadAttachment(fbUser, {
+            assetId: asset.id,
+            attachmentId: attId,
+            fileName: input.attachment.file_name,
+            mimeType: input.attachment.mime_type,
+            file: input.attachment.file,
+          });
+          storagePath = uploaded.storagePath;
+        } catch {
+          // Keep metadata synced in D1 even if R2 upload fails transiently
         }
       }
 
@@ -537,14 +426,11 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
             'Your cloud vault has not loaded safely yet. Please retry loading before deleting items.'
           );
         }
-        const storage = await getFirebaseStorageAsync();
         const paths = fbVault.attachments
           .filter((a) => a.asset_id === id && typeof a.storage_path === 'string' && a.storage_path.trim())
           .map((a) => a.storage_path!.trim());
-        if (storage && paths.length > 0) {
-          for (const path of paths) {
-            await deleteStorageObjectSafe(storage, path);
-          }
+        for (const path of paths) {
+          await cfDeleteAttachment(fbUser, path);
         }
       }
       await updateVault((prev) => ({
@@ -593,8 +479,12 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   );
 
   const createClaim = useCallback(
-    async (input: Omit<ClaimRecord, 'id' | 'created_at' | 'timeline_json' | 'tier'>): Promise<ClaimRecord> => {
-      const timeline = [{ date: getTodayIstIso(), note: `Claim opened at ${input.stage.toUpperCase()} stage.` }];
+    async (
+      input: Omit<ClaimRecord, 'id' | 'created_at' | 'timeline_json' | 'tier'>
+    ): Promise<ClaimRecord> => {
+      const timeline = [
+        { date: getTodayIstIso(), note: `Claim opened at ${input.stage.toUpperCase()} stage.` },
+      ];
       const claim: ClaimRecord = {
         ...input,
         id: `claim-${crypto.randomUUID()}`,
@@ -627,33 +517,52 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateProfile = useCallback(
-    async (patch: Partial<Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days'>>) => {
+    async (
+      patch: Partial<Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days'>>
+    ) => {
       await updateVault((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
     },
     [updateVault]
   );
 
   const rotateInboundToken = useCallback(async (): Promise<{ serverEnforced: boolean }> => {
-    let nextToken = generateInboundEmailToken();
-    let serverEnforced = false;
     if (usingFirebase && fbUser) {
-      const db = await getFirebaseDbAsync();
-      if (db) {
-        const claimed = await claimUniqueInboundToken(
-          db,
-          fbUser.uid,
-          fbVault?.profile.inbound_email_token
-        );
-        nextToken = claimed.token;
-        serverEnforced = claimed.serverEnforced;
-      }
+      const rotated = await cfRotateInboundToken(fbUser);
+      const { saveLocalV2Cache } = await loadVaultV2Sync();
+      setFbVault((prev) =>
+        prev
+          ? {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                inbound_email_token: rotated.token,
+                last_verification_code: null,
+              },
+            }
+          : prev
+      );
+      setFbV2Snapshot((prev) => {
+        if (!prev) return prev;
+        const nextSnap: VaultV2Snapshot = {
+          ...prev,
+          profile: {
+            ...prev.profile,
+            inboundEmailToken: rotated.token,
+            lastVerificationCode: null,
+          },
+        };
+        saveLocalV2Cache(fbUser.uid, nextSnap);
+        return nextSnap;
+      });
+      return { serverEnforced: rotated.serverEnforced };
     }
+    const nextToken = generateInboundEmailToken();
     await updateVault((prev) => ({
       ...prev,
       profile: { ...prev.profile, inbound_email_token: nextToken, last_verification_code: null },
     }));
-    return { serverEnforced };
-  }, [usingFirebase, fbUser, fbVault?.profile.inbound_email_token, updateVault]);
+    return { serverEnforced: false };
+  }, [usingFirebase, fbUser, updateVault]);
 
   const restoreBackup = useCallback(
     async (backup: VaultJsonBackup) => {
@@ -696,18 +605,12 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const submitFeedback = useCallback(
     async (entry: FeedbackEntry) => {
       if (usingFirebase && fbUser) {
-        const db = await getFirebaseDbAsync();
-        if (db) {
-          const { addDoc, collection, serverTimestamp } = await loadFirestoreSdk();
-          await addDoc(collection(db, FIREBASE_FEEDBACK_COLLECTION), {
-            uid: fbUser.uid,
-            category: entry.category,
-            pagePath: entry.page_path.slice(0, 200),
-            message: entry.message.slice(0, 2000),
-            createdAt: serverTimestamp(),
-          });
-          return;
-        }
+        await cfSubmitFeedback(fbUser, {
+          category: entry.category,
+          pagePath: entry.page_path,
+          message: entry.message,
+        });
+        return;
       }
       const existing = JSON.parse(localStorage.getItem('billsafe_demo_feedback') ?? '[]') as unknown[];
       existing.push({ ...entry, created_at: new Date().toISOString() });
@@ -719,7 +622,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<BillSafeContextValue>(
     () => ({
       mode: usingFirebase ? 'firebase' : 'demo',
-      syncProtocol: usingFirebase ? syncProtocol : 'demo',
+      syncProtocol: usingFirebase ? 'v2' : 'demo',
       loading,
       vaultLoaded: usingFirebase ? vaultLoaded : true,
       vaultLoadError: usingFirebase ? vaultLoadError : null,
@@ -756,7 +659,6 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       usingFirebase,
-      syncProtocol,
       loading,
       vaultLoaded,
       vaultLoadError,

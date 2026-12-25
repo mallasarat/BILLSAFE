@@ -9,22 +9,17 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace=@billsafe/web",
-    "build": "npm run build --workspace=@billsafe/core && npm run build --workspace=@billsafe/web && npm run build --workspace=@billsafe/email-worker",
+    "build": "npm run build --workspace=@billsafe/core && npm run build --workspace=@billsafe/web && npm run build --workspace=@billsafe/api-worker && npm run build --workspace=@billsafe/email-worker",
     "build:web": "npm run build --workspace=@billsafe/core && npm run build --workspace=@billsafe/web",
-    "test": "npm run test --workspace=@billsafe/core && npm run test --workspace=@billsafe/web",
+    "test": "npm run test --workspace=@billsafe/core && npm run test --workspace=@billsafe/api-worker && npm run test --workspace=@billsafe/web",
     "test:e2e": "node --test apps/web/test/e2e.flow.test.mjs",
     "test:e2e:browser": "node --test apps/web/test/e2e.browser.test.mjs",
-    "test:rules": "npx firebase emulators:exec --only firestore \"node --test tests/firestore.rules.test.mjs\"",
     "sync:data": "node scripts/sync-shared-data.mjs",
     "check:shared-data": "node scripts/sync-shared-data.mjs --check",
-    "typecheck": "npm run typecheck --workspace=@billsafe/core && npm run typecheck --workspace=@billsafe/email-worker && npm run typecheck --workspace=@billsafe/web",
+    "typecheck": "npm run typecheck --workspace=@billsafe/core && npm run typecheck --workspace=@billsafe/api-worker && npm run typecheck --workspace=@billsafe/email-worker && npm run typecheck --workspace=@billsafe/web",
     "prerender": "npm run prerender --workspace=@billsafe/web"
   },
   "engines": {
     "node": ">=20.0.0"
-  },
-  "devDependencies": {
-    "@firebase/rules-unit-testing": "^6.0.0",
-    "firebase-tools": "^16.0.1"
   }
 }

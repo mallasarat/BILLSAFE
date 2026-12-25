@@ -12,7 +12,7 @@ const SECTIONS = [
   },
   {
     title: '3. Storage Security & Access Control',
-    body: 'Your account is authenticated with Firebase Auth and your vault data is isolated per user ID in Cloud Firestore (`vault_states` for Android and `web_vault_states` for Web) with strict owner-only security rules. Local demo mode stays inside your browser storage.',
+    body: 'Your account is authenticated with Firebase Auth and your vault records and bill files are isolated strictly per user ID on Cloudflare D1 and Cloudflare R2 (every API request verifies your Firebase ID token server-side). Local demo mode stays inside your browser storage.',
   },
   {
     title: '4. Your Rights: Export & Self-Serve Deletion',

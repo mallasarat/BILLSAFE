@@ -10,11 +10,64 @@ import {
 } from '@billsafe/core';
 
 export interface Env {
+  /** Preferred: Cloudflare Service Binding to the `billsafe` API Worker (zero public hop). */
+  API_WORKER?: Fetcher;
   INGEST_WEBHOOK_URL?: string;
   INGEST_WEBHOOK_SECRET?: string;
   INBOUND_DOMAIN?: string;
   MAX_ATTACHMENT_BYTES?: string;
+  MAX_RAW_EMAIL_BYTES?: string;
   MAX_WEBHOOK_ATTEMPTS?: string;
+}
+
+const DEFAULT_MAX_RAW_EMAIL_BYTES = 15 * 1024 * 1024;
+const DEFAULT_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const BASE64_CHUNK_BYTES = 0x4000;
+
+function logEvent(
+  level: 'info' | 'warn' | 'error',
+  event: string,
+  meta: Record<string, string | number | boolean | null> = {}
+): void {
+  const payload = JSON.stringify({
+    level,
+    event,
+    ts: new Date().toISOString(),
+    ...meta,
+  });
+  if (level === 'error') {
+    console.error(payload);
+  } else if (level === 'warn') {
+    console.warn(payload);
+  } else {
+    console.log(payload);
+  }
+}
+
+async function readTextSnippet(res: Response, maxBytes: number): Promise<string> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let out = '';
+  try {
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const remaining = maxBytes - total;
+      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      out += decoder.decode(slice, { stream: true });
+      total += slice.byteLength;
+      if (value.byteLength > remaining) {
+        await reader.cancel();
+        break;
+      }
+    }
+    out += decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+  return out;
 }
 
 const ALLOWED_MIME = new Set(['application/pdf', 'image/webp', 'image/jpeg', 'image/png']);
@@ -41,13 +94,18 @@ async function sha256Hex(buffer: ArrayBuffer): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
+/**
+ * Chunked base64 encoder to keep CPU time low under Cloudflare Workers Free Tier limits
+ * (avoids O(n^2) single-character string concatenation on multi-MB PDF attachments).
+ */
+export function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i += 1) {
-    binary += String.fromCharCode(bytes[i] ?? 0);
+  const chunks: string[] = [];
+  for (let i = 0; i < bytes.byteLength; i += BASE64_CHUNK_BYTES) {
+    const slice = bytes.subarray(i, Math.min(i + BASE64_CHUNK_BYTES, bytes.byteLength));
+    chunks.push(String.fromCharCode(...slice));
   }
-  return btoa(binary);
+  return btoa(chunks.join(''));
 }
 
 function extractRecipientToken(toAddress: string): string | null {
@@ -75,13 +133,19 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function postWebhookWithRetry(env: Env, payload: Record<string, unknown>): Promise<void> {
-  if (!env.INGEST_WEBHOOK_URL || !env.INGEST_WEBHOOK_SECRET) {
+  const targetUrl = env.API_WORKER
+    ? 'https://billsafe-api.internal/api/internal/email-ingest'
+    : env.INGEST_WEBHOOK_URL;
+  if (!targetUrl || !env.INGEST_WEBHOOK_SECRET) {
     // Fail loudly so mail is NEVER dropped silently.
-    throw new Error('BillSafe ingest receiver is not configured (missing INGEST_WEBHOOK_URL or INGEST_WEBHOOK_SECRET).');
+    throw new Error('BillSafe ingest receiver is not configured (missing API_WORKER binding or INGEST_WEBHOOK_URL / INGEST_WEBHOOK_SECRET).');
   }
 
   const rawBody = JSON.stringify(payload);
   const maxAttempts = Math.min(Math.max(Number(env.MAX_WEBHOOK_ATTEMPTS ?? '3'), 1), 5);
+  const doFetch = env.API_WORKER
+    ? (url: string, init: RequestInit) => env.API_WORKER!.fetch(url, init)
+    : (url: string, init: RequestInit) => fetch(url, init);
 
   let lastError: Error | null = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -96,7 +160,7 @@ async function postWebhookWithRetry(env: Env, payload: Record<string, unknown>):
     });
 
     try {
-      const res = await fetch(env.INGEST_WEBHOOK_URL, {
+      const res = await doFetch(targetUrl, {
         method: 'POST',
         headers,
         body: rawBody,
@@ -104,7 +168,7 @@ async function postWebhookWithRetry(env: Env, payload: Record<string, unknown>):
 
       if (res.ok) return;
 
-      const errText = (await res.text()).slice(0, 400);
+      const errText = await readTextSnippet(res, 400);
       lastError = new Error(`Ingest webhook HTTP ${res.status}: ${errText}`);
 
       // Retry only on transient server/rate-limit errors
@@ -133,8 +197,18 @@ export default {
     }
 
     // Fail loudly before parsing if backend receiver is missing so mail is never silently lost.
-    if (!env.INGEST_WEBHOOK_URL || !env.INGEST_WEBHOOK_SECRET) {
+    if ((!env.API_WORKER && !env.INGEST_WEBHOOK_URL) || !env.INGEST_WEBHOOK_SECRET) {
+      logEvent('warn', 'email_rejected_unconfigured', { rawBytes: message.rawSize });
       message.setReject('BillSafe forwarding receiver is not active yet — please upload your bill in the app.');
+      return;
+    }
+
+    // Reject oversized messages before buffering to stay safely within Workers Free Tier memory (128 MB).
+    const maxRawBytes = Number(env.MAX_RAW_EMAIL_BYTES ?? String(DEFAULT_MAX_RAW_EMAIL_BYTES));
+    if (Number.isFinite(maxRawBytes) && maxRawBytes > 0 && message.rawSize > maxRawBytes) {
+      const maxMb = Math.max(1, Math.round(maxRawBytes / (1024 * 1024)));
+      logEvent('warn', 'email_rejected_oversized', { rawBytes: message.rawSize, maxRawBytes });
+      message.setReject(`Email exceeds BillSafe size limit (${maxMb} MB) — please upload the PDF directly in the app.`);
       return;
     }
 
@@ -160,11 +234,12 @@ export default {
           last_verification_code: verification,
           last_verification_at: new Date().toISOString(),
         });
+        logEvent('info', 'email_verification_forwarded', { rawBytes: rawBuffer.byteLength });
         return;
       }
 
       // 2. Filter eligible invoice attachments (MIME allowlist + max size cap)
-      const maxBytes = Number(env.MAX_ATTACHMENT_BYTES ?? '10485760');
+      const maxBytes = Number(env.MAX_ATTACHMENT_BYTES ?? String(DEFAULT_MAX_ATTACHMENT_BYTES));
       const eligible = (parsedEmail.attachments ?? []).filter((att) => {
         const mime = (att.mimeType ?? '').toLowerCase();
         if (!ALLOWED_MIME.has(mime)) return false;
@@ -250,9 +325,15 @@ export default {
         attachment: attachmentPayload,
         lifecycles,
       });
+      logEvent('info', 'email_invoice_forwarded', {
+        rawBytes: rawBuffer.byteLength,
+        hasAttachment: Boolean(attachmentPayload),
+        attachmentBytes: attachmentPayload ? Number(attachmentPayload.size_bytes ?? 0) : 0,
+        lifecycleCount: lifecycles.length,
+      });
     } catch (err) {
       const reason = err instanceof Error ? err.message.slice(0, 200) : 'Temporary ingest error';
-      console.error('BillSafe email-worker delivery failed:', reason);
+      logEvent('error', 'email_delivery_failed', { rawBytes: rawBuffer.byteLength, reason });
       // Reject so the sender's mail server bounces/retries rather than silently losing the invoice.
       message.setReject(`BillSafe could not save this email right now: ${reason}`);
     }
