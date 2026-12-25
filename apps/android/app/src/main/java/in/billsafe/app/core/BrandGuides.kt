@@ -30,7 +30,7 @@ private data class SharedBrandGuidesPayload(
 
 /**
  * Loads brand warranty & escalation guides from the shared JSON asset synced from
- * `packages/core/data/brandGuides.json` (single source of truth for web and Android).
+ * `packages/core/data/brandGuides.json`.
  */
 object BrandGuides {
     const val DEFAULT_LAST_VERIFIED = "2026-12-01"

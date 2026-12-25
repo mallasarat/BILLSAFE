@@ -367,8 +367,11 @@ object FirebaseSyncClient {
                 item["storagePath"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
                     ?: item["storage_path"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
             } ?: emptyList()
-            val token = obj["profile"]?.jsonObject?.get("inbound_email_token")?.jsonPrimitive?.content
+            val profileObj = obj["profile"]?.jsonObject ?: obj["user"]?.jsonObject
+            val token = profileObj?.get("inbound_email_token")?.jsonPrimitive?.content
                 ?.takeIf { it.isNotBlank() }
+                ?: profileObj?.get("inboundEmailToken")?.jsonPrimitive?.content
+                    ?.takeIf { it.isNotBlank() }
             paths to token
         }.getOrElse { emptyList<String>() to null }
     }
@@ -399,10 +402,15 @@ object FirebaseSyncClient {
                     }
                 }
 
-                // 2. Collect stored file paths from both Android and Web vault documents.
+                // 2. Collect stored file paths and inbound token from v2 users/{uid} and both legacy vault docs.
                 val pathsToDelete = linkedSetOf<String>()
                 var tokenToRelease: String? = null
                 val firestore = db()
+                val (v2Paths, v2Token) = VaultV2SyncEngine.collectUserV2DeletionData(uid)
+                pathsToDelete.addAll(v2Paths)
+                if (tokenToRelease == null && v2Token != null) {
+                    tokenToRelease = v2Token
+                }
                 for (col in listOf(COLLECTION_VAULT_STATES, COLLECTION_WEB_VAULT_STATES)) {
                     val snap = firestore.collection(col).document(uid).get().await()
                     if (snap.exists()) {
@@ -434,12 +442,14 @@ object FirebaseSyncClient {
                     deleteAttachment(path).getOrThrow()
                 }
 
-                // 4. Release inbound token mapping (best-effort if rules not yet deployed) and delete both docs.
+                // 4. Release inbound token mapping (best-effort if rules not yet deployed),
+                //    delete all v2 subcollections + users/{uid}, and delete both legacy docs.
                 if (!tokenToRelease.isNullOrBlank()) {
                     runCatching {
                         firestore.collection(COLLECTION_INBOUND_TOKENS).document(tokenToRelease).delete().await()
                     }
                 }
+                VaultV2SyncEngine.deleteUserV2Data(uid)
                 firestore.collection(COLLECTION_VAULT_STATES).document(uid).delete().await()
                 firestore.collection(COLLECTION_WEB_VAULT_STATES).document(uid).delete().await()
 

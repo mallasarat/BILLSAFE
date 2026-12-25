@@ -79,36 +79,36 @@ fun Modifier.popDotGrid(
     dotRadius: Dp = 1.dp
 ): Modifier = this
 
-/** Ambient butter-yellow + light-green glow canvas (single GPU layer, no list blur). */
+/** Subtle warm champagne + pearl ambient backdrop (clean, no green wash). */
 @Composable
 fun GlassGlowBackdrop(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.background(BillSafeColors.Canvas)) {
         drawCircle(
             brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = listOf(BillSafeColors.GlowYellow, Color.Transparent),
-                center = Offset(size.width * 0.10f, size.height * 0.08f),
-                radius = size.width * 0.90f
+                colors = listOf(BillSafeColors.GlowYellow.copy(alpha = 0.45f), Color.Transparent),
+                center = Offset(size.width * 0.08f, size.height * 0.06f),
+                radius = size.width * 0.85f
             ),
-            center = Offset(size.width * 0.10f, size.height * 0.08f),
-            radius = size.width * 0.90f
+            center = Offset(size.width * 0.08f, size.height * 0.06f),
+            radius = size.width * 0.85f
         )
         drawCircle(
             brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = listOf(BillSafeColors.GlowGreen, Color.Transparent),
-                center = Offset(size.width * 0.96f, size.height * 0.36f),
-                radius = size.width * 0.90f
+                colors = listOf(BillSafeColors.GlowGreen.copy(alpha = 0.65f), Color.Transparent),
+                center = Offset(size.width * 0.94f, size.height * 0.34f),
+                radius = size.width * 0.85f
             ),
-            center = Offset(size.width * 0.96f, size.height * 0.36f),
-            radius = size.width * 0.90f
+            center = Offset(size.width * 0.94f, size.height * 0.34f),
+            radius = size.width * 0.85f
         )
         drawCircle(
             brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = listOf(BillSafeColors.GlowYellow.copy(alpha = 0.55f), Color.Transparent),
-                center = Offset(size.width * 0.18f, size.height * 0.85f),
-                radius = size.width * 0.78f
+                colors = listOf(BillSafeColors.GlowYellow.copy(alpha = 0.28f), Color.Transparent),
+                center = Offset(size.width * 0.16f, size.height * 0.88f),
+                radius = size.width * 0.72f
             ),
-            center = Offset(size.width * 0.18f, size.height * 0.85f),
-            radius = size.width * 0.78f
+            center = Offset(size.width * 0.16f, size.height * 0.88f),
+            radius = size.width * 0.72f
         )
     }
 }
@@ -182,8 +182,8 @@ fun SwissSectionHeader(
 }
 
 /**
- * BillSafe Brand Mark — Light Glass (matches Web BrandMark.tsx 1:1).
- * #CDEB8B tile with #233029 border & bill-shield, #FFF3B8 corner ear, and #CDEB8B check.
+ * BillSafe Brand Mark — unified 1:1 with Android launcher icon, Splash overlay, and Web BrandMark.
+ * Deep charcoal-ink rounded tile, crisp white bill-shield, soft butter ear, deep ink check.
  */
 @Composable
 fun BillSafeMark(
@@ -194,20 +194,12 @@ fun BillSafeMark(
     Canvas(modifier = modifier.size(size)) {
         val u = this.size.minDimension / 64f
         val strokeW = (5.2f * u).coerceAtLeast(1.4.dp.toPx())
-        val borderW = (2.5f * u).coerceAtLeast(1.dp.toPx())
 
         drawRoundRect(
-            color = BillSafeColors.Primary,
-            topLeft = Offset(u, u),
-            size = Size(62f * u, 62f * u),
-            cornerRadius = CornerRadius(14f * u, 14f * u)
-        )
-        drawRoundRect(
             color = BillSafeColors.Ink,
-            topLeft = Offset(u, u),
-            size = Size(62f * u, 62f * u),
-            cornerRadius = CornerRadius(14f * u, 14f * u),
-            style = Stroke(width = borderW)
+            topLeft = Offset(0f, 0f),
+            size = Size(64f * u, 64f * u),
+            cornerRadius = CornerRadius(14f * u, 14f * u)
         )
 
         val shield = Path().apply {
@@ -221,7 +213,7 @@ fun BillSafeMark(
             cubicTo(17f * u, 15f * u, 19f * u, 13f * u, 21.5f * u, 13f * u)
             close()
         }
-        drawPath(path = shield, color = BillSafeColors.Ink)
+        drawPath(path = shield, color = Color.White)
 
         val ear = Path().apply {
             moveTo(36f * u, 13f * u)
@@ -230,7 +222,7 @@ fun BillSafeMark(
             lineTo(47f * u, 24f * u)
             close()
         }
-        drawPath(path = ear, color = BillSafeColors.Secondary)
+        drawPath(path = ear, color = BillSafeColors.Primary)
 
         val checkPath = Path().apply {
             moveTo(24.2f * u, 33.4f * u)
@@ -239,7 +231,7 @@ fun BillSafeMark(
         }
         drawPath(
             path = checkPath,
-            color = BillSafeColors.Primary,
+            color = BillSafeColors.Ink,
             style = Stroke(
                 width = strokeW,
                 cap = StrokeCap.Round,
@@ -249,7 +241,7 @@ fun BillSafeMark(
     }
 }
 
-/** Nearly solid list/form card (no blur for smooth scrolling). */
+/** Crisp frosted list/form card (no blur for smooth scrolling). */
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
@@ -266,13 +258,13 @@ fun SectionCard(
         shape = RoundedCornerShape(cornerRadius),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(1.dp, borderColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(contentPadding), content = content)
     }
 }
 
-/** Light Glass summary / hero card with crisp white border. */
+/** Clean frosted white summary / hero card with subtle hairline border & soft depth. */
 @Composable
 fun DarkHeroCard(
     modifier: Modifier = Modifier,
@@ -285,14 +277,14 @@ fun DarkHeroCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(cornerRadius),
         colors = CardDefaults.cardColors(containerColor = BillSafeColors.GlassSurface),
-        border = BorderStroke(1.dp, Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        border = BorderStroke(1.dp, BillSafeColors.LineSoft),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(contentPadding), content = content)
     }
 }
 
-/** Light Glass header anchor card (replaces dark block; use dark #233029 ink inside). */
+/** Clean frosted white header anchor card (use dark #1D2622 ink inside). */
 @Composable
 fun SignalHeaderCard(
     modifier: Modifier = Modifier,
@@ -304,8 +296,8 @@ fun SignalHeaderCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(cornerRadius),
         colors = CardDefaults.cardColors(containerColor = BillSafeColors.GlassSurface),
-        border = BorderStroke(1.dp, Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        border = BorderStroke(1.dp, BillSafeColors.LineSoft),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Column(modifier = Modifier.padding(contentPadding), content = content)
     }

@@ -362,7 +362,7 @@ private fun BillSafeRootApp(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
-                                .background(Color.White)
+                                .background(BillSafeColors.LineSoft)
                         )
                     }
                 }
@@ -725,7 +725,7 @@ private fun FloatingBottomDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(Color.White)
+                .background(BillSafeColors.LineSoft)
         )
         Row(
             modifier = Modifier

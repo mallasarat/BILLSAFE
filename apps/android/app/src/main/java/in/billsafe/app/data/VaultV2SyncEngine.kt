@@ -39,6 +39,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.security.SecureRandom
 import java.time.Instant
+import java.time.OffsetDateTime
 
 data class OwnerGuardOutcome(
     val canUploadLocal: Boolean,
@@ -279,7 +280,7 @@ object VaultV2SyncLogic {
         if (!webStateJson.isNullOrBlank()) {
             try {
                 val root = legacyJson.parseToJsonElement(webStateJson).jsonObject
-                root["user"]?.asObjOrNull()?.let { u ->
+                (root["profile"]?.asObjOrNull() ?: root["user"]?.asObjOrNull())?.let { u ->
                     val name = u.str("name")
                     val phone = u.str("phone")
                     val email = u.str("email")
@@ -296,6 +297,8 @@ object VaultV2SyncLogic {
                     if (pushRem != null) profile = profile.copy(pushReminders = pushRem)
                     val remindDays = u.intList("default_remind_days") ?: u.intList("defaultRemindDays")
                     if (!remindDays.isNullOrEmpty()) profile = profile.copy(defaultRemindDays = remindDays)
+                    val timezone = u.str("timezone")
+                    if (!timezone.isNullOrBlank()) profile = profile.copy(timezone = timezone)
                 }
 
                 root["assets"]?.asArrOrNull()?.forEach { el ->
@@ -383,7 +386,7 @@ object VaultV2SyncLogic {
                     val ts = parseIsoMs(created, nowMs)
                     val stageStr = (obj.str("stage") ?: "seller").uppercase()
                     val remedyStr = (obj.str("requested_remedy") ?: obj.str("requestedRemedy") ?: "repair").uppercase()
-                    val timeline = obj["timeline"]?.asArrOrNull()?.mapNotNull { tEl ->
+                    val timeline = (obj["timeline"] ?: obj["timeline_json"])?.asArrOrNull()?.mapNotNull { tEl ->
                         val tObj = tEl.asObjOrNull() ?: return@mapNotNull null
                         ClaimTimelineEntry(
                             date = tObj.str("date").orEmpty(),
@@ -435,7 +438,9 @@ object VaultV2SyncLogic {
 
     private fun parseIsoMs(raw: String?, fallback: Long): Long =
         if (raw.isNullOrBlank()) fallback
-        else runCatching { Instant.parse(raw).toEpochMilli() }.getOrDefault(fallback)
+        else runCatching { Instant.parse(raw).toEpochMilli() }
+            .recoverCatching { OffsetDateTime.parse(raw).toInstant().toEpochMilli() }
+            .getOrDefault(fallback)
 
     private fun JsonElement.asObjOrNull(): JsonObject? = this as? JsonObject
     private fun JsonElement.asArrOrNull(): JsonArray? = this as? JsonArray
@@ -462,7 +467,7 @@ sealed class V2SyncResult {
 
 /**
  * Firestore v2 per-record sync engine under `users/{uid}/`.
- * - Shares identical schema & conflict resolution with Web (`@billsafe/core/vaultSchema.ts`).
+ * - Matches the canonical v2 schema & conflict resolution in `packages/core/src/vaultSchema.ts`.
  * - Never deletes or overwrites legacy `vault_states` or `web_vault_states` documents during migration.
  * - Guards against cross-user local data uploads.
  */
@@ -714,6 +719,55 @@ object VaultV2SyncEngine {
             }
         } catch (e: Exception) {
             V2SyncResult.Failure(e.message ?: "Cloud sync failed")
+        }
+    }
+
+    private val V2_SUBCOLLECTIONS = listOf(
+        VaultV2SyncLogic.SUB_ASSETS,
+        VaultV2SyncLogic.SUB_ATTACHMENTS,
+        VaultV2SyncLogic.SUB_LIFECYCLES,
+        VaultV2SyncLogic.SUB_CLAIMS,
+        VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS
+    )
+
+    /**
+     * Collects Storage attachment paths and the inbound email token from v2 `users/{uid}`
+     * before deleting user cloud data. Safe when the user has no v2 profile doc yet.
+     */
+    suspend fun collectUserV2DeletionData(uid: String): Pair<List<String>, String?> =
+        withContext(Dispatchers.IO) {
+            val firestore = db()
+            val userRef = firestore.collection(VaultV2SyncLogic.COL_USERS).document(uid)
+            val profileSnap = userRef.get().await()
+            val token = if (profileSnap.exists()) {
+                profileSnap.getString("inboundEmailToken")?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+            val attSnap = userRef.collection(VaultV2SyncLogic.SUB_ATTACHMENTS).get().await()
+            val paths = attSnap.documents.mapNotNull { doc ->
+                doc.getString("storagePath")?.takeIf { it.isNotBlank() }
+            }
+            paths to token
+        }
+
+    /**
+     * Batch-deletes all v2 subcollection documents and the `users/{uid}` profile document.
+     * Used during account deletion so no orphaned v2 records remain in Firestore.
+     */
+    suspend fun deleteUserV2Data(uid: String): Unit = withContext(Dispatchers.IO) {
+        val firestore = db()
+        val userRef = firestore.collection(VaultV2SyncLogic.COL_USERS).document(uid)
+        val refsToDelete = mutableListOf<com.google.firebase.firestore.DocumentReference>()
+        for (sub in V2_SUBCOLLECTIONS) {
+            val snap = userRef.collection(sub).get().await()
+            snap.documents.forEach { refsToDelete.add(it.reference) }
+        }
+        refsToDelete.add(userRef)
+        refsToDelete.chunked(MAX_BATCH_OPS).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { batch.delete(it) }
+            batch.commit().await()
         }
     }
 

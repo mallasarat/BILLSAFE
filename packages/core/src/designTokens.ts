@@ -1,22 +1,22 @@
 /**
- * BillSafe Shared Design Tokens — Light Glass (Butter Yellow & Light Green)
+ * BillSafe Shared Design Tokens — Clean Warm Glass (Zero green tint)
  *
  * Palette:
- *   canvas       #FFFBEA  (page background)
- *   glow-yellow  #FFF1A8  (soft glow, top left)
- *   glow-green   #D5F2B8  (soft glow, right side)
- *   primary      #CDEB8B  (main button, selected state)
- *   secondary    #FFF3B8  (secondary button)
- *   header       #EEF7DA  (header tint)
- *   line         #DDE8C8  (dividers and borders)
- *   controlLine  #6E825B  (interactive button/control border, 4.04:1 on canvas — WCAG 1.4.11)
- *   ink          #233029  (text, dark button)
- *   ink-muted    #45544B  (secondary text)
+ *   canvas       #FAF8F2  (warm alabaster page background)
+ *   glow-yellow  #FFF2C2  (subtle champagne glow, top left)
+ *   glow-green   #F2ECE0  (soft warm pearl glow, right side — key kept for compat)
+ *   primary      #FFE58F  (sunlit butter accent / main button, 13.2:1 with ink)
+ *   secondary    #F5F1E6  (soft neutral cream secondary button)
+ *   header       #FFFFFF  (frosted white header glass)
+ *   line         #E7E3D8  (clean neutral hairline divider)
+ *   controlLine  #858074  (neutral stone control border, 3.70:1 on canvas — WCAG 1.4.11)
+ *   ink          #1D2622  (deep charcoal ink)
+ *   ink-muted    #525C57  (secondary text, 6.53:1 on canvas)
  *
  * Status colors stay distinct from the theme and are always paired with text:
- *   ok / active  #006644 on #DCFAF0
- *   warn / soon  #8A4B00 on #FFF2CC / #FFF9E6
- *   error        #B3261E on #FCE8EA
+ *   ok / active  #046C4E on #E6F7F1
+ *   warn / soon  #8A4B00 on #FFF3D6 / #FFF9EC
+ *   error        #B3261E on #FCEBEA
  *
  * Glass contract:
  *   Blur ONLY on header, bottom bar, summary cards, and sheets (never stacked,
@@ -25,54 +25,54 @@
  */
 export const BILLSAFE_TOKENS = {
   colors: {
-    // Core Light Glass palette
-    canvas: '#FFFBEA',
-    glowYellow: '#FFF1A8',
-    glowGreen: '#D5F2B8',
-    primary: '#CDEB8B',
-    primaryHover: '#C1E278',
-    secondary: '#FFF3B8',
-    secondaryHover: '#FCEB99',
-    header: '#EEF7DA',
-    line: '#DDE8C8',
-    controlBorder: '#6E825B',
-    ink: '#233029',
-    inkMuted: '#45544B',
+    // Core Clean Warm Glass palette
+    canvas: '#FAF8F2',
+    glowYellow: '#FFF2C2',
+    glowGreen: '#F2ECE0',
+    primary: '#FFE58F',
+    primaryHover: '#FFDC6E',
+    secondary: '#F5F1E6',
+    secondaryHover: '#EBE5D5',
+    header: '#FFFFFF',
+    line: '#E7E3D8',
+    controlBorder: '#858074',
+    ink: '#1D2622',
+    inkMuted: '#525C57',
     inkOnDark: '#FFFFFF',
 
-    // Translucent surfaces
+    // Translucent frosted white glass surfaces
     surface: '#FFFFFF',
-    surfaceGlass: 'rgba(255, 255, 255, 0.55)',
-    surfaceHeaderGlass: 'rgba(238, 247, 218, 0.72)',
-    surfaceBottomGlass: 'rgba(255, 255, 255, 0.68)',
-    surfaceList: 'rgba(255, 255, 255, 0.90)',
-    surfaceMuted: '#F5F7E8',
+    surfaceGlass: 'rgba(255, 255, 255, 0.80)',
+    surfaceHeaderGlass: 'rgba(255, 255, 255, 0.82)',
+    surfaceBottomGlass: 'rgba(255, 255, 255, 0.86)',
+    surfaceList: 'rgba(255, 255, 255, 0.94)',
+    surfaceMuted: '#F5F2EB',
 
     // Status: Active / OK (distinct from theme)
-    statusOkBg: '#DCFAF0',
-    statusOkBorder: '#78B9A0',
-    statusOkText: '#006644',
+    statusOkBg: '#E6F7F1',
+    statusOkBorder: '#9AD5C0',
+    statusOkText: '#046C4E',
 
     // Status: Warning / Soon / Day-300 Cutoff
-    statusWarnBg: '#FFF2CC',
-    statusWarnRow: '#FFF9E6',
-    statusWarnBorder: '#C49D3D',
+    statusWarnBg: '#FFF3D6',
+    statusWarnRow: '#FFF9EC',
+    statusWarnBorder: '#D9B45A',
     statusWarnText: '#8A4B00',
 
     // Status: Error / Ended (#B3261E per spec)
-    statusErrorBg: '#FCE8EA',
-    statusErrorBorder: '#D98A86',
+    statusErrorBg: '#FCEBEA',
+    statusErrorBorder: '#DFA19D',
     statusErrorText: '#B3261E',
   },
   glass: {
-    panelAlpha: 0.55,
-    headerAlpha: 0.72,
-    bottomBarAlpha: 0.68,
-    listAlpha: 0.90,
-    blurPx: 14,
-    saturatePercent: 140,
-    shadowWeb: '0 6px 24px rgba(35, 48, 41, 0.10)',
-    borderColor: '#FFFFFF',
+    panelAlpha: 0.80,
+    headerAlpha: 0.82,
+    bottomBarAlpha: 0.86,
+    listAlpha: 0.94,
+    blurPx: 18,
+    saturatePercent: 160,
+    shadowWeb: '0 0 0 1px rgba(29, 38, 34, 0.06), 0 8px 28px rgba(29, 38, 34, 0.06)',
+    borderColor: 'rgba(255, 255, 255, 0.92)',
   },
   typography: {
     displayStack:

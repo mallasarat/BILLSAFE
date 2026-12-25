@@ -21,6 +21,7 @@ coverage
 .kotlin/
 **/build/
 local.properties
+key.properties
 *.apk
 *.aab
 *.jks

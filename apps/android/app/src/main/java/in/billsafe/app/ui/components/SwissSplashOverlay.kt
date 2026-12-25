@@ -154,61 +154,63 @@ fun SwissSplashOverlay(
                         alpha = markScale
                     }
             ) {
-                val u = size.minDimension / 100f
+                val u = size.minDimension / 64f
                 val strokeW = 5.2f * u
 
-                // Light Glass bill tile
+                // Deep ink rounded tile (exact match to launcher icon & dashboard BillSafeMark)
                 drawRoundRect(
-                    color = BillSafeColors.Primary,
+                    color = BillSafeColors.Ink,
                     topLeft = Offset.Zero,
-                    size = Size(100f * u, 100f * u),
+                    size = Size(64f * u, 64f * u),
                     cornerRadius = CornerRadius(14f * u, 14f * u)
                 )
 
-                // Butter yellow bill sheet sliding subtly into place
+                // White bill-shield rising slightly into place
                 if (billT > 0.02f) {
-                    val sy = (1f - billT) * (-10f * u)
-                    drawRoundRect(
-                        color = BillSafeColors.Secondary,
-                        topLeft = Offset(24f * u, 18f * u + sy),
-                        size = Size(52f * u, 32f * u),
-                        cornerRadius = CornerRadius(3f * u, 3f * u)
-                    )
-                    drawRect(
-                        color = BillSafeColors.Ink,
-                        topLeft = Offset(61f * u, 24f * u + sy),
-                        size = Size(9f * u, 9f * u)
-                    )
+                    val sy = (1f - billT) * (6f * u)
+                    val shield = Path().apply {
+                        moveTo(21.5f * u, 13f * u + sy)
+                        lineTo(36f * u, 13f * u + sy)
+                        lineTo(47f * u, 24f * u + sy)
+                        lineTo(47f * u, 32f * u + sy)
+                        cubicTo(47f * u, 42.5f * u + sy, 40f * u, 48.2f * u + sy, 32f * u, 51.5f * u + sy)
+                        cubicTo(24f * u, 48.2f * u + sy, 17f * u, 42.5f * u + sy, 17f * u, 32f * u + sy)
+                        lineTo(17f * u, 17.5f * u + sy)
+                        cubicTo(17f * u, 15f * u + sy, 19f * u, 13f * u + sy, 21.5f * u, 13f * u + sy)
+                        close()
+                    }
+                    drawPath(path = shield, color = Color.White.copy(alpha = billT.coerceIn(0f, 1f)))
                 }
 
-                // Crisp deep ink pocket rising slightly
+                // Soft butter folded corner ear settling in
                 if (pocketT > 0.02f) {
-                    val py = (1f - pocketT) * (8f * u)
-                    drawRoundRect(
-                        color = BillSafeColors.Ink,
-                        topLeft = Offset(18f * u, 38f * u + py),
-                        size = Size(64f * u, 44f * u),
-                        cornerRadius = CornerRadius(4f * u, 4f * u)
-                    )
+                    val ear = Path().apply {
+                        moveTo(36f * u, 13f * u)
+                        lineTo(36f * u, 20f * u)
+                        cubicTo(36f * u, 22.2f * u, 37.8f * u, 24f * u, 40f * u, 24f * u)
+                        lineTo(47f * u, 24f * u)
+                        close()
+                    }
+                    drawPath(path = ear, color = BillSafeColors.Secondary.copy(alpha = pocketT.coerceIn(0f, 1f)))
                 }
 
-                // Light green checkmark stroke draw-on
+                // Deep ink verification checkmark draw-on
                 if (checkT > 0.02f) {
                     val checkPath = Path().apply {
-                        moveTo(39f * u, 60f * u)
-                        lineTo(46.8f * u, 67.8f * u)
-                        lineTo(61.5f * u, 52.5f * u)
+                        moveTo(24.2f * u, 33.4f * u)
+                        lineTo(29.6f * u, 38.8f * u)
+                        lineTo(40.4f * u, 27.8f * u)
                     }
                     val measure = PathMeasure().apply { setPath(checkPath, forceClosed = false) }
                     val partial = Path()
                     measure.getSegment(0f, measure.length * checkT, partial, true)
                     drawPath(
                         path = partial,
-                        color = BillSafeColors.Primary,
+                        color = BillSafeColors.Ink,
                         style = Stroke(
-                            width = strokeW * 1.15f,
-                            cap = StrokeCap.Square,
-                            join = StrokeJoin.Miter
+                            width = strokeW,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
                         )
                     )
                 }
@@ -221,7 +223,7 @@ fun SwissSplashOverlay(
                 modifier = Modifier
                     .width(160.dp * ruleT)
                     .height(1.dp)
-                    .background(BillSafeColors.ControlBorder)
+                    .background(BillSafeColors.LineSoft)
             )
 
             Spacer(Modifier.height(14.dp))
@@ -253,7 +255,7 @@ fun SwissSplashOverlay(
                                 scaleX = dotT
                                 scaleY = dotT
                             }
-                            .background(BillSafeColors.Emerald, RectangleShape)
+                            .background(BillSafeColors.Secondary, RectangleShape)
                     )
                 }
             }

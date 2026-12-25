@@ -4,24 +4,26 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Subtle warm-stone peeking bill -->
-    <path
-        android:fillColor="#E5E5DF"
-        android:pathData="M39,30 H69 A2,2 0 0 1 71,32 V52 H37 V32 A2,2 0 0 1 39,30 Z" />
-    <!-- Swiss Signal Red registration square -->
-    <path
-        android:fillColor="#DC2626"
-        android:pathData="M61,34 H67 V40 H61 Z" />
-    <!-- Crisp white front pocket -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,43 H74 A3,3 0 0 1 77,46 V70 A3,3 0 0 1 74,73 H34 A3,3 0 0 1 31,70 V46 A3,3 0 0 1 34,43 Z" />
-    <!-- Calm emerald verification checkmark -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M46.5,58.2 L51.8,63.5 L62.0,53.0"
-        android:strokeWidth="3.8"
-        android:strokeColor="#047857"
-        android:strokeLineCap="square"
-        android:strokeLineJoin="miter" />
+    <group
+        android:translateX="9.84"
+        android:translateY="9.5"
+        android:scaleX="1.38"
+        android:scaleY="1.38">
+        <!-- Bill-shield silhouette (exact match to dashboard BillSafeMark & web BrandMark) -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M21.5,13H36L47,24V32C47,42.5 40,48.2 32,51.5C24,48.2 17,42.5 17,32V17.5C17,15 19,13 21.5,13Z" />
+        <!-- Folded receipt corner ear -->
+        <path
+            android:fillColor="#FFE699"
+            android:pathData="M36,13V20C36,22.2 37.8,24 40,24H47L36,13Z" />
+        <!-- Verified checkmark -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M24.2,33.4L29.6,38.8L40.4,27.8"
+            android:strokeWidth="5.2"
+            android:strokeColor="#1D2622"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
 </vector>
