@@ -206,7 +206,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen text-ink pb-20 md:pb-0">
       <div className="md:flex min-h-screen">
         {/* Desktop Sidebar */}
-        <aside className="hidden md:flex md:w-60 md:flex-col md:border-r md:border-line md:bg-surface/90 md:sticky md:top-0 md:h-screen shrink-0">
+        <aside className="hidden md:flex md:w-64 md:flex-col md:border-r md:border-line md:bg-surface/95 md:sticky md:top-0 md:h-screen shrink-0">
           <div className="bs-header-band flex h-16 items-center gap-2.5 px-5">
             <Link to="/" className="flex items-center gap-2.5">
               <BrandMark className="h-8 w-8" />
@@ -332,7 +332,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               Offline · Showing {assets.length} saved bill{assets.length === 1 ? '' : 's'}. Edits will sync when back online.
             </div>
           )}
-          <div className="mx-auto max-w-3xl px-4 py-5 sm:px-6">
+          <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
             <PageTransition key={location.pathname}>{children}</PageTransition>
           </div>
         </div>

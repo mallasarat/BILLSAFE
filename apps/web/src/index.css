@@ -485,3 +485,149 @@
     animation: none !important;
   }
 }
+
+
+/* Premium BillSafe refresh — calm neutral surfaces, deep ink and confident teal. */
+:root {
+  --color-canvas: #F5F8F7;
+  --color-glow-yellow: #EAF4F1;
+  --color-glow-green: #E5F2EE;
+  --color-primary: #DCEFEA;
+  --color-primary-hover: #CBE4DD;
+  --color-secondary: #E8F2F0;
+  --color-secondary-hover: #DCEBE7;
+  --color-header: #FFFFFF;
+  --color-line: #E2EAE7;
+  --color-line-strong: #A7BBB5;
+  --color-control-border: #A7BBB5;
+  --color-surface: #FFFFFF;
+  --color-surface-muted: #F0F5F3;
+  --color-ink: #18312E;
+  --color-ink-muted: #60736E;
+  --color-ink-subtle: #60736E;
+  --color-header-muted: #60736E;
+  --color-header-rule: #E2EAE7;
+  --color-secondary-text: #18312E;
+  --color-secondary-tint: #E8F2F0;
+  --color-signal-cyan: #0F766E;
+  --color-signal-blue: #D9EFEB;
+  --color-signal-mint: #0F766E;
+  --color-signal-green: #0F766E;
+  --color-brand-50: #EFF7F5;
+  --color-brand-100: #DCEBE7;
+  --color-brand-200: #B9D8D1;
+  --color-brand-500: #0F766E;
+  --color-brand-600: #0F766E;
+  --color-brand-700: #115E59;
+  --color-brand-800: #18312E;
+  --color-brand-900: #18312E;
+  --color-mint: #0F766E;
+  --color-mint-soft: #E5F4F0;
+  --color-tint-mint: #E5F4F0;
+  --color-tint-cream: #F5F8F7;
+  --color-tint-violet: #EAF0F8;
+  --color-tint-coral: #FCEBEC;
+  --color-tint-lime: #EFF7F5;
+  --color-status-ok-bg: #E5F4F0;
+  --color-status-ok-border: #A7D4C7;
+  --color-status-ok-text: #176B55;
+  --color-status-warn-bg: #FFF5DF;
+  --color-status-warn-row: #FFFBF1;
+  --color-status-warn-border: #E7C987;
+  --color-status-warn-text: #895B12;
+  --color-status-error-bg: #FCEBEC;
+  --color-status-error-border: #E8B7B9;
+  --color-status-error-text: #B32635;
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-header-bg: rgba(255, 255, 255, 0.92);
+  --glass-bottom-bg: rgba(255, 255, 255, 0.94);
+  --glass-list-bg: #FFFFFF;
+  --glass-border: rgba(226, 234, 231, 0.9);
+  --glass-shadow: 0 8px 28px rgba(24, 49, 46, 0.055);
+  --glass-shadow-top: 0 -8px 28px rgba(24, 49, 46, 0.07);
+}
+
+body {
+  background-image:
+    radial-gradient(ellipse 620px 440px at 0% 0%, rgba(217, 239, 235, 0.72) 0%, transparent 72%),
+    radial-gradient(ellipse 540px 420px at 100% 24%, rgba(234, 244, 241, 0.8) 0%, transparent 72%);
+}
+
+.bs-btn-primary,
+.bs-btn-lime {
+  background-color: #0F766E;
+  color: #FFFFFF;
+  border-color: #0F766E;
+  box-shadow: 0 2px 5px rgba(15, 118, 110, 0.12);
+}
+.bs-btn-primary:hover:not(:disabled),
+.bs-btn-lime:hover:not(:disabled) {
+  background-color: #0B625B;
+  color: #FFFFFF;
+  box-shadow: 0 5px 14px rgba(15, 118, 110, 0.18);
+}
+.bs-btn-secondary {
+  border-color: #D6E3DF;
+}
+.bs-glass,
+.bento-card-dark {
+  border-color: #E2EAE7;
+  box-shadow: 0 8px 28px rgba(24, 49, 46, 0.055);
+}
+.bento-card,
+.bento-card-pop,
+.bs-list-surface {
+  border-color: #E2EAE7;
+  box-shadow: 0 2px 10px rgba(24, 49, 46, 0.025);
+}
+.bento-interactive {
+  transition: border-color 220ms ease, box-shadow 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+}
+.bento-interactive:hover {
+  border-color: #A7C8BF;
+  box-shadow: 0 10px 24px rgba(24, 49, 46, 0.075);
+  transform: translateY(-2px);
+}
+.bs-header-band {
+  border-bottom-color: #E2EAE7;
+  box-shadow: 0 3px 16px rgba(24, 49, 46, 0.035);
+}
+.bs-bottom-bar {
+  border-top-color: #E2EAE7;
+}
+.bs-input {
+  border-color: #D6E3DF;
+  border-radius: 0.8rem;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+.bs-input:focus {
+  border-color: #0F766E;
+  box-shadow: 0 0 0 4px rgba(15, 118, 110, 0.11);
+}
+.bs-btn-primary,
+.bs-btn-secondary,
+.bs-btn-dark,
+.bs-btn-row {
+  border-radius: 0.8rem;
+  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 140ms ease;
+}
+.bs-dashboard > * {
+  animation: bs-section-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.bs-dashboard > *:nth-child(2) { animation-delay: 45ms; }
+.bs-dashboard > *:nth-child(3) { animation-delay: 90ms; }
+.bs-dashboard > *:nth-child(4) { animation-delay: 135ms; }
+.bs-dashboard > *:nth-child(5) { animation-delay: 180ms; }
+.bs-dashboard > *:nth-child(6) { animation-delay: 225ms; }
+@keyframes bs-section-in {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bs-dashboard > * {
+    animation: none !important;
+  }
+  .bento-interactive:hover {
+    transform: none;
+  }
+}
