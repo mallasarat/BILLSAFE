@@ -11,7 +11,7 @@ Auto-forward bills to `@in.billsafe.in`, track warranties & Day-300 extended-cov
 > **Live Stack (100% Free Tier, Zero Card Required):**
 > - **Auth, Database, Storage & Edge Functions:** Supabase Free (`bnroxjfcwuboazwmavui`, `ap-south-1` Mumbai)
 >   - Email/Password Auth (`auth.uid()`)
->   - Postgres with owner-only Row Level Security on every table (`profiles`, `assets`, `attachments`, `lifecycles`, `claims`, `analyzed_products`, `feedback`, `storage_quotas`)
+>   - Postgres with owner-only Row Level Security on every table (`profiles`, `assets`, `attachments`, `lifecycles`, `claims`, `feedback`, `storage_quotas`)
 >   - Private `billsafe-vault` Storage bucket with `auth.uid()` folder-scoped RLS and server-side quota triggers (10 MiB/file, 200 files/user, 50 MiB/user)
 >   - Edge Functions: `delete-account` (deletes Storage files + `auth.users` row cascading all Postgres tables) and `health`
 > - **Static Hosting:** Cloudflare Workers Static Assets (`wrangler.jsonc`)

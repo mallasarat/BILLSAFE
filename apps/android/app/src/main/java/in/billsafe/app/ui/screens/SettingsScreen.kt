@@ -175,7 +175,7 @@ fun SettingsScreen(
             title = { Text("Delete everything on this phone?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
-                    "This removes local saved bills, photos, reminders, and analyzed products from this phone. Your cloud account stays intact.",
+                    "This removes local saved bills, photos, and reminders from this phone. Your cloud account stays intact.",
                     color = BillSafeColors.InkMuted
                 )
             },
@@ -343,7 +343,7 @@ fun SettingsScreen(
             }
         }
 
-        // Gemini AI Key (powers Product Analyzer + AI Vision OCR for Telugu, Hindi & Handwritten bills)
+        // Gemini AI Key (optional AI Vision OCR for Telugu, Hindi & Handwritten bills)
         item {
             SectionCard(cornerRadius = 0.dp, popShadow = true) {
                 Row(
@@ -364,7 +364,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Unlocks Product Analyzer and AI Deep Scan for Telugu, Hindi & handwritten bills. Saved privately on this device.",
+                    "Optional: unlocks AI Deep Scan for Telugu, Hindi & handwritten bills. Saved privately on this device.",
                     style = MaterialTheme.typography.bodySmall,
                     color = BillSafeColors.InkMuted
                 )
@@ -500,7 +500,7 @@ fun SettingsScreen(
                 Text("Backup & Restore", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Exports all bills, reminders, analyzed products, and every saved photo/PDF into one ZIP file (keys excluded).",
+                    "Exports all bills, reminders, and every saved photo/PDF into one ZIP file (keys excluded).",
                     style = MaterialTheme.typography.bodySmall,
                     color = BillSafeColors.InkMuted
                 )

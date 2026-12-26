@@ -7,7 +7,6 @@ export const VAULT_SUBCOLLECTIONS = {
   attachments: 'attachments',
   lifecycles: 'lifecycles',
   claims: 'claims',
-  analyzedProducts: 'analyzed_products',
 } as const;
 
 export const LEGACY_COLLECTIONS = {
@@ -45,16 +44,6 @@ export interface VaultMigrationMeta {
   warnings: string[];
 }
 
-export interface VaultUsagePatternProfile {
-  usageIntensity: string;
-  environmentNote: string;
-  totalCheckIns: number;
-  totalSkips: number;
-  learnedHints: string[];
-  analyzedCategories: string[];
-  lastUpdatedIso: string | null;
-}
-
 export interface VaultProfileDoc {
   uid: string;
   schemaVersion: typeof VAULT_SCHEMA_VERSION;
@@ -70,7 +59,6 @@ export interface VaultProfileDoc {
   localPushReminders: boolean;
   defaultRemindDays: number[];
   timezone: string;
-  usageProfile: VaultUsagePatternProfile;
   migration?: VaultMigrationMeta | null;
   updatedAtMs: number;
   version: number;
@@ -135,38 +123,12 @@ export interface VaultClaimDoc extends SyncMetadata {
   createdAtIso: string;
 }
 
-export interface VaultAnalyzedProductDoc extends SyncMetadata {
-  productName: string;
-  categoryLabel: string;
-  brand: string | null;
-  ageMonths: number;
-  estimatedTotalMonths: number;
-  estimatedRemainingDays: number;
-  lifeUsedPercent: number;
-  confidenceNote: string;
-  answers: Array<{ question: string; selectedOption: string }>;
-  dailyPlan: Array<{
-    id: string;
-    title: string;
-    frequency: string;
-    tip: string;
-    completedDates: string[];
-    skippedCount: number;
-  }>;
-  poweredByAi: boolean;
-  lastAnalyzedIso: string;
-  lastLifecycleAlertPercent: number;
-  lastDailyNudgeDate: string | null;
-  lastCheckInDate: string | null;
-}
-
 export interface VaultV2Snapshot {
   profile: VaultProfileDoc;
   assets: VaultAssetDoc[];
   attachments: VaultAttachmentDoc[];
   lifecycles: VaultLifecycleDoc[];
   claims: VaultClaimDoc[];
-  analyzedProducts: VaultAnalyzedProductDoc[];
 }
 
 export interface ConflictResolution<T extends SyncMetadata> {
@@ -307,18 +269,6 @@ export function checkLocalOwnerGuard(params: {
   return { canUpload: true, reason: null };
 }
 
-export function createDefaultUsageProfile(): VaultUsagePatternProfile {
-  return {
-    usageIntensity: 'Balanced',
-    environmentNote: 'Home / Indoor',
-    totalCheckIns: 0,
-    totalSkips: 0,
-    learnedHints: [],
-    analyzedCategories: [],
-    lastUpdatedIso: null,
-  };
-}
-
 export function createDefaultProfileDoc(
   uid: string,
   email: string,
@@ -340,7 +290,6 @@ export function createDefaultProfileDoc(
     localPushReminders: true,
     defaultRemindDays: [30, 7, 1],
     timezone: 'Asia/Kolkata',
-    usageProfile: createDefaultUsageProfile(),
     migration: null,
     updatedAtMs: nowMs,
     version: 1,
@@ -610,61 +559,6 @@ function mapLegacyClaim(
   };
 }
 
-function mapLegacyAnalyzedProduct(
-  raw: Record<string, unknown>,
-  uid: string,
-  fallbackMs: number
-): VaultAnalyzedProductDoc | null {
-  const id = asStr(raw.id);
-  const productName = asStr(raw.productName);
-  if (!id || !productName) return null;
-  const lastAnalyzedIso = asStr(raw.lastAnalyzedIso) ?? new Date(fallbackMs).toISOString();
-  const updatedAtMs = parseIsoToMs(raw.updatedAtMs ?? raw.lastAnalyzedIso, fallbackMs);
-  return {
-    id,
-    uid,
-    schemaVersion: VAULT_SCHEMA_VERSION,
-    updatedAtMs,
-    deletedAtMs: typeof raw.deletedAtMs === 'number' ? raw.deletedAtMs : null,
-    version: Math.max(1, Math.round(asNum(raw.version, 1))),
-    productName,
-    categoryLabel: asStr(raw.categoryLabel) ?? 'Other',
-    brand: asStr(raw.brand),
-    ageMonths: Math.max(0, Math.round(asNum(raw.ageMonths, 0))),
-    estimatedTotalMonths: Math.max(1, Math.round(asNum(raw.estimatedTotalMonths, 12))),
-    estimatedRemainingDays: Math.max(0, Math.round(asNum(raw.estimatedRemainingDays, 0))),
-    lifeUsedPercent: Math.max(0, Math.min(100, Math.round(asNum(raw.lifeUsedPercent, 0)))),
-    confidenceNote: asStr(raw.confidenceNote) ?? '',
-    answers: Array.isArray(raw.answers)
-      ? raw.answers
-          .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
-          .map((a) => ({
-            question: asStr(a.question) ?? '',
-            selectedOption: asStr(a.selectedOption) ?? '',
-          }))
-      : [],
-    dailyPlan: Array.isArray(raw.dailyPlan)
-      ? raw.dailyPlan
-          .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object'))
-          .map((t) => ({
-            id: asStr(t.id) ?? 'task',
-            title: asStr(t.title) ?? '',
-            frequency: asStr(t.frequency) ?? 'Daily',
-            tip: asStr(t.tip) ?? '',
-            completedDates: Array.isArray(t.completedDates)
-              ? t.completedDates.filter((d): d is string => typeof d === 'string')
-              : [],
-            skippedCount: Math.max(0, Math.round(asNum(t.skippedCount, 0))),
-          }))
-      : [],
-    poweredByAi: asBool(raw.poweredByAi, false),
-    lastAnalyzedIso,
-    lastLifecycleAlertPercent: Math.max(0, Math.round(asNum(raw.lastLifecycleAlertPercent, 0))),
-    lastDailyNudgeDate: asStr(raw.lastDailyNudgeDate),
-    lastCheckInDate: asStr(raw.lastCheckInDate),
-  };
-}
-
 /**
  * Pure, deterministic migration from legacy `web_vault_states` and `vault_states` JSON blobs
  * into the canonical version 2 per-record Firestore schema.
@@ -681,7 +575,6 @@ export function migrateLegacyVaultsToV2(input: LegacyMigrationInput): LegacyMigr
 
   const webProfile = (webObj?.profile as Record<string, unknown> | undefined) ?? undefined;
   const androidProfile = (androidObj?.profile as Record<string, unknown> | undefined) ?? undefined;
-  const androidUsage = (androidObj?.usageProfile as Record<string, unknown> | undefined) ?? undefined;
 
   const profile = createDefaultProfileDoc(
     input.uid,
@@ -703,21 +596,6 @@ export function migrateLegacyVaultsToV2(input: LegacyMigrationInput): LegacyMigr
   profile.timezone = asStr(webProfile?.timezone) ?? asStr(androidProfile?.timezone) ?? 'Asia/Kolkata';
   if (webProfile?.plan_tier === 'family_annual' || webProfile?.plan_tier === 'business_annual') {
     profile.planTier = webProfile.plan_tier;
-  }
-  if (androidUsage) {
-    profile.usageProfile = {
-      usageIntensity: asStr(androidUsage.usageIntensity) ?? 'Balanced',
-      environmentNote: asStr(androidUsage.environmentNote) ?? 'Home / Indoor',
-      totalCheckIns: Math.max(0, Math.round(asNum(androidUsage.totalCheckIns, 0))),
-      totalSkips: Math.max(0, Math.round(asNum(androidUsage.totalSkips, 0))),
-      learnedHints: Array.isArray(androidUsage.learnedHints)
-        ? androidUsage.learnedHints.filter((h): h is string => typeof h === 'string')
-        : [],
-      analyzedCategories: Array.isArray(androidUsage.analyzedCategories)
-        ? androidUsage.analyzedCategories.filter((c): c is string => typeof c === 'string')
-        : [],
-      lastUpdatedIso: asStr(androidUsage.lastUpdatedIso),
-    };
   }
   profile.migration = {
     v2CompletedAtMs: nowMs,
@@ -760,8 +638,6 @@ export function migrateLegacyVaultsToV2(input: LegacyMigrationInput): LegacyMigr
   const androidClaims = mapList(androidObj?.claims, androidTs, mapLegacyClaim);
   const claims = mergeRecordSets(androidClaims, webClaims).merged;
 
-  const androidProducts = mapList(androidObj?.analyzedProducts, androidTs, mapLegacyAnalyzedProduct);
-
   return {
     snapshot: {
       profile,
@@ -769,7 +645,6 @@ export function migrateLegacyVaultsToV2(input: LegacyMigrationInput): LegacyMigr
       attachments,
       lifecycles,
       claims,
-      analyzedProducts: androidProducts,
     },
     warnings,
     migratedWeb: Boolean(webObj),
@@ -789,7 +664,6 @@ export function buildLegacySnapshotsFromV2(snapshot: VaultV2Snapshot): {
   const activeAttachments = filterActiveRecords(snapshot.attachments);
   const activeLifecycles = filterActiveRecords(snapshot.lifecycles);
   const activeClaims = filterActiveRecords(snapshot.claims);
-  const activeProducts = filterActiveRecords(snapshot.analyzedProducts);
 
   const webPayload = {
     profile: {
@@ -912,25 +786,6 @@ export function buildLegacySnapshotsFromV2(snapshot: VaultV2Snapshot): {
       doneAtIso: lc.doneAtIso,
       lastNotifiedDate: lc.lastNotifiedDate,
     })),
-    analyzedProducts: activeProducts.map((p) => ({
-      id: p.id,
-      productName: p.productName,
-      categoryLabel: p.categoryLabel,
-      brand: p.brand,
-      ageMonths: p.ageMonths,
-      estimatedTotalMonths: p.estimatedTotalMonths,
-      estimatedRemainingDays: p.estimatedRemainingDays,
-      lifeUsedPercent: p.lifeUsedPercent,
-      confidenceNote: p.confidenceNote,
-      answers: p.answers,
-      dailyPlan: p.dailyPlan,
-      poweredByAi: p.poweredByAi,
-      lastAnalyzedIso: p.lastAnalyzedIso,
-      lastLifecycleAlertPercent: p.lastLifecycleAlertPercent,
-      lastDailyNudgeDate: p.lastDailyNudgeDate,
-      lastCheckInDate: p.lastCheckInDate,
-    })),
-    usageProfile: snapshot.profile.usageProfile,
     lastUpdatedIso: new Date(snapshot.profile.updatedAtMs).toISOString(),
   };
 

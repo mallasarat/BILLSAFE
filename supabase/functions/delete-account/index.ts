@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // 2. Delete the auth.users row; ON DELETE CASCADE removes profiles, assets,
-    // attachments, lifecycles, claims, analyzed_products, feedback, and storage_quotas.
+    // attachments, lifecycles, claims, feedback, and storage_quotas.
     const { error: deleteUserErr } = await admin.auth.admin.deleteUser(userId);
     if (deleteUserErr) throw deleteUserErr;
 

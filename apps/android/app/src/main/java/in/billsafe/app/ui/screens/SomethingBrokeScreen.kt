@@ -52,7 +52,6 @@ fun SomethingBrokeScreen(
     state: VaultState,
     initialAssetId: String? = null,
     onOpenAsset: (String) -> Unit,
-    onOpenAnalyzer: (String?) -> Unit = {},
     onCopy: (label: String, text: String) -> Unit,
     onBack: () -> Unit
 ) {
@@ -153,15 +152,6 @@ fun SomethingBrokeScreen(
             }
 
             if (asset != null && warranty != null) {
-                item {
-                    OutlinedButton(
-                        onClick = { onOpenAnalyzer(asset.id) },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Check faulty product in Analyzer (before paying for repair)")
-                    }
-                }
                 item {
                     SectionCard(cornerRadius = 0.dp) {
                         Text("Warranty status", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)

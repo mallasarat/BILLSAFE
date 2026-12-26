@@ -216,7 +216,6 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         attachments: [],
         lifecycles: [],
         claims: [],
-        analyzedProducts: [],
       };
       setSbV2Snapshot(snap);
       setSbVault(empty);

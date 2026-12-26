@@ -10,7 +10,6 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import `in`.billsafe.app.BillSafeApp
-import `in`.billsafe.app.core.AnalyzedProductRecord
 import `in`.billsafe.app.core.AssetCategory
 import `in`.billsafe.app.core.AssetRecord
 import `in`.billsafe.app.core.IngestSource
@@ -319,40 +318,6 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 if (replyDueDate.isNotBlank()) "Complaint saved & reply deadline added to Coming up"
                 else "Complaint saved"
             )
-            autoSyncIfSignedIn()
-        }
-    }
-
-    // ==================== Standalone Product Analyzer ====================
-
-    fun saveAnalyzedProduct(record: AnalyzedProductRecord, learnedHint: String? = null) {
-        viewModelScope.launch {
-            repo.saveAnalyzedProduct(record, learnedHint)
-            showMessage("Saved daily tracker for ${record.productName}")
-            autoSyncIfSignedIn()
-        }
-    }
-
-    fun deleteAnalyzedProduct(productId: String) {
-        viewModelScope.launch {
-            repo.deleteAnalyzedProduct(productId)
-            showMessage("Removed from Analyzer")
-            autoSyncIfSignedIn()
-        }
-    }
-
-    fun toggleAnalyzerTaskToday(productId: String, taskId: String) {
-        viewModelScope.launch {
-            val done = repo.toggleAnalyzerTaskToday(productId, taskId)
-            showMessage(if (done) "Nice! Pattern updated" else "Unchecked for today")
-            autoSyncIfSignedIn()
-        }
-    }
-
-    fun skipAnalyzerTaskToday(productId: String, taskId: String) {
-        viewModelScope.launch {
-            repo.skipAnalyzerTaskToday(productId, taskId)
-            showMessage("Noted — Analyzer will adapt future plans")
             autoSyncIfSignedIn()
         }
     }
@@ -689,7 +654,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
             }
             result.onSuccess { restored ->
                 repo.replaceAllState(restored)
-                showMessage("Restored ${restored.assets.size} bills & ${restored.analyzedProducts.size} analyzed items")
+                showMessage("Restored ${restored.assets.size} bills from backup")
                 autoSyncIfSignedIn()
             }.onFailure { err ->
                 showMessage("Restore failed: ${err.message ?: "Invalid ZIP"}")

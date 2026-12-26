@@ -170,38 +170,6 @@ class DeadlineReminderWorker(
                 }
             }
 
-        // Analyzed product alerts & consolidated daily care nudge
-        var pendingDailyTasks = 0
-        val nudgeProductIds = mutableListOf<String>()
-        state.analyzedProducts.forEach { prod ->
-            val hit = milestones.lastOrNull { prod.lifeUsedPercent >= it } ?: 0
-            if (hit > prod.lastLifecycleAlertPercent) {
-                val title = if (hit >= 95) "${prod.productName} almost complete" else "${prod.productName} at ${hit}% life"
-                val body = "~${prod.estimatedRemainingDays} days left based on your usage. Check it now or refresh your Analyzer plan."
-                notifySimple(manager, ("anl-life-" + prod.id).hashCode(), title, body, pi)
-                repo.markAnalyzedProductAlert(prod.id, hit)
-            }
-            val dueTodayCount = prod.dailyPlan.count {
-                it.frequency.equals("Daily", ignoreCase = true) && today !in it.completedDates
-            }
-            if (dueTodayCount > 0 && prod.lastDailyNudgeDate != today) {
-                pendingDailyTasks += dueTodayCount
-                nudgeProductIds += prod.id
-            }
-        }
-        if (pendingDailyTasks > 0) {
-            val summary = if (nudgeProductIds.size == 1) {
-                val only = state.analyzedProducts.first { it.id == nudgeProductIds.first() }
-                "$pendingDailyTasks quick care step(s) for ${only.productName} today."
-            } else {
-                "$pendingDailyTasks quick care steps across ${nudgeProductIds.size} daily products."
-            }
-            notifySimple(manager, DAILY_NUDGE_ID, "Daily care plan ready", summary, pi)
-            nudgeProductIds.forEach { pid ->
-                repo.markAnalyzedProductAlert(pid, milestonePercent = 0, dailyNudgeDate = today)
-            }
-        }
-
         return Result.success()
     }
 
@@ -315,7 +283,6 @@ class DeadlineReminderWorker(
         const val CHANNEL_ID = "billsafe_deadlines"
         private const val WORK_NAME = "billsafe_daily_deadlines"
         private const val GROUP_PREFIX = "billsafe_due_"
-        private const val DAILY_NUDGE_ID = 9001
 
         fun hasNotificationPermission(context: Context): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

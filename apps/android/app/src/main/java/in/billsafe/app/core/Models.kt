@@ -92,64 +92,6 @@ data class LifecycleRecord(
     val version: Long = 1L
 )
 
-// ==================== Standalone Daily-Use Product Analyzer ====================
-
-@Serializable
-data class AnalyzerQuestion(
-    val id: String,
-    val prompt: String,
-    val options: List<String>
-)
-
-@Serializable
-data class AnalyzerAnswer(
-    val question: String,
-    val selectedOption: String
-)
-
-@Serializable
-data class AnalyzerDailyTask(
-    val id: String,
-    val title: String,
-    val frequency: String = "Daily", // Daily, Weekly, Monthly
-    val tip: String = "",
-    val completedDates: List<String> = emptyList(), // YYYY-MM-DD
-    val skippedCount: Int = 0
-)
-
-@Serializable
-data class UsagePatternProfile(
-    val usageIntensity: String = "Balanced", // Light, Balanced, Heavy
-    val environmentNote: String = "Home / Indoor",
-    val totalCheckIns: Int = 0,
-    val totalSkips: Int = 0,
-    val learnedHints: List<String> = emptyList(),
-    val analyzedCategories: List<String> = emptyList(),
-    val lastUpdatedIso: String? = null
-)
-
-@Serializable
-data class AnalyzedProductRecord(
-    val id: String,
-    val productName: String,
-    val categoryLabel: String, // Daily-use label (e.g., "AC", "Phone", "Water Bottle", "Shoes")
-    val brand: String? = null,
-    val ageMonths: Int = 0,
-    val estimatedTotalMonths: Int,
-    val estimatedRemainingDays: Long,
-    val lifeUsedPercent: Int, // 0..100
-    val confidenceNote: String,
-    val answers: List<AnalyzerAnswer> = emptyList(),
-    val dailyPlan: List<AnalyzerDailyTask> = emptyList(),
-    val poweredByAi: Boolean = false,
-    val lastAnalyzedIso: String,
-    val lastLifecycleAlertPercent: Int = 0, // 0, 75, 85, 95
-    val lastDailyNudgeDate: String? = null,
-    val lastCheckInDate: String? = null,
-    val updatedAtMs: Long = 0L,
-    val version: Long = 1L
-)
-
 @Serializable
 enum class ClaimStage { SELLER, BRAND, NCH, EJAGRITI, RESOLVED }
 
@@ -212,8 +154,6 @@ data class VaultState(
     val attachments: List<AttachmentRecord> = emptyList(),
     val lifecycles: List<LifecycleRecord> = emptyList(),
     val claims: List<ClaimRecord> = emptyList(),
-    val analyzedProducts: List<AnalyzedProductRecord> = emptyList(),
     val tombstones: List<TombstoneEntry> = emptyList(),
-    val usageProfile: UsagePatternProfile = UsagePatternProfile(),
     val lastUpdatedIso: String? = null
 )

@@ -97,7 +97,6 @@ fun AssetDetailScreen(
     onToggleLifecycle: (String) -> Unit,
     onAddReturnWindow: (assetId: String, assetName: String, returnByDate: String) -> Unit = { _, _, _ -> },
     onSaveComplaint: (assetId: String, ticketNumber: String, contactDate: String, replyDueDate: String, notes: String, defectSummary: String) -> Unit = { _, _, _, _, _, _ -> },
-    onOpenAnalyzer: () -> Unit,
     onOpenGuide: (String) -> Unit,
     onOpenAttachment: (localPath: String, mimeType: String) -> Unit,
     onShareAttachment: (localPath: String, mimeType: String) -> Unit
@@ -731,16 +730,6 @@ fun AssetDetailScreen(
             // Actions
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = onOpenAnalyzer,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BillSafeColors.Emerald, contentColor = Color.White),
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
-                    ) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = BillSafeColors.SignalRed, modifier = Modifier.size(19.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Check product lifespan in Analyzer", fontWeight = FontWeight.ExtraBold)
-                    }
                     if (matchingGuide != null) {
                         OutlinedButton(
                             onClick = { onOpenGuide(matchingGuide.slug) },

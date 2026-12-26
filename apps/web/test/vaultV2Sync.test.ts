@@ -81,7 +81,6 @@ function makeSnapshot(uid = 'alice', assets: VaultAssetDoc[] = []): VaultV2Snaps
     attachments: [],
     lifecycles: [],
     claims: [],
-    analyzedProducts: [],
   };
 }
 

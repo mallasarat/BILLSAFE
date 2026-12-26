@@ -210,32 +210,6 @@ describe('reversible legacy v1 -> v2 migration', () => {
       ],
       attachments: [],
       lifecycles: [],
-      analyzedProducts: [
-        {
-          id: 'prod-1',
-          productName: 'Running Shoes',
-          categoryLabel: 'Shoes',
-          brand: 'ASICS',
-          ageMonths: 6,
-          estimatedTotalMonths: 18,
-          estimatedRemainingDays: 365,
-          lifeUsedPercent: 33,
-          confidenceNote: 'Typical daily wear',
-          answers: [],
-          dailyPlan: [],
-          poweredByAi: false,
-          lastAnalyzedIso: '2026-01-01T00:00:00.000Z',
-        },
-      ],
-      usageProfile: {
-        usageIntensity: 'Consistent',
-        environmentNote: 'Urban',
-        totalCheckIns: 10,
-        totalSkips: 1,
-        learnedHints: ['Dry after rain'],
-        analyzedCategories: ['Shoes'],
-        lastUpdatedIso: '2026-01-02T00:00:00.000Z',
-      },
       lastUpdatedIso: '2026-01-02T00:00:00.000Z',
     });
 
@@ -258,10 +232,8 @@ describe('reversible legacy v1 -> v2 migration', () => {
     const shared = result.snapshot.assets.find((a) => a.id === 'asset-shared');
     expect(shared?.name).toBe('LG Front Load 7kg');
     expect(result.snapshot.claims).toHaveLength(1);
-    expect(result.snapshot.analyzedProducts).toHaveLength(1);
     expect(result.snapshot.profile.name).toBe('Asha Rao');
     expect(result.snapshot.profile.emailReminders).toBe(true);
-    expect(result.snapshot.profile.usageProfile.totalCheckIns).toBe(10);
 
     // Reverse back to legacy shapes and verify data fidelity
     const reversed = buildLegacySnapshotsFromV2(result.snapshot);
@@ -272,13 +244,11 @@ describe('reversible legacy v1 -> v2 migration', () => {
     };
     const revAndroid = JSON.parse(reversed.androidStateJson) as {
       assets: Array<{ id: string; category: string }>;
-      analyzedProducts: Array<{ id: string }>;
     };
     expect(revWeb.assets).toHaveLength(3);
     expect(revWeb.claims).toHaveLength(1);
     expect(revWeb.attachments).toHaveLength(1);
     expect(revAndroid.assets).toHaveLength(3);
-    expect(revAndroid.analyzedProducts).toHaveLength(1);
     expect(revAndroid.assets.find((a) => a.id === 'asset-android-only')?.category).toBe('RO_PURIFIER');
   });
 

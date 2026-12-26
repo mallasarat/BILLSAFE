@@ -7,7 +7,6 @@ import android.graphics.Matrix
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
-import `in`.billsafe.app.core.AnalyzedProductRecord
 import `in`.billsafe.app.core.AssetCategory
 import `in`.billsafe.app.core.AssetRecord
 import `in`.billsafe.app.core.AttachmentKind
@@ -21,7 +20,6 @@ import `in`.billsafe.app.core.LifecycleKind
 import `in`.billsafe.app.core.LifecycleRecord
 import `in`.billsafe.app.core.MaintenancePreset
 import `in`.billsafe.app.core.TombstoneEntry
-import `in`.billsafe.app.core.UsagePatternProfile
 import `in`.billsafe.app.core.UserProfile
 import `in`.billsafe.app.core.VaultState
 import kotlinx.coroutines.Dispatchers
@@ -780,109 +778,6 @@ class VaultRepository(private val context: Context) {
         claim
     }
 
-    // ==================== Standalone Product Analyzer Persistence ====================
-
-    suspend fun saveAnalyzedProduct(record: AnalyzedProductRecord, learnedHint: String? = null) = withContext(Dispatchers.IO) {
-        val current = _state.value
-        val existingIdx = current.analyzedProducts.indexOfFirst { it.id == record.id }
-        val updatedProducts = if (existingIdx >= 0) {
-            current.analyzedProducts.toMutableList().apply { set(existingIdx, record) }
-        } else {
-            listOf(record) + current.analyzedProducts
-        }
-        val prevProfile = current.usageProfile
-        val nextHints = buildList {
-            if (!learnedHint.isNullOrBlank()) add(learnedHint.trim())
-            addAll(prevProfile.learnedHints)
-        }.distinct().take(12)
-        val nextCategories = (prevProfile.analyzedCategories + record.categoryLabel).distinct().take(15)
-        val nextProfile = prevProfile.copy(
-            learnedHints = nextHints,
-            analyzedCategories = nextCategories,
-            lastUpdatedIso = DateUtilsIst.nowIso()
-        )
-        persist(current.copy(analyzedProducts = updatedProducts, usageProfile = nextProfile))
-    }
-
-    suspend fun deleteAnalyzedProduct(productId: String) = withContext(Dispatchers.IO) {
-        val current = _state.value
-        val target = current.analyzedProducts.firstOrNull { it.id == productId }
-        val newTombs = if (target != null) {
-            val ts = maxOf(System.currentTimeMillis(), target.updatedAtMs + 1L)
-            current.tombstones.filterNot {
-                it.collection == VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS && it.id == productId
-            } + TombstoneEntry(VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, target.id, ts, ts, target.version + 1L)
-        } else current.tombstones
-        persist(
-            current.copy(
-                analyzedProducts = current.analyzedProducts.filterNot { it.id == productId },
-                tombstones = newTombs
-            )
-        )
-    }
-
-    suspend fun toggleAnalyzerTaskToday(productId: String, taskId: String): Boolean = withContext(Dispatchers.IO) {
-        val today = DateUtilsIst.todayIso()
-        val current = _state.value
-        var markedDone = false
-        val updatedProducts = current.analyzedProducts.map { prod ->
-            if (prod.id != productId) prod
-            else prod.copy(
-                lastCheckInDate = today,
-                dailyPlan = prod.dailyPlan.map { t ->
-                    if (t.id != taskId) t
-                    else if (today in t.completedDates) {
-                        markedDone = false
-                        t.copy(completedDates = t.completedDates - today)
-                    } else {
-                        markedDone = true
-                        t.copy(completedDates = (t.completedDates + today).takeLast(60))
-                    }
-                }
-            )
-        }
-        val prevProf = current.usageProfile
-        val nextCheckIns = if (markedDone) prevProf.totalCheckIns + 1 else (prevProf.totalCheckIns - 1).coerceAtLeast(0)
-        val intensity = when {
-            nextCheckIns >= 15 && prevProf.totalSkips <= 2 -> "Consistent"
-            prevProf.totalSkips > nextCheckIns + 3 -> "Light"
-            else -> prevProf.usageIntensity
-        }
-        persist(
-            current.copy(
-                analyzedProducts = updatedProducts,
-                usageProfile = prevProf.copy(
-                    totalCheckIns = nextCheckIns,
-                    usageIntensity = intensity,
-                    lastUpdatedIso = DateUtilsIst.nowIso()
-                )
-            )
-        )
-        markedDone
-    }
-
-    suspend fun skipAnalyzerTaskToday(productId: String, taskId: String) = withContext(Dispatchers.IO) {
-        val current = _state.value
-        val updatedProducts = current.analyzedProducts.map { prod ->
-            if (prod.id != productId) prod
-            else prod.copy(
-                dailyPlan = prod.dailyPlan.map { t ->
-                    if (t.id != taskId) t else t.copy(skippedCount = t.skippedCount + 1)
-                }
-            )
-        }
-        val prevProf = current.usageProfile
-        persist(
-            current.copy(
-                analyzedProducts = updatedProducts,
-                usageProfile = prevProf.copy(
-                    totalSkips = prevProf.totalSkips + 1,
-                    lastUpdatedIso = DateUtilsIst.nowIso()
-                )
-            )
-        )
-    }
-
     suspend fun markAssetLifecycleAlert(assetId: String, milestonePercent: Int) = withContext(Dispatchers.IO) {
         val current = _state.value
         persist(
@@ -895,22 +790,6 @@ class VaultRepository(private val context: Context) {
             )
         )
     }
-
-    suspend fun markAnalyzedProductAlert(productId: String, milestonePercent: Int, dailyNudgeDate: String? = null) =
-        withContext(Dispatchers.IO) {
-            val current = _state.value
-            persist(
-                current.copy(
-                    analyzedProducts = current.analyzedProducts.map { p ->
-                        if (p.id != productId) p
-                        else p.copy(
-                            lastLifecycleAlertPercent = maxOf(p.lastLifecycleAlertPercent, milestonePercent),
-                            lastDailyNudgeDate = dailyNudgeDate ?: p.lastDailyNudgeDate
-                        )
-                    }
-                )
-            )
-        }
 
     suspend fun updateProfile(transform: (UserProfile) -> UserProfile) = withContext(Dispatchers.IO) {
         val current = _state.value
@@ -957,9 +836,7 @@ class VaultRepository(private val context: Context) {
                 profile = _state.value.profile,
                 assets = emptyList(),
                 attachments = emptyList(),
-                lifecycles = emptyList(),
-                analyzedProducts = emptyList(),
-                usageProfile = UsagePatternProfile()
+                lifecycles = emptyList()
             )
         )
     }

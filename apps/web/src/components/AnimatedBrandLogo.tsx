@@ -1,20 +1,20 @@
 import { useId } from 'react';
 
 export interface AnimatedBrandLogoProps {
-  /** 'full' = emblem + BillSafe. wordmark + Product Analyzer pill; 'mark' = square emblem only */
+  /** 'full' = emblem + BillSafe. wordmark + subtitle pill; 'mark' = square emblem only */
   variant?: 'full' | 'mark';
   /** Surface backdrop theme for text/bracket contrast */
   theme?: 'light' | 'dark' | 'auto';
   /** Size utility classes for the outer wrapper / SVG */
   className?: string;
-  /** Optional custom subtitle inside the analyzer pill */
+  /** Optional custom subtitle inside the pill */
   subtitle?: string;
   /** Pause animation (e.g. for reduced-motion or static snapshot) */
   paused?: boolean;
 }
 
 /**
- * Animated BillSafe + Product Analyzer brand logo.
+ * Animated BillSafe brand logo.
  *
  * Uses pure SVG + CSS keyframes (zero JS timers, GPU-composited transforms/opacity)
  * and automatically honors `prefers-reduced-motion: reduce`.
@@ -23,7 +23,7 @@ export function AnimatedBrandLogo({
   variant = 'full',
   theme = 'light',
   className,
-  subtitle = 'PRODUCT ANALYZER',
+  subtitle = 'BILL & WARRANTY VAULT',
   paused = false,
 }: AnimatedBrandLogoProps) {
   const uid = useId().replace(/:/g, '');
@@ -64,7 +64,7 @@ export function AnimatedBrandLogo({
       fill="none"
       className={variant === 'mark' ? (className ?? 'h-20 w-20') : 'h-[76px] w-[76px] shrink-0'}
       role="img"
-      aria-label="BillSafe Product Analyzer"
+      aria-label="BillSafe"
     >
       <style>{`
         .bsl-${uid}-ring {

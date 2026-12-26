@@ -511,12 +511,8 @@ fun PrivacyScreen(onBack: () -> Unit) {
                         "Your bills, photos, PDFs, Show Proof files, and Deadline Guard reminders live privately on your phone. Core BillSafe features work completely offline with no sign-in or server required."
                     )
                     PrivacySection(
-                        "Faulty Product Analyzer (online & optional)",
-                        "When you ask the Product Analyzer to check a faulty product, BillSafe sends only the non-personal details shown in the preview: product category, brand, model, age, problem description, follow-up answers, faulty part, and optional repair quote or replacement price. No names, addresses, phone numbers, saved bill files, invoice numbers, or serial numbers are sent. Label scans crop and strip serial/IMEI and contact lines on your phone before you confirm."
-                    )
-                    PrivacySection(
-                        "AI web search & no chat logging",
-                        "Product Analyzer requests go through BillSafe's server to Google's Gemini API (paid tier with Google Search grounding, which does not use prompts to train models). API keys stay on the server — never in the app. Follow-up chat content is not logged on the server; only anonymous daily usage counts are kept to prevent abuse. Answers are AI-generated guidance, not a technician's diagnosis."
+                        "Optional AI bill scan",
+                        "AI Deep Scan (for Telugu, Hindi & handwritten bills) only contacts Google's Gemini API when you add your own key in Settings. Keys stay in private app preferences and are never included in exported ZIP backups."
                     )
                     PrivacySection(
                         "No ads, no tracking",
@@ -524,7 +520,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
                     )
                     PrivacySection(
                         "You're in control",
-                        "Export a full ZIP backup (including bill photos/PDFs), restore it anytime, or wipe local data from Settings. You can also clear your last saved Analyzer draft and result directly inside the app."
+                        "Export a full ZIP backup (including bill photos/PDFs), restore it anytime, or wipe local data from Settings."
                     )
                 }
             }

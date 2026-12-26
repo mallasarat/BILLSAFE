@@ -56,8 +56,7 @@ object ZipExporter {
                 "assets": ${state.assets.size},
                 "attachments": ${state.attachments.size},
                 "bundled_files": ${includedFiles.size},
-                "lifecycles": ${state.lifecycles.size},
-                "analyzedProducts": ${state.analyzedProducts.size}
+                "lifecycles": ${state.lifecycles.size}
               }
             }
         """.trimIndent()

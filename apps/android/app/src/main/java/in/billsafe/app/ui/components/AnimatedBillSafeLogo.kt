@@ -51,7 +51,7 @@ import `in`.billsafe.app.ui.theme.BillSafeColors
 import kotlin.math.abs
 
 /**
- * Animated BillSafe + Product Analyzer logo for Jetpack Compose.
+ * Animated BillSafe logo for Jetpack Compose.
  *
  * Mirrors the exact SVG choreography on a 4.2s loop:
  * 1) Optical viewfinder brackets lock inward
@@ -317,13 +317,13 @@ fun AnimatedBillSafeMark(
 }
 
 /**
- * Full horizontal BillSafe. + Product Analyzer lockup for splash/header surfaces.
+ * Full horizontal BillSafe. lockup for splash/header surfaces.
  */
 @Composable
 fun AnimatedBillSafeLogo(
     modifier: Modifier = Modifier,
     darkSurface: Boolean = false,
-    subtitle: String = "PRODUCT ANALYZER",
+    subtitle: String = "BILL & WARRANTY VAULT",
     markSize: Dp = 74.dp
 ) {
     val transition = rememberInfiniteTransition(label = "billsafe_eq")

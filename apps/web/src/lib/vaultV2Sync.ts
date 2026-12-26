@@ -8,7 +8,6 @@ import {
   filterActiveRecords,
   mergeRecordSets,
   type SyncMetadata,
-  type VaultAnalyzedProductDoc,
   type VaultAssetDoc,
   type VaultAttachmentDoc,
   type VaultClaimDoc,
@@ -123,8 +122,7 @@ export function countSnapshotRecords(snap: VaultV2Snapshot): number {
     snap.assets.length +
     snap.attachments.length +
     snap.lifecycles.length +
-    snap.claims.length +
-    snap.analyzedProducts.length
+    snap.claims.length
   );
 }
 
@@ -146,7 +144,6 @@ function profileToRow(p: VaultProfileDoc, uid: string): Record<string, unknown> 
     local_push_reminders: p.localPushReminders,
     default_remind_days: p.defaultRemindDays,
     timezone: p.timezone,
-    usage_profile: p.usageProfile ?? {},
     updated_at_ms: p.updatedAtMs,
     version: p.version,
   };
@@ -182,10 +179,6 @@ function rowToProfile(
       ? (row.default_remind_days as number[])
       : [30, 7, 1],
     timezone: String(row.timezone || 'Asia/Kolkata'),
-    usageProfile:
-      row.usage_profile && typeof row.usage_profile === 'object'
-        ? { ...base.usageProfile, ...(row.usage_profile as Record<string, unknown>) }
-        : base.usageProfile,
     updatedAtMs: Number(row.updated_at_ms ?? 0),
     version: Math.max(1, Number(row.version ?? 1)),
   };
@@ -366,58 +359,6 @@ function rowToClaim(row: Record<string, unknown>, uid: string): VaultClaimDoc {
   };
 }
 
-function analyzedProductToRow(p: VaultAnalyzedProductDoc, uid: string): Record<string, unknown> {
-  return {
-    user_id: uid,
-    id: p.id,
-    schema_version: VAULT_SCHEMA_VERSION,
-    updated_at_ms: p.updatedAtMs,
-    deleted_at_ms: p.deletedAtMs,
-    version: p.version,
-    product_name: p.productName,
-    category_label: p.categoryLabel,
-    brand: p.brand,
-    age_months: p.ageMonths,
-    estimated_total_months: p.estimatedTotalMonths,
-    estimated_remaining_days: p.estimatedRemainingDays,
-    life_used_percent: p.lifeUsedPercent,
-    confidence_note: p.confidenceNote,
-    answers: p.answers,
-    daily_plan: p.dailyPlan,
-    powered_by_ai: p.poweredByAi,
-    last_analyzed_iso: p.lastAnalyzedIso,
-    last_lifecycle_alert_percent: p.lastLifecycleAlertPercent,
-    last_daily_nudge_date: p.lastDailyNudgeDate,
-    last_check_in_date: p.lastCheckInDate,
-  };
-}
-
-function rowToAnalyzedProduct(row: Record<string, unknown>, uid: string): VaultAnalyzedProductDoc {
-  return {
-    id: String(row.id),
-    uid,
-    schemaVersion: VAULT_SCHEMA_VERSION,
-    updatedAtMs: Number(row.updated_at_ms ?? 0),
-    deletedAtMs: row.deleted_at_ms === null || row.deleted_at_ms === undefined ? null : Number(row.deleted_at_ms),
-    version: Math.max(1, Number(row.version ?? 1)),
-    productName: String(row.product_name ?? ''),
-    categoryLabel: String(row.category_label ?? 'Other'),
-    brand: (row.brand as string | null) ?? null,
-    ageMonths: Number(row.age_months ?? 0),
-    estimatedTotalMonths: Number(row.estimated_total_months ?? 12),
-    estimatedRemainingDays: Number(row.estimated_remaining_days ?? 0),
-    lifeUsedPercent: Number(row.life_used_percent ?? 0),
-    confidenceNote: String(row.confidence_note ?? ''),
-    answers: Array.isArray(row.answers) ? (row.answers as VaultAnalyzedProductDoc['answers']) : [],
-    dailyPlan: Array.isArray(row.daily_plan) ? (row.daily_plan as VaultAnalyzedProductDoc['dailyPlan']) : [],
-    poweredByAi: Boolean(row.powered_by_ai),
-    lastAnalyzedIso: String(row.last_analyzed_iso ?? ''),
-    lastLifecycleAlertPercent: Number(row.last_lifecycle_alert_percent ?? 0),
-    lastDailyNudgeDate: (row.last_daily_nudge_date as string | null) ?? null,
-    lastCheckInDate: (row.last_check_in_date as string | null) ?? null,
-  };
-}
-
 // ==================== Supabase PostgREST Sync ====================
 
 export async function writeV2Mutations(
@@ -432,7 +373,6 @@ export async function writeV2Mutations(
   const attachments: Record<string, unknown>[] = [];
   const lifecycles: Record<string, unknown>[] = [];
   const claims: Record<string, unknown>[] = [];
-  const analyzedProducts: Record<string, unknown>[] = [];
 
   for (const m of mutations) {
     if (m.payload.uid !== uid) {
@@ -454,9 +394,6 @@ export async function writeV2Mutations(
       case VAULT_SUBCOLLECTIONS.claims:
         claims.push(claimToRow(m.payload as VaultClaimDoc, uid));
         break;
-      case VAULT_SUBCOLLECTIONS.analyzedProducts:
-        analyzedProducts.push(analyzedProductToRow(m.payload as VaultAnalyzedProductDoc, uid));
-        break;
     }
   }
 
@@ -476,7 +413,6 @@ export async function writeV2Mutations(
     upsertTable('attachments', attachments, 'user_id,id'),
     upsertTable('lifecycles', lifecycles, 'user_id,id'),
     upsertTable('claims', claims, 'user_id,id'),
-    upsertTable('analyzed_products', analyzedProducts, 'user_id,id'),
   ]);
 }
 
@@ -513,13 +449,12 @@ export async function loadV2VaultFromSupabase(params: {
     // keep queued if still offline
   }
 
-  const [profileRes, assetsRes, attsRes, lcsRes, claimsRes, prodsRes] = await Promise.all([
+  const [profileRes, assetsRes, attsRes, lcsRes, claimsRes] = await Promise.all([
     supabase.from('profiles').select('*').eq('user_id', uid).maybeSingle(),
     supabase.from('assets').select('*').eq('user_id', uid),
     supabase.from('attachments').select('*').eq('user_id', uid),
     supabase.from('lifecycles').select('*').eq('user_id', uid),
     supabase.from('claims').select('*').eq('user_id', uid),
-    supabase.from('analyzed_products').select('*').eq('user_id', uid),
   ]);
 
   if (profileRes.error) throw new Error(profileRes.error.message);
@@ -527,7 +462,6 @@ export async function loadV2VaultFromSupabase(params: {
   if (attsRes.error) throw new Error(attsRes.error.message);
   if (lcsRes.error) throw new Error(lcsRes.error.message);
   if (claimsRes.error) throw new Error(claimsRes.error.message);
-  if (prodsRes.error) throw new Error(prodsRes.error.message);
 
   let profile: VaultProfileDoc;
   if (profileRes.data) {
@@ -554,9 +488,6 @@ export async function loadV2VaultFromSupabase(params: {
       rowToLifecycle(r, uid)
     ),
     claims: ((claimsRes.data ?? []) as Record<string, unknown>[]).map((r) => rowToClaim(r, uid)),
-    analyzedProducts: ((prodsRes.data ?? []) as Record<string, unknown>[]).map((r) =>
-      rowToAnalyzedProduct(r, uid)
-    ),
   };
 
   // Merge any owner-matched local cache (e.g. offline edits awaiting sync).
@@ -566,7 +497,6 @@ export async function loadV2VaultFromSupabase(params: {
     const attMerge = mergeRecordSets(cached.snapshot.attachments, snapshot.attachments);
     const lcMerge = mergeRecordSets(cached.snapshot.lifecycles, snapshot.lifecycles);
     const claimMerge = mergeRecordSets(cached.snapshot.claims, snapshot.claims);
-    const prodMerge = mergeRecordSets(cached.snapshot.analyzedProducts, snapshot.analyzedProducts);
     snapshot = {
       profile:
         cached.snapshot.profile.updatedAtMs > snapshot.profile.updatedAtMs
@@ -576,7 +506,6 @@ export async function loadV2VaultFromSupabase(params: {
       attachments: attMerge.merged,
       lifecycles: lcMerge.merged,
       claims: claimMerge.merged,
-      analyzedProducts: prodMerge.merged,
     };
 
     const pendingOutbox = loadOutbox(uid);
@@ -603,12 +532,6 @@ export async function loadV2VaultFromSupabase(params: {
         })),
         ...claimMerge.toPushRemote.map((r) => ({
           subcollection: VAULT_SUBCOLLECTIONS.claims,
-          id: r.id,
-          payload: r,
-          queuedAtMs: nowMs,
-        })),
-        ...prodMerge.toPushRemote.map((r) => ({
-          subcollection: VAULT_SUBCOLLECTIONS.analyzedProducts,
           id: r.id,
           payload: r,
           queuedAtMs: nowMs,
@@ -716,11 +639,6 @@ export function diffV2Snapshots(
     filterActiveRecords(next.lifecycles)
   );
   const claims = diffList(VAULT_SUBCOLLECTIONS.claims, prev.claims, filterActiveRecords(next.claims));
-  const analyzedProducts = diffList(
-    VAULT_SUBCOLLECTIONS.analyzedProducts,
-    prev.analyzedProducts,
-    filterActiveRecords(next.analyzedProducts)
-  );
 
   return {
     nextWithMeta: {
@@ -729,7 +647,6 @@ export function diffV2Snapshots(
       attachments,
       lifecycles,
       claims,
-      analyzedProducts,
     },
     mutations,
   };
@@ -929,6 +846,5 @@ export function applyWebViewToV2(
         createdAtIso: c.created_at,
       };
     }),
-    analyzedProducts: prev.analyzedProducts,
   };
 }
