@@ -492,8 +492,8 @@
   --color-canvas: #F5F8F7;
   --color-glow-yellow: #EAF4F1;
   --color-glow-green: #E5F2EE;
-  --color-primary: #0F766E;
-  --color-primary-hover: #0B625B;
+  --color-primary: #DCEFEA;
+  --color-primary-hover: #CBE4DD;
   --color-secondary: #E8F2F0;
   --color-secondary-hover: #DCEBE7;
   --color-header: #FFFFFF;
@@ -555,12 +555,14 @@ body {
 
 .bs-btn-primary,
 .bs-btn-lime {
+  background-color: #0F766E;
   color: #FFFFFF;
   border-color: #0F766E;
   box-shadow: 0 2px 5px rgba(15, 118, 110, 0.12);
 }
 .bs-btn-primary:hover:not(:disabled),
 .bs-btn-lime:hover:not(:disabled) {
+  background-color: #0B625B;
   color: #FFFFFF;
   box-shadow: 0 5px 14px rgba(15, 118, 110, 0.18);
 }
