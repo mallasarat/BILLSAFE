@@ -98,8 +98,32 @@ object BillOcrEngine {
             } else {
                 scanImage(context, uri, userRotationDegrees, geminiApiKey, enableAiDeepScan, startedAt, onProgress)
             }
+        } catch (_: SecurityException) {
+            val msg = "This PDF is password-protected. BillSafe will still save the file so you can enter details manually."
+            val emptyParsed = InvoiceParser.parse("")
+            BillOcrResult(
+                rawText = "",
+                parsed = emptyParsed.copy(validityMessage = msg),
+                pageCount = 0,
+                usedEnhancedPass = false,
+                autoRotationApplied = 0,
+                scanDurationMs = System.currentTimeMillis() - startedAt,
+                errorMessage = "Password-protected PDF"
+            )
+        } catch (_: OutOfMemoryError) {
+            val msg = "This file is very large to read on-device. BillSafe will still save the original file so you can enter details manually."
+            val emptyParsed = InvoiceParser.parse("")
+            BillOcrResult(
+                rawText = "",
+                parsed = emptyParsed.copy(validityMessage = msg),
+                pageCount = 0,
+                usedEnhancedPass = false,
+                autoRotationApplied = 0,
+                scanDurationMs = System.currentTimeMillis() - startedAt,
+                errorMessage = "File too large"
+            )
         } catch (e: Exception) {
-            val msg = "Couldn't read this file (${e.localizedMessage ?: "unsupported format"})."
+            val msg = "Couldn't read this file (${e.localizedMessage ?: "unsupported format"}). BillSafe will still save the file for manual entry."
             val emptyParsed = InvoiceParser.parse("")
             BillOcrResult(
                 rawText = "",
@@ -420,6 +444,15 @@ object BillOcrEngine {
         }
     }
 
+    internal fun computeSampleSize(width: Int, height: Int, maxDimPx: Int): Int {
+        var sample = 1
+        val longest = max(width, height)
+        while (longest / (sample * 2) >= maxDimPx) {
+            sample *= 2
+        }
+        return sample
+    }
+
     private fun decodeScaledBitmap(context: Context, uri: Uri): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use {
@@ -427,11 +460,7 @@ object BillOcrEngine {
         }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        var sample = 1
-        val longest = max(bounds.outWidth, bounds.outHeight)
-        while (longest / (sample * 2) >= MAX_DIMENSION_PX) {
-            sample *= 2
-        }
+        val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, MAX_DIMENSION_PX)
 
         val decodeOpts = BitmapFactory.Options().apply {
             inSampleSize = sample

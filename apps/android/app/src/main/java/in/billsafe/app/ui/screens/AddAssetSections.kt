@@ -148,7 +148,8 @@ internal fun BillUploadScanCard(
                 Text(
                     text = when {
                         isScanning -> scanProgress.stageLabel
-                        pickedUri != null -> "Bill ready & scanned"
+                        pickedUri != null && lastOcrResult?.errorMessage != null -> "File attached — enter manually"
+                        pickedUri != null -> "Bill ready — confirm details"
                         isEdit -> "Add another photo or PDF"
                         else -> "Snap or upload your bill"
                     },
@@ -236,6 +237,18 @@ internal fun BillUploadScanCard(
                     BillValidity.NO_TEXT, BillValidity.NOT_A_BILL -> BillSafeColors.RoseText
                 }
             )
+            if (pickedUri != null) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = if (lastOcrResult?.errorMessage != null) {
+                        "File is attached and will be saved privately. Please enter item, seller, date, and amount below."
+                    } else {
+                        "Please confirm or correct item, seller, date, and amount below before saving."
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = BillSafeColors.InkMuted
+                )
+            }
             if (lastParsed.filledFieldLabels.isNotEmpty() || lastOcrResult != null) {
                 Spacer(Modifier.height(8.dp))
                 FlowRow(

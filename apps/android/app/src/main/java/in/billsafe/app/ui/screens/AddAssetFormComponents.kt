@@ -119,7 +119,7 @@ internal fun InvalidBillDialog(
         },
         text = {
             Text(
-                info.validityMessage,
+                "${info.validityMessage}\n\nYour attached file will still be saved privately if you tap Save Bill — you can enter item, seller, date, and amount manually.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = BillSafeColors.InkMuted
             )
@@ -156,7 +156,7 @@ internal fun InvalidBillDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Enter manually", color = BillSafeColors.Ink, fontWeight = FontWeight.Bold)
+                Text("Keep file & enter manually", color = BillSafeColors.Ink, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -195,6 +195,7 @@ internal fun PurchaseDatePickerDialog(
 @Composable
 internal fun DuplicateBillDialog(
     duplicate: AssetRecord,
+    reason: String = "same store, bill number, and date",
     onDismiss: () -> Unit,
     onConfirmSave: () -> Unit
 ) {
@@ -202,10 +203,10 @@ internal fun DuplicateBillDialog(
         onDismissRequest = onDismiss,
         containerColor = Color.White,
         shape = RoundedCornerShape(12.dp),
-        title = { Text("Possible duplicate bill", style = MaterialTheme.typography.titleLarge) },
+        title = { Text("Likely duplicate bill", style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
-                "You already have “${duplicate.name}” with the same store, bill number, and date. Save this one anyway?",
+                "You already have “${duplicate.name}” with the $reason. Save this one anyway?",
                 color = BillSafeColors.InkMuted
             )
         },

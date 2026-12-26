@@ -133,4 +133,57 @@ object ClaimReadinessEngine {
         val date = purchaseDate.orEmpty().trim()
         return "$seller::$inv::$date"
     }
+
+    data class DuplicateMatch(
+        val asset: AssetRecord,
+        val reason: String
+    )
+
+    private fun normToken(raw: String?): String =
+        raw.orEmpty().replace(Regex("[^a-zA-Z0-9]"), "").uppercase()
+
+    /**
+     * Finds exact or likely duplicate bills without requiring an invoice number:
+     * 1. Exact key match (store + invoice # + date)
+     * 2. Same non-empty store + same non-empty invoice #
+     * 3. Likely match: same non-empty store + same non-empty purchase date + same amount > 0
+     */
+    fun findLikelyDuplicate(
+        existingAssets: List<AssetRecord>,
+        sellerName: String?,
+        invoiceNumber: String?,
+        purchaseDate: String?,
+        amountPaise: Long = 0L,
+        excludeAssetId: String? = null
+    ): DuplicateMatch? {
+        val normDate = DateUtilsIst.normalizeDateInput(purchaseDate).orEmpty()
+        val exactKey = buildDuplicateKey(sellerName, invoiceNumber, normDate)
+        val sellerTok = normToken(sellerName).take(24)
+        val invTok = normToken(invoiceNumber)
+
+        val candidates = existingAssets.filter { it.id != excludeAssetId }
+
+        if (exactKey != null) {
+            candidates.firstOrNull { it.duplicateKey == exactKey }?.let {
+                return DuplicateMatch(it, "same store, bill number, and date")
+            }
+        }
+        if (sellerTok.isNotEmpty() && invTok.isNotEmpty()) {
+            candidates.firstOrNull { a ->
+                normToken(a.sellerName).take(24) == sellerTok && normToken(a.invoiceNumber) == invTok
+            }?.let {
+                return DuplicateMatch(it, "same store and bill number")
+            }
+        }
+        if (sellerTok.isNotEmpty() && normDate.isNotEmpty() && amountPaise > 0L) {
+            candidates.firstOrNull { a ->
+                normToken(a.sellerName).take(24) == sellerTok &&
+                    DateUtilsIst.normalizeDateInput(a.purchaseDate) == normDate &&
+                    a.amountPaise == amountPaise
+            }?.let {
+                return DuplicateMatch(it, "same store, date, and amount")
+            }
+        }
+        return null
+    }
 }

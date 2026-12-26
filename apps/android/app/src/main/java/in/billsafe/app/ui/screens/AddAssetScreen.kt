@@ -77,7 +77,7 @@ fun AddAssetScreen(
     onConsumeShare: () -> Unit = {},
     onBack: (() -> Unit)? = null,
     onNotify: (String) -> Unit = {},
-    onCheckDuplicate: (seller: String?, invoiceNo: String?, date: String?, excludeId: String?) -> AssetRecord?,
+    onCheckDuplicate: (seller: String?, invoiceNo: String?, date: String?, amountPaise: Long, excludeId: String?) -> `in`.billsafe.app.core.ClaimReadinessEngine.DuplicateMatch?,
     onSave: (
         name: String,
         brand: String?,
@@ -107,7 +107,7 @@ fun AddAssetScreen(
     var invoiceNumber by remember(existingAsset?.id) { mutableStateOf(existingAsset?.invoiceNumber.orEmpty()) }
     var gstin by remember(existingAsset?.id) { mutableStateOf(existingAsset?.gstin.orEmpty()) }
     var purchaseDate by remember(existingAsset?.id) {
-        mutableStateOf(existingAsset?.purchaseDate ?: DateUtilsIst.todayIso())
+        mutableStateOf(existingAsset?.purchaseDate.orEmpty())
     }
     var amountRs by remember(existingAsset?.id) {
         mutableStateOf(
@@ -118,7 +118,9 @@ fun AddAssetScreen(
         )
     }
     var warrantyMonths by remember(existingAsset?.id) {
-        mutableStateOf((existingAsset?.warrantyMonths ?: 12).toString())
+        mutableStateOf(
+            if (existingAsset != null && existingAsset.warrantyMonths > 0) existingAsset.warrantyMonths.toString() else ""
+        )
     }
     var serialNumber by remember(existingAsset?.id) { mutableStateOf(existingAsset?.serialNumber.orEmpty()) }
     var notes by remember(existingAsset?.id) { mutableStateOf(existingAsset?.notes.orEmpty()) }
@@ -144,7 +146,7 @@ fun AddAssetScreen(
     var showPaste by remember { mutableStateOf(false) }
     var showMoreDetails by remember(existingAsset?.id) { mutableStateOf(isEdit) }
     var showDatePicker by remember { mutableStateOf(false) }
-    var duplicateMatch by remember { mutableStateOf<AssetRecord?>(null) }
+    var duplicateMatch by remember { mutableStateOf<`in`.billsafe.app.core.ClaimReadinessEngine.DuplicateMatch?>(null) }
 
     fun applyParsedFields(p: ParsedInvoiceFields, forceOverwrite: Boolean = false) {
         if (p.productName != null && (forceOverwrite || !isEdit || name.isBlank())) {
@@ -156,10 +158,8 @@ fun AddAssetScreen(
         if (p.brand != null && (forceOverwrite || brand.isBlank())) brand = p.brand
         if (p.category != AssetCategory.OTHER && (forceOverwrite || !isEdit)) {
             category = p.category
-            if (p.warrantyMonths == null && !isEdit) {
-                warrantyMonths = LifespanEngine.benchmark(p.category).defaultWarrantyMonths.toString()
-            }
         }
+        // Only fill warranty months if explicitly extracted from the bill; never guess.
         if (p.warrantyMonths != null && (forceOverwrite || !isEdit)) {
             warrantyMonths = p.warrantyMonths.toString()
         }
@@ -270,6 +270,14 @@ fun AddAssetScreen(
     LaunchedEffect(sharedPayload) {
         if (!isEdit && sharedPayload != null) {
             ingestSource = IngestSource.SHARE
+            invalidBillDialog = null
+            if (sharedPayload.streamUri == null) {
+                pickedUri = null
+                pickedIsPdf = false
+                pickedIsImage = false
+                previewBitmap = null
+                lastOcrResult = null
+            }
             if (sharedPayload.title.isNotBlank() && name.isBlank()) name = sharedPayload.title
             if (sharedPayload.text.isNotBlank()) {
                 showPaste = true
@@ -323,9 +331,10 @@ fun AddAssetScreen(
         )
     }
 
-    duplicateMatch?.let { dup ->
+    duplicateMatch?.let { match ->
         DuplicateBillDialog(
-            duplicate = dup,
+            duplicate = match.asset,
+            reason = match.reason,
             onDismiss = { duplicateMatch = null },
             onConfirmSave = {
                 duplicateMatch = null
@@ -338,7 +347,7 @@ fun AddAssetScreen(
                     gstin,
                     DateUtilsIst.normalizeDateInput(purchaseDate),
                     MoneyFormat.rupeesToPaise(amountRs),
-                    warrantyMonths.toIntOrNull() ?: 0,
+                    (warrantyMonths.toIntOrNull() ?: 0).coerceAtLeast(0),
                     serialNumber,
                     notes,
                     ingestSource,
@@ -374,7 +383,7 @@ fun AddAssetScreen(
         }
         errorMessage = null
 
-        val dup = onCheckDuplicate(sellerName, invoiceNumber, normalizedDate, existingAsset?.id)
+        val dup = onCheckDuplicate(sellerName, invoiceNumber, normalizedDate, paise, existingAsset?.id)
         if (dup != null) {
             duplicateMatch = dup
             return@submit
@@ -429,7 +438,7 @@ fun AddAssetScreen(
                             )
                         }
                         StickerBadge(
-                            text = if (geminiApiKey.isNotBlank()) "AI + EN/HI/TE" else "EN · हिं · తె",
+                            text = if (geminiApiKey.isNotBlank()) "AI + EN/HI/TE" else "OFFLINE OCR",
                             background = BillSafeColors.TintLime,
                             contentColor = BillSafeColors.Ink,
                             dotColor = BillSafeColors.Brand500
@@ -509,9 +518,6 @@ fun AddAssetScreen(
                     fieldColors = fieldColors,
                     onCategorySelected = { cat ->
                         category = cat
-                        if (!isEdit) {
-                            warrantyMonths = LifespanEngine.benchmark(cat).defaultWarrantyMonths.toString()
-                        }
                     },
                     onNameChange = { name = it; errorMessage = null },
                     onAmountChange = { amountRs = it },

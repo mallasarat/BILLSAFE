@@ -268,12 +268,26 @@ class VaultRepository(private val context: Context) {
         sellerName: String?,
         invoiceNumber: String?,
         purchaseDate: String?,
+        excludeAssetId: String? = null,
+        amountPaise: Long = 0L
+    ): AssetRecord? =
+        findDuplicateMatch(sellerName, invoiceNumber, purchaseDate, amountPaise, excludeAssetId)?.asset
+
+    fun findDuplicateMatch(
+        sellerName: String?,
+        invoiceNumber: String?,
+        purchaseDate: String?,
+        amountPaise: Long = 0L,
         excludeAssetId: String? = null
-    ): AssetRecord? {
-        val normDate = DateUtilsIst.normalizeDateInput(purchaseDate)
-        val key = ClaimReadinessEngine.buildDuplicateKey(sellerName, invoiceNumber, normDate) ?: return null
-        return _state.value.assets.firstOrNull { it.id != excludeAssetId && it.duplicateKey == key }
-    }
+    ): ClaimReadinessEngine.DuplicateMatch? =
+        ClaimReadinessEngine.findLikelyDuplicate(
+            existingAssets = _state.value.assets,
+            sellerName = sellerName,
+            invoiceNumber = invoiceNumber,
+            purchaseDate = purchaseDate,
+            amountPaise = amountPaise,
+            excludeAssetId = excludeAssetId
+        )
 
     suspend fun addAsset(
         name: String,
@@ -794,68 +808,108 @@ class VaultRepository(private val context: Context) {
         )
     }
 
-    /** Copies a picked/shared URI into private vault storage; compresses images to WebP with optional 90° rotation. */
+    /**
+     * Copies a picked/shared URI into private vault storage; compresses images safely to WebP
+     * with OOM-safe downsampling, and falls back to copying the raw file verbatim so bills are never lost.
+     */
     suspend fun importUriToVault(uri: Uri, rotationDegrees: Int = 0): SavedAttachmentDraft? =
         withContext(Dispatchers.IO) {
             runCatching {
                 val resolver = context.contentResolver
                 val mime = resolver.getType(uri) ?: "application/octet-stream"
-                val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) c.getString(0) else null
-                } ?: if (mime == "application/pdf") "invoice.pdf" else "invoice.webp"
-
-                if (mime.startsWith("image/")) {
-                    val original = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                        ?: return@runCatching null
-                    val rotated = if (rotationDegrees % 360 != 0) {
-                        val matrix = Matrix().apply { postRotate((rotationDegrees % 360).toFloat()) }
-                        Bitmap.createBitmap(original, 0, 0, original.width, original.height, matrix, true).also {
-                            if (it != original) original.recycle()
-                        }
-                    } else original
-
-                    val maxDim = 1600f
-                    val scale = min(1f, maxDim / max(rotated.width, rotated.height).toFloat())
-                    val scaled = if (scale < 1f) {
-                        Bitmap.createScaledBitmap(
-                            rotated,
-                            (rotated.width * scale).roundToInt().coerceAtLeast(1),
-                            (rotated.height * scale).roundToInt().coerceAtLeast(1),
-                            true
-                        ).also { if (it != rotated) rotated.recycle() }
-                    } else rotated
-
-                    val outFile = File(filesDir, "${UUID.randomUUID()}.webp")
-                    val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        Bitmap.CompressFormat.WEBP_LOSSY
-                    } else {
-                        @Suppress("DEPRECATION")
-                        Bitmap.CompressFormat.WEBP
+                val displayName = runCatching {
+                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
                     }
-                    FileOutputStream(outFile).use { out ->
-                        scaled.compress(format, 76, out)
-                    }
-                    scaled.recycle()
+                }.getOrNull() ?: if (mime == "application/pdf") "invoice.pdf" else "invoice.webp"
 
-                    SavedAttachmentDraft(
-                        fileName = displayName.substringBeforeLast('.') + ".webp",
-                        mimeType = "image/webp",
-                        sizeBytes = outFile.length(),
-                        localPath = outFile.absolutePath
-                    )
-                } else {
-                    val ext = if (mime == "application/pdf") "pdf" else displayName.substringAfterLast('.', "bin")
-                    val outFile = File(filesDir, "${UUID.randomUUID()}.$ext")
+                fun copyRawFallback(): SavedAttachmentDraft? = runCatching {
+                    val fallbackExt = when {
+                        mime == "application/pdf" -> "pdf"
+                        mime.contains("png", ignoreCase = true) -> "png"
+                        mime.contains("webp", ignoreCase = true) -> "webp"
+                        mime.startsWith("image/") -> "jpg"
+                        else -> displayName.substringAfterLast('.', "bin").take(8)
+                    }
+                    val outFile = File(filesDir, "${UUID.randomUUID()}.$fallbackExt")
                     resolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                        FileOutputStream(outFile).use { output ->
+                            input.copyTo(output, bufferSize = 16 * 1024)
+                            output.flush()
+                            output.fd.sync()
+                        }
                     } ?: return@runCatching null
-
+                    if (outFile.length() <= 0L) {
+                        outFile.delete()
+                        return@runCatching null
+                    }
                     SavedAttachmentDraft(
                         fileName = displayName,
-                        mimeType = mime,
+                        mimeType = if (mime == "application/octet-stream" && fallbackExt == "pdf") "application/pdf" else mime,
                         sizeBytes = outFile.length(),
                         localPath = outFile.absolutePath
                     )
+                }.getOrNull()
+
+                if (mime.startsWith("image/")) {
+                    val compressed = try {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                            return@runCatching copyRawFallback()
+                        }
+                        val sample = BillOcrEngine.computeSampleSize(bounds.outWidth, bounds.outHeight, 2000)
+                        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+                        val original = resolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(it, null, decodeOpts)
+                        } ?: return@runCatching copyRawFallback()
+
+                        val rotated = if (rotationDegrees % 360 != 0) {
+                            val matrix = Matrix().apply { postRotate((rotationDegrees % 360).toFloat()) }
+                            Bitmap.createBitmap(original, 0, 0, original.width, original.height, matrix, true).also {
+                                if (it != original) original.recycle()
+                            }
+                        } else original
+
+                        val maxDim = 1600f
+                        val scale = min(1f, maxDim / max(rotated.width, rotated.height).toFloat())
+                        val scaled = if (scale < 1f) {
+                            Bitmap.createScaledBitmap(
+                                rotated,
+                                (rotated.width * scale).roundToInt().coerceAtLeast(1),
+                                (rotated.height * scale).roundToInt().coerceAtLeast(1),
+                                true
+                            ).also { if (it != rotated) rotated.recycle() }
+                        } else rotated
+
+                        val outFile = File(filesDir, "${UUID.randomUUID()}.webp")
+                        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                            Bitmap.CompressFormat.WEBP_LOSSY
+                        } else {
+                            @Suppress("DEPRECATION")
+                            Bitmap.CompressFormat.WEBP
+                        }
+                        FileOutputStream(outFile).use { out ->
+                            scaled.compress(format, 76, out)
+                            out.flush()
+                            out.fd.sync()
+                        }
+                        scaled.recycle()
+
+                        SavedAttachmentDraft(
+                            fileName = displayName.substringBeforeLast('.') + ".webp",
+                            mimeType = "image/webp",
+                            sizeBytes = outFile.length(),
+                            localPath = outFile.absolutePath
+                        )
+                    } catch (_: OutOfMemoryError) {
+                        copyRawFallback()
+                    } catch (_: Exception) {
+                        copyRawFallback()
+                    }
+                    compressed
+                } else {
+                    copyRawFallback()
                 }
             }.getOrNull()
         }

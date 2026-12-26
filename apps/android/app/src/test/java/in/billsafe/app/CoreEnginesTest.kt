@@ -483,4 +483,88 @@ class CoreEnginesTest {
         )
         assertEquals(2, corrupt.warnings.size)
     }
+
+    @Test
+    fun likelyDuplicateDetectionMatchesWithAndWithoutInvoiceNumber() {
+        val existing = listOf(
+            AssetRecord(
+                id = "a-1",
+                name = "Sony Headphones",
+                sellerName = "Croma Retail",
+                invoiceNumber = "INV-7788",
+                duplicateKey = ClaimReadinessEngine.buildDuplicateKey("Croma Retail", "INV-7788", "2026-10-12"),
+                purchaseDate = "2026-10-12",
+                amountPaise = 19_990_00L,
+                createdAtIso = "2026-10-12T10:00:00Z"
+            ),
+            AssetRecord(
+                id = "a-2",
+                name = "Mixer Grinder",
+                sellerName = "Local Electronics",
+                invoiceNumber = null,
+                purchaseDate = "2026-11-01",
+                amountPaise = 4_200_00L,
+                createdAtIso = "2026-11-01T10:00:00Z"
+            )
+        )
+
+        // Exact match via store + invoice # + date
+        val exact = ClaimReadinessEngine.findLikelyDuplicate(
+            existingAssets = existing,
+            sellerName = "croma retail",
+            invoiceNumber = "inv 7788",
+            purchaseDate = "12-10-2026",
+            amountPaise = 19_990_00L
+        )
+        assertNotNull(exact)
+        assertEquals("a-1", exact!!.asset.id)
+        assertEquals("same store, bill number, and date", exact.reason)
+
+        // Likely match without invoice # via store + date + amount
+        val likely = ClaimReadinessEngine.findLikelyDuplicate(
+            existingAssets = existing,
+            sellerName = "Local Electronics",
+            invoiceNumber = null,
+            purchaseDate = "2026-11-01",
+            amountPaise = 4_200_00L
+        )
+        assertNotNull(likely)
+        assertEquals("a-2", likely!!.asset.id)
+        assertEquals("same store, date, and amount", likely.reason)
+
+        // Different amount should NOT trigger a false duplicate
+        val differentAmount = ClaimReadinessEngine.findLikelyDuplicate(
+            existingAssets = existing,
+            sellerName = "Local Electronics",
+            invoiceNumber = null,
+            purchaseDate = "2026-11-01",
+            amountPaise = 5_500_00L
+        )
+        assertNull(differentAmount)
+
+        // Excluding the asset itself when editing should return null
+        val selfExcluded = ClaimReadinessEngine.findLikelyDuplicate(
+            existingAssets = existing,
+            sellerName = "Croma Retail",
+            invoiceNumber = "INV-7788",
+            purchaseDate = "2026-10-12",
+            amountPaise = 19_990_00L,
+            excludeAssetId = "a-1"
+        )
+        assertNull(selfExcluded)
+    }
+
+    @Test
+    fun invoiceParserNeverGuessesMissingDate() {
+        val noDateText = "Croma Electronics\nSamsung Microwave\nTotal Paid: Rs. 12,490"
+        val parsed = InvoiceParser.parse(noDateText)
+        assertNull(parsed.purchaseDate)
+    }
+
+    @Test
+    fun safeSampleSizePreventsOomForLargeGalleryImages() {
+        assertEquals(1, `in`.billsafe.app.data.BillOcrEngine.computeSampleSize(1200, 1600, 2000))
+        assertEquals(2, `in`.billsafe.app.data.BillOcrEngine.computeSampleSize(4000, 6000, 2000))
+        assertEquals(4, `in`.billsafe.app.data.BillOcrEngine.computeSampleSize(8192, 12000, 2000))
+    }
 }

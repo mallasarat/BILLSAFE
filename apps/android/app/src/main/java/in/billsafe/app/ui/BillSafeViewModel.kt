@@ -115,6 +115,15 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
         excludeAssetId: String? = null
     ): AssetRecord? = repo.findDuplicate(sellerName, invoiceNumber, purchaseDate, excludeAssetId)
 
+    fun findDuplicateMatch(
+        sellerName: String?,
+        invoiceNumber: String?,
+        purchaseDate: String?,
+        amountPaise: Long,
+        excludeAssetId: String? = null
+    ): `in`.billsafe.app.core.ClaimReadinessEngine.DuplicateMatch? =
+        repo.findDuplicateMatch(sellerName, invoiceNumber, purchaseDate, amountPaise, excludeAssetId)
+
     fun addAsset(
         name: String,
         brand: String?,
@@ -137,6 +146,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
             val draft: SavedAttachmentDraft? = attachmentUri?.let {
                 repo.importUriToVault(it, rotationDegrees)
             }
+            val attachmentCopyFailed = attachmentUri != null && draft == null
             val asset = repo.addAsset(
                 name = name,
                 brand = brand,
@@ -154,7 +164,13 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 selectedPresets = selectedPresets
             )
             if (repo.getCurrentState().assets.any { it.id == asset.id }) {
-                showMessage("Bill saved")
+                showMessage(
+                    if (attachmentCopyFailed) {
+                        "Bill details saved, but the file couldn't be copied. Check access and attach again."
+                    } else {
+                        "Bill saved"
+                    }
+                )
                 autoSyncIfSignedIn()
                 onSaved(asset.id)
             } else {

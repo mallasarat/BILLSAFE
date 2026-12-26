@@ -215,12 +215,12 @@ class MainActivity : ComponentActivity() {
             ?: intent.getStringExtra(Intent.EXTRA_TITLE)
             ?: ""
         val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: ""
-        val streamUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val streamUri: Uri? = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(Intent.EXTRA_STREAM)
-        }
+        }) ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
         if (title.isNotBlank() || text.isNotBlank() || streamUri != null) {
             viewModel.setIncomingShare(IncomingSharePayload(title, text, streamUri))
         }
@@ -251,15 +251,7 @@ private fun BillSafeRootApp(
     val toastEvent by viewModel.toastEvent.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    var showSplash by remember { mutableStateOf(true) }
-    val showLoginGate = !showSplash && !cloudConfig.isSignedIn
-
-    val redirectToDashboard: () -> Unit = {
-        navController.navigate(BillSafeRoutes.HOME) {
-            popUpTo(navController.graph.id) { inclusive = false }
-            launchSingleTop = true
-        }
-    }
+    var showSplash by remember { mutableStateOf(sharedPayload == null) }
 
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -349,7 +341,11 @@ private fun BillSafeRootApp(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (cloudConfig.isSyncing) "Syncing" else "Synced",
+                                        text = when {
+                                            cloudConfig.isSyncing -> "Syncing"
+                                            cloudConfig.isSignedIn -> "Synced"
+                                            else -> "Offline"
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = BillSafeColors.InkMuted
                                     )
@@ -426,7 +422,7 @@ private fun BillSafeRootApp(
                             onOpenCameraScan = { navController.navigate(BillSafeRoutes.CAMERA_SCAN) },
                             onConsumeShare = { viewModel.consumeIncomingShare() },
                             onNotify = viewModel::showMessage,
-                            onCheckDuplicate = viewModel::findDuplicate,
+                            onCheckDuplicate = viewModel::findDuplicateMatch,
                             onSave = { name, brand, category, seller, invNo, gstin, pDate, amountPaise, wMonths, serial, notes, source, uri, rot, presetIds ->
                                 val presets = presetIds.mapNotNull { pid -> MaintenancePresets.ALL.firstOrNull { it.id == pid } }
                                 viewModel.addAsset(
@@ -468,7 +464,7 @@ private fun BillSafeRootApp(
                             onOpenCameraScan = { navController.navigate(BillSafeRoutes.CAMERA_SCAN) },
                             onBack = { navController.popBackStack() },
                             onNotify = viewModel::showMessage,
-                            onCheckDuplicate = viewModel::findDuplicate,
+                            onCheckDuplicate = viewModel::findDuplicateMatch,
                             onSave = { name, brand, category, seller, invNo, gstin, pDate, amountPaise, wMonths, serial, notes, _, uri, rot, _ ->
                                 viewModel.updateAsset(
                                     assetId = assetId,
@@ -646,24 +642,7 @@ private fun BillSafeRootApp(
             )
         }
 
-        // Mandatory Login screen right after the landing animation completes
-        AnimatedVisibility(
-            visible = showLoginGate,
-            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(220, easing = FastOutSlowInEasing))
-        ) {
-            LoginScreen(
-                cloudConfig = cloudConfig,
-                onSignIn = { email, pw ->
-                    viewModel.supabaseSignIn(email, pw, onAuthenticated = redirectToDashboard)
-                },
-                onSignUp = { email, pw ->
-                    viewModel.supabaseSignUp(email, pw, onAuthenticated = redirectToDashboard)
-                },
-                onResetPassword = viewModel::supabaseResetPassword
-            )
-        }
-
+        // Offline-first: never block Home or Share-to-BillSafe behind a login gate.
         AnimatedVisibility(
             visible = showSplash,
             enter = fadeIn(tween(120)),
