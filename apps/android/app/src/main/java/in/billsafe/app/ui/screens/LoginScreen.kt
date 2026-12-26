@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -61,7 +60,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import `in`.billsafe.app.data.CloudConfigUiState
-import `in`.billsafe.app.data.FirebaseSyncClient
 import `in`.billsafe.app.ui.components.BillSafeMark
 import `in`.billsafe.app.ui.components.GlassGlowBackdrop
 import `in`.billsafe.app.ui.components.PopButton
@@ -71,55 +69,26 @@ import `in`.billsafe.app.ui.theme.SpaceGroteskFontFamily
 @Composable
 fun LoginScreen(
     cloudConfig: CloudConfigUiState,
-    pendingPhoneNumber: String?,
     onSignIn: (email: String, password: String) -> Unit,
     onSignUp: (email: String, password: String) -> Unit,
-    onSignInWithGoogle: () -> Unit,
-    onSendPhoneOtp: (phone: String) -> Unit,
-    onVerifyPhoneOtp: (smsCode: String) -> Unit,
-    onClearPhoneOtp: () -> Unit,
     onResetPassword: (email: String) -> Unit
 ) {
     var isSignUpMode by remember { mutableStateOf(false) }
-    var identifier by remember(cloudConfig.userIdentifier) {
+    var email by remember(cloudConfig.userIdentifier) {
         mutableStateOf(cloudConfig.userIdentifier.orEmpty())
     }
     var password by remember { mutableStateOf("") }
-    var otpCode by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
     val focusManager = LocalFocusManager.current
 
-    val looksLikePhone = remember(identifier) {
-        val t = identifier.trim()
-        t.isNotEmpty() && !t.contains("@") && t.any { it.isDigit() } && t.all { it.isDigit() || it in "+- ()" }
-    }
-
     val submit: () -> Unit = {
         focusManager.clearFocus()
-        val trimmed = identifier.trim()
+        val trimmed = email.trim()
         val validEmail = trimmed.contains("@") && trimmed.contains(".")
-        val validPhone = FirebaseSyncClient.isPhoneIdentifier(trimmed)
         when {
-            pendingPhoneNumber != null -> {
-                if (otpCode.trim().length < 6) {
-                    localError = "Enter the 6-digit SMS code sent to $pendingPhoneNumber."
-                } else {
-                    localError = null
-                    onVerifyPhoneOtp(otpCode.trim())
-                }
-            }
-            validPhone -> {
-                localError = null
-                otpCode = ""
-                onSendPhoneOtp(trimmed)
-            }
-            !validEmail -> {
-                localError = "Enter a valid email address or 10-digit phone number."
-            }
-            password.length < 6 -> {
-                localError = "Password must be at least 6 characters."
-            }
+            !validEmail -> localError = "Enter a valid email address."
+            password.length < 6 -> localError = "Password must be at least 6 characters."
             else -> {
                 localError = null
                 if (isSignUpMode) onSignUp(trimmed, password)
@@ -150,177 +119,123 @@ fun LoginScreen(
                 .padding(horizontal = 24.dp, vertical = 28.dp),
             verticalArrangement = Arrangement.spacedBy(26.dp)
         ) {
-        // Light Glass Editorial Header
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BillSafeMark(size = 32.dp)
-                    Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BillSafeMark(size = 32.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "BILLSAFE",
+                            fontFamily = SpaceGroteskFontFamily,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.6.sp,
+                            color = BillSafeColors.Ink
+                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(start = 3.dp, top = 6.dp)
+                                .size(5.dp)
+                                .background(BillSafeColors.Emerald)
+                        )
+                    }
                     Text(
-                        text = "BILLSAFE",
-                        fontFamily = SpaceGroteskFontFamily,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.6.sp,
-                        color = BillSafeColors.Ink
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(start = 3.dp, top = 6.dp)
-                            .size(5.dp)
-                            .background(BillSafeColors.Emerald)
+                        text = "IN / 2026",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 1.sp,
+                        color = BillSafeColors.InkSubtle
                     )
                 }
+                Spacer(Modifier.height(16.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(BillSafeColors.LineSoft)
+                )
+                Spacer(Modifier.height(26.dp))
                 Text(
-                    text = "IN / 2026",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 1.sp,
-                    color = BillSafeColors.InkSubtle
-                )
-            }
-            Spacer(Modifier.height(16.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(BillSafeColors.LineSoft)
-            )
-            Spacer(Modifier.height(26.dp))
-            Text(
-                text = "Every bill.\nEvery warranty.\nAlways safe.",
-                style = MaterialTheme.typography.displaySmall.copy(
-                    fontFamily = SpaceGroteskFontFamily,
-                    fontSize = 34.sp,
-                    lineHeight = 38.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-1.1).sp
-                ),
-                color = BillSafeColors.Ink
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "Scan receipts, track warranty deadlines, and keep everything backed up.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = BillSafeColors.InkMuted
-            )
-        }
-
-        // Clean Hairline Auth Form (open & airy, minimal border)
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Underline 2-column tab bar
-            Row(modifier = Modifier.fillMaxWidth()) {
-                AuthModeTab(
-                    label = "SIGN IN",
-                    selected = !isSignUpMode,
-                    onClick = {
-                        isSignUpMode = false
-                        localError = null
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-                AuthModeTab(
-                    label = "CREATE ACCOUNT",
-                    selected = isSignUpMode,
-                    onClick = {
-                        isSignUpMode = true
-                        localError = null
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(BillSafeColors.LineSoft)
-            )
-
-            Spacer(Modifier.height(20.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                OutlinedTextField(
-                    value = identifier,
-                    onValueChange = {
-                        identifier = it
-                        localError = null
-                    },
-                    label = { Text("Email or phone") },
-                    placeholder = { Text("you@example.com or 9876543210") },
-                    leadingIcon = {
-                        Icon(
-                            if (looksLikePhone) Icons.Rounded.PhoneAndroid else Icons.Rounded.AlternateEmail,
-                            contentDescription = null,
-                            tint = BillSafeColors.InkSubtle,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    supportingText = if (looksLikePhone) {
-                        {
-                            Text(
-                                "SMS OTP → ${FirebaseSyncClient.normalizePhoneE164(identifier)}",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 9.5.sp,
-                                color = BillSafeColors.EmeraldDeep
-                            )
-                        }
-                    } else null,
-                    enabled = pendingPhoneNumber == null,
-                    singleLine = true,
-                    shape = RoundedCornerShape(3.dp),
-                    colors = fieldColors,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        imeAction = if (looksLikePhone) ImeAction.Done else ImeAction.Next
+                    text = "Every bill.\nEvery warranty.\nAlways safe.",
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontFamily = SpaceGroteskFontFamily,
+                        fontSize = 34.sp,
+                        lineHeight = 38.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-1.1).sp
                     ),
-                    keyboardActions = if (looksLikePhone) KeyboardActions(onDone = { submit() }) else KeyboardActions.Default,
-                    modifier = Modifier.fillMaxWidth()
+                    color = BillSafeColors.Ink
                 )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Scan receipts, track warranty deadlines, and keep everything backed up securely with Supabase.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BillSafeColors.InkMuted
+                )
+            }
 
-                if (pendingPhoneNumber != null) {
-                    OutlinedTextField(
-                        value = otpCode,
-                        onValueChange = {
-                            otpCode = it.filter { ch -> ch.isDigit() }.take(6)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    AuthModeTab(
+                        label = "SIGN IN",
+                        selected = !isSignUpMode,
+                        onClick = {
+                            isSignUpMode = false
                             localError = null
                         },
-                        label = { Text("SMS verification code") },
-                        placeholder = { Text("6-digit OTP") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    AuthModeTab(
+                        label = "CREATE ACCOUNT",
+                        selected = isSignUpMode,
+                        onClick = {
+                            isSignUpMode = true
+                            localError = null
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(BillSafeColors.LineSoft)
+                )
+
+                Spacer(Modifier.height(20.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = {
+                            email = it
+                            localError = null
+                        },
+                        label = { Text("Email") },
+                        placeholder = { Text("you@example.com") },
                         leadingIcon = {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = BillSafeColors.InkSubtle, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Rounded.AlternateEmail,
+                                contentDescription = null,
+                                tint = BillSafeColors.InkSubtle,
+                                modifier = Modifier.size(18.dp)
+                            )
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(3.dp),
                         colors = fieldColors,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { submit() }),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Email,
+                            imeAction = ImeAction.Next
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(
-                            onClick = {
-                                otpCode = ""
-                                localError = null
-                                onClearPhoneOtp()
-                            },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                        ) {
-                            Text(
-                                "CHANGE NUMBER",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = 0.7.sp,
-                                color = BillSafeColors.SignalRed
-                            )
-                        }
-                    }
-                } else if (!looksLikePhone) {
+
                     OutlinedTextField(
                         value = password,
                         onValueChange = {
@@ -330,7 +245,12 @@ fun LoginScreen(
                         label = { Text(if (isSignUpMode) "Create password" else "Password") },
                         placeholder = { Text("Minimum 6 characters") },
                         leadingIcon = {
-                            Icon(Icons.Rounded.Lock, contentDescription = null, tint = BillSafeColors.InkSubtle, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = BillSafeColors.InkSubtle,
+                                modifier = Modifier.size(18.dp)
+                            )
                         },
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
@@ -346,7 +266,10 @@ fun LoginScreen(
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         shape = RoundedCornerShape(3.dp),
                         colors = fieldColors,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
                         keyboardActions = KeyboardActions(onDone = { submit() }),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -356,7 +279,7 @@ fun LoginScreen(
                             TextButton(
                                 onClick = {
                                     focusManager.clearFocus()
-                                    val trimmed = identifier.trim()
+                                    val trimmed = email.trim()
                                     if (trimmed.contains("@")) {
                                         localError = null
                                         onResetPassword(trimmed)
@@ -377,147 +300,103 @@ fun LoginScreen(
                             }
                         }
                     }
-                }
 
-                val bannerText = localError ?: cloudConfig.syncStatusMessage
-                    ?.takeIf { it.isNotBlank() && it != "Signed out" && !it.startsWith("Synced") }
-                AnimatedVisibility(
-                    visible = !bannerText.isNullOrBlank(),
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    val txt = bannerText.orEmpty()
-                    val isError = localError != null ||
-                        txt.contains("fail", ignoreCase = true) ||
-                        txt.contains("incorrect", ignoreCase = true) ||
-                        txt.contains("invalid", ignoreCase = true) ||
-                        txt.contains("already exists", ignoreCase = true) ||
-                        txt.contains("password must", ignoreCase = true) ||
-                        txt.contains("error", ignoreCase = true) ||
-                        txt.contains("enable phone", ignoreCase = true) ||
-                        txt.contains("could not", ignoreCase = true) ||
-                        txt.contains("badly formatted", ignoreCase = true)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(if (isError) BillSafeColors.SignalRedSoft else BillSafeColors.EmeraldSoft)
-                            .border(
-                                1.dp,
-                                if (isError) BillSafeColors.SignalRedBorder else BillSafeColors.EmeraldBorder,
-                                RoundedCornerShape(3.dp)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    val bannerText = localError ?: cloudConfig.syncStatusMessage
+                        ?.takeIf { it.isNotBlank() && it != "Signed out" && !it.startsWith("Synced") }
+                    AnimatedVisibility(
+                        visible = !bannerText.isNullOrBlank(),
+                        enter = fadeIn(),
+                        exit = fadeOut()
                     ) {
-                        Text(
-                            text = txt,
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = if (isError) BillSafeColors.SignalRed else BillSafeColors.EmeraldDeep
-                        )
+                        val txt = bannerText.orEmpty()
+                        val isError = localError != null ||
+                            txt.contains("fail", ignoreCase = true) ||
+                            txt.contains("incorrect", ignoreCase = true) ||
+                            txt.contains("invalid", ignoreCase = true) ||
+                            txt.contains("already", ignoreCase = true) ||
+                            txt.contains("password must", ignoreCase = true) ||
+                            txt.contains("error", ignoreCase = true) ||
+                            txt.contains("could not", ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(if (isError) BillSafeColors.SignalRedSoft else BillSafeColors.EmeraldSoft)
+                                .border(
+                                    1.dp,
+                                    if (isError) BillSafeColors.SignalRedBorder else BillSafeColors.EmeraldBorder,
+                                    RoundedCornerShape(3.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = txt,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = if (isError) BillSafeColors.SignalRed else BillSafeColors.EmeraldDeep
+                            )
+                        }
                     }
-                }
 
-                Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(2.dp))
 
-                PopButton(
-                    onClick = submit,
-                    containerColor = BillSafeColors.Primary,
-                    contentColor = BillSafeColors.Ink,
-                    enabled = !cloudConfig.isSyncing,
-                    cornerRadius = 10.dp,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (cloudConfig.isSyncing) {
-                        CircularProgressIndicator(
-                            color = BillSafeColors.Ink,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            when {
-                                pendingPhoneNumber != null -> "Verifying OTP…"
-                                looksLikePhone -> "Sending OTP…"
-                                isSignUpMode -> "Creating account…"
-                                else -> "Signing in…"
-                            },
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = BillSafeColors.Ink
-                        )
-                    } else {
-                        Text(
-                            text = when {
-                                pendingPhoneNumber != null -> "Verify & Sign In"
-                                looksLikePhone -> "Send SMS OTP"
-                                isSignUpMode -> "Create Account"
-                                else -> "Sign In"
-                            },
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = BillSafeColors.Ink
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = null,
-                            tint = BillSafeColors.Ink,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-
-                if (pendingPhoneNumber == null) {
-                    Spacer(Modifier.height(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(BillSafeColors.LineSoft)
-                    )
-                    Spacer(Modifier.height(4.dp))
                     PopButton(
-                        onClick = {
-                            focusManager.clearFocus()
-                            localError = null
-                            onSignInWithGoogle()
-                        },
-                        containerColor = Color.White,
+                        onClick = submit,
+                        containerColor = BillSafeColors.Primary,
                         contentColor = BillSafeColors.Ink,
                         enabled = !cloudConfig.isSyncing,
                         cornerRadius = 10.dp,
-                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "Continue with Google",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = BillSafeColors.Ink
-                        )
+                        if (cloudConfig.isSyncing) {
+                            CircularProgressIndicator(
+                                color = BillSafeColors.Ink,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                if (isSignUpMode) "Creating account…" else "Signing in…",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = BillSafeColors.Ink
+                            )
+                        } else {
+                            Text(
+                                text = if (isSignUpMode) "Create Account" else "Sign In",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = BillSafeColors.Ink
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = null,
+                                tint = BillSafeColors.Ink,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // Subtle Footer Note
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Shield,
-                contentDescription = null,
-                tint = BillSafeColors.InkSubtle,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = "Your bills are private and encrypted in transit.",
-                style = MaterialTheme.typography.bodySmall,
-                color = BillSafeColors.InkMuted
-            )
-        }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = BillSafeColors.InkSubtle,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = "Protected with Supabase Auth and owner-only Row Level Security.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BillSafeColors.InkMuted
+                )
+            }
         }
     }
 }
@@ -530,8 +409,7 @@ private fun AuthModeTab(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier
-            .clickable(onClick = onClick),
+        modifier = modifier.clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(

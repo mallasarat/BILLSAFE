@@ -1,16 +1,8 @@
-import type { User as FirebaseUser } from 'firebase/auth';
-import type { Firestore } from 'firebase/firestore';
 import { buildDemoSeed } from '../demoData';
-import {
-  FIREBASE_INBOUND_TOKENS_COLLECTION,
-  loadFirestoreSdk,
-} from '../firebase';
 import type { UserProfile } from '../types';
 import type { DemoState, VaultData } from './types';
 
 export const DEMO_STORAGE_KEY = 'billsafe_demo_state_v1';
-export const MAX_FIRESTORE_STATE_CHARS = 950_000;
-export const SCHEMA_VERSION = 1;
 export const REAUTH_WINDOW_MS = 5 * 60 * 1000;
 export const REAUTH_REQUIRED_CODE = 'billsafe/reauth-required';
 
@@ -44,61 +36,25 @@ export function generateInboundEmailToken(): string {
   return `bs-${hex}`;
 }
 
-export function getFirebaseErrorCode(err: unknown): string {
+export function getSupabaseErrorCode(err: unknown): string {
   if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
     return err.code;
   }
   return '';
 }
 
-export function isRecentLogin(user: FirebaseUser): boolean {
-  const lastSignIn = user.metadata.lastSignInTime;
-  if (!lastSignIn) return false;
-  const parsed = Date.parse(lastSignIn);
-  if (!Number.isFinite(parsed)) return false;
-  return Date.now() - parsed <= REAUTH_WINDOW_MS;
+export function isOfflineError(err: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+  if (err instanceof TypeError && /fetch|network/i.test(err.message)) return true;
+  if (err instanceof Error && /failed to fetch|network/i.test(err.message)) return true;
+  return false;
 }
 
-export async function claimUniqueInboundToken(
-  db: Firestore,
-  uid: string,
-  previousToken?: string | null
-): Promise<{ token: string; serverEnforced: boolean }> {
-  const { doc, runTransaction, serverTimestamp } = await loadFirestoreSdk();
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const candidate = generateInboundEmailToken();
-    try {
-      await runTransaction(db, async (tx) => {
-        const tokenRef = doc(db, FIREBASE_INBOUND_TOKENS_COLLECTION, candidate);
-        const existing = await tx.get(tokenRef);
-        if (existing.exists()) {
-          const conflict = new Error('Inbound token collision');
-          (conflict as Error & { code?: string }).code = 'already-exists';
-          throw conflict;
-        }
-        if (previousToken && previousToken !== candidate) {
-          const prevRef = doc(db, FIREBASE_INBOUND_TOKENS_COLLECTION, previousToken);
-          const prevSnap = await tx.get(prevRef);
-          if (prevSnap.exists() && prevSnap.data().uid === uid) {
-            tx.delete(prevRef);
-          }
-        }
-        tx.set(tokenRef, {
-          uid,
-          createdAt: serverTimestamp(),
-        });
-      });
-      return { token: candidate, serverEnforced: true };
-    } catch (err) {
-      const code = getFirebaseErrorCode(err);
-      if (code === 'already-exists') continue;
-      if (code === 'permission-denied') {
-        return { token: candidate, serverEnforced: false };
-      }
-      throw err;
-    }
-  }
-  throw new Error('Could not allocate a unique inbound email token. Please retry.');
+export function isRecentSignIn(lastSignInAt?: string | null): boolean {
+  if (!lastSignInAt) return false;
+  const parsed = Date.parse(lastSignInAt);
+  if (!Number.isFinite(parsed)) return false;
+  return Date.now() - parsed <= REAUTH_WINDOW_MS;
 }
 
 export function makeEmptyProfile(uid: string, email: string, token?: string): UserProfile {
@@ -123,12 +79,5 @@ export function makeEmptyCloudVault(uid: string, email: string): VaultData {
     attachments: [],
     lifecycles: [],
     claims: [],
-  };
-}
-
-export function stripDataUrlsForCloud(data: VaultData): VaultData {
-  return {
-    ...data,
-    attachments: data.attachments.map(({ data_url: _omit, ...rest }) => rest),
   };
 }

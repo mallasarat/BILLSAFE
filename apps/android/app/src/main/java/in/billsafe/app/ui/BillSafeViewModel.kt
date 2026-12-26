@@ -17,12 +17,11 @@ import `in`.billsafe.app.core.IngestSource
 import `in`.billsafe.app.core.LifecycleRecord
 import `in`.billsafe.app.core.MaintenancePreset
 import `in`.billsafe.app.core.VaultState
-import android.app.Activity
 import `in`.billsafe.app.data.CloudConfigUiState
 import `in`.billsafe.app.data.CloudSettingsStore
 import `in`.billsafe.app.data.ComplaintLetterInput
 import `in`.billsafe.app.data.ComplaintPdfGenerator
-import `in`.billsafe.app.data.FirebaseSyncClient
+import `in`.billsafe.app.data.SupabaseClient
 import `in`.billsafe.app.data.SavedAttachmentDraft
 import `in`.billsafe.app.data.V2SyncResult
 import `in`.billsafe.app.data.VaultV2SyncEngine
@@ -63,9 +62,6 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
 
     private val _pendingCapturedUri = MutableStateFlow<Uri?>(null)
     val pendingCapturedUri: StateFlow<Uri?> = _pendingCapturedUri.asStateFlow()
-
-    private val _pendingPhoneVerification = MutableStateFlow<Pair<String, String>?>(null) // verificationId to phone
-    val pendingPhoneVerification: StateFlow<Pair<String, String>?> = _pendingPhoneVerification.asStateFlow()
 
     private val _toastEvent = MutableStateFlow<ToastEvent?>(null)
     val toastEvent: StateFlow<ToastEvent?> = _toastEvent.asStateFlow()
@@ -294,7 +290,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    // ==================== Online AI & Firebase Cloud Sync ====================
+    // ==================== Online AI & Supabase Cloud Sync ====================
 
     fun saveGeminiKey(key: String) {
         runCatching {
@@ -309,18 +305,13 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun clearPendingPhoneOtp() {
-        _pendingPhoneVerification.value = null
-    }
-
-    fun firebaseSignIn(email: String, password: String, onAuthenticated: () -> Unit = {}) {
+    fun supabaseSignIn(email: String, password: String, onAuthenticated: () -> Unit = {}) {
         viewModelScope.launch {
             _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Signing in…")
-            val result = FirebaseSyncClient.signInWithEmail(email, password)
-            result.onSuccess { user ->
-                cloudStore.saveUserCache(user)
-                _pendingPhoneVerification.value = null
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed in as ${user.identifier}")
+            val result = SupabaseClient.signInWithEmail(email, password)
+            result.onSuccess { session ->
+                cloudStore.saveSession(session)
+                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed in as ${session.email}")
                 showMessage("Welcome back!")
                 onAuthenticated()
                 syncNow(silent = true)
@@ -332,32 +323,12 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun firebaseSignInWithGoogle(activity: Activity, onAuthenticated: () -> Unit = {}) {
-        viewModelScope.launch {
-            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Opening Google Sign-In…")
-            val result = FirebaseSyncClient.signInWithGoogle(activity)
-            result.onSuccess { user ->
-                cloudStore.saveUserCache(user)
-                _pendingPhoneVerification.value = null
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed in as ${user.identifier}")
-                showMessage("Signed in with Google!")
-                onAuthenticated()
-                syncNow(silent = true)
-            }.onFailure { err ->
-                val msg = err.message ?: "Google sign-in failed."
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = msg)
-                showMessage(msg)
-            }
-        }
-    }
-
-    fun firebaseSignUp(email: String, password: String, onAuthenticated: () -> Unit = {}) {
+    fun supabaseSignUp(email: String, password: String, onAuthenticated: () -> Unit = {}) {
         viewModelScope.launch {
             _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Creating account…")
-            val result = FirebaseSyncClient.signUpWithEmail(email, password)
-            result.onSuccess { user ->
-                cloudStore.saveUserCache(user)
-                _pendingPhoneVerification.value = null
+            val result = SupabaseClient.signUpWithEmail(email, password)
+            result.onSuccess { session ->
+                cloudStore.saveSession(session)
                 _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Account ready!")
                 showMessage("Account created & signed in!")
                 onAuthenticated()
@@ -373,95 +344,29 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
     private fun formatAuthError(err: Throwable, isSignUp: Boolean): String {
         val raw = err.message.orEmpty()
         return when {
-            raw.contains("supplied auth credential is incorrect", ignoreCase = true) ||
-                raw.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
-                raw.contains("password is invalid", ignoreCase = true) ||
-                raw.contains("no user record", ignoreCase = true) ->
+            raw.contains("invalid login credentials", ignoreCase = true) ->
                 if (isSignUp) "Could not create account. Check your email and password."
                 else "Incorrect email or password. If you're new here, switch to CREATE ACCOUNT."
-            raw.contains("already in use", ignoreCase = true) ->
+            raw.contains("already registered", ignoreCase = true) ->
                 "An account already exists for this email. Switch to SIGN IN."
-            raw.contains("weak password", ignoreCase = true) ||
-                raw.contains("at least 6", ignoreCase = true) ->
+            raw.contains("at least 6", ignoreCase = true) ->
                 "Password must be at least 6 characters."
-            raw.contains("badly formatted", ignoreCase = true) ->
-                "Please enter a valid email address."
-            raw.contains("network error", ignoreCase = true) ->
-                "Network error. Check your internet connection and try again."
+            raw.contains("email not confirmed", ignoreCase = true) ->
+                "Please confirm your email address before signing in."
             else -> raw.ifBlank { if (isSignUp) "Sign up failed" else "Sign in failed" }
         }
     }
 
-    fun firebaseSendPhoneOtp(
-        activity: Activity,
-        rawPhone: String,
-        onAuthenticated: () -> Unit = {}
-    ) {
-        _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Sending OTP…")
-        FirebaseSyncClient.startPhoneVerification(
-            activity = activity,
-            rawPhone = rawPhone,
-            onCodeSent = { verificationId, phone ->
-                _pendingPhoneVerification.value = verificationId to phone
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Code sent to $phone")
-                showMessage("OTP sent to $phone")
-            },
-            onAutoVerified = { credential ->
-                viewModelScope.launch {
-                    val result = FirebaseSyncClient.signInWithPhoneCredential(credential)
-                    result.onSuccess { user ->
-                        cloudStore.saveUserCache(user)
-                        _pendingPhoneVerification.value = null
-                        _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed in as ${user.identifier}")
-                        showMessage("Signed in!")
-                        onAuthenticated()
-                        syncNow(silent = true)
-                    }.onFailure { err ->
-                        _cloudSettings.value = cloudStore.readState(syncStatusMessage = err.message ?: "Phone sign-in failed")
-                        showMessage(err.message ?: "Phone sign-in failed")
-                    }
-                }
-            },
-            onFailed = { message ->
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = message)
-                showMessage(message)
-            }
-        )
-    }
-
-    fun firebaseVerifyPhoneOtp(smsCode: String, onAuthenticated: () -> Unit = {}) {
-        val pending = _pendingPhoneVerification.value
-        if (pending == null) {
-            showMessage("Request an OTP first.")
-            return
-        }
-        viewModelScope.launch {
-            _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Verifying OTP…")
-            val result = FirebaseSyncClient.verifyPhoneOtp(pending.first, smsCode)
-            result.onSuccess { user ->
-                cloudStore.saveUserCache(user)
-                _pendingPhoneVerification.value = null
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed in as ${user.identifier}")
-                showMessage("Signed in!")
-                onAuthenticated()
-                syncNow(silent = true)
-            }.onFailure { err ->
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = err.message ?: "Invalid OTP")
-                showMessage(err.message ?: "Invalid OTP")
-            }
-        }
-    }
-
-    fun firebaseResetPassword(identifier: String) {
-        if (identifier.isBlank() || !identifier.contains("@")) {
+    fun supabaseResetPassword(email: String) {
+        if (email.isBlank() || !email.contains("@")) {
             showMessage("Enter your email address to reset your password.")
             return
         }
         viewModelScope.launch {
             _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Sending reset link…")
-            val result = FirebaseSyncClient.sendPasswordReset(identifier)
+            val result = SupabaseClient.sendPasswordReset(email)
             result.onSuccess {
-                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Reset email sent to ${identifier.trim()}")
+                _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Reset email sent to ${email.trim()}")
                 showMessage("Password reset email sent!")
             }.onFailure { err ->
                 _cloudSettings.value = cloudStore.readState(syncStatusMessage = err.message ?: "Reset failed")
@@ -470,20 +375,20 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun firebaseSignOut() {
-        _pendingPhoneVerification.value = null
-        FirebaseSyncClient.signOut()
-        cloudStore.clearSession()
-        _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed out")
-        showMessage("Signed out")
+    fun supabaseSignOut() {
+        viewModelScope.launch {
+            SupabaseClient.signOutRemote()
+            cloudStore.clearSession()
+            _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Signed out")
+            showMessage("Signed out")
+        }
     }
 
     private fun deleteRemoteStoragePaths(paths: List<String>) {
         if (paths.isEmpty()) return
-        // Always persist to queue first so offline/failed deletes are retried on next sync.
         cloudStore.enqueueRemoteDeletes(paths)
         _cloudSettings.value = cloudStore.readState()
-        if (FirebaseSyncClient.currentUser() == null) return
+        if (SupabaseClient.currentSession() == null) return
         viewModelScope.launch {
             flushPendingRemoteDeletes()
         }
@@ -491,10 +396,10 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
 
     private suspend fun flushPendingRemoteDeletes(): Int {
         val pending = cloudStore.getPendingRemoteDeletes()
-        if (pending.isEmpty() || FirebaseSyncClient.currentUser() == null) return 0
+        if (pending.isEmpty() || SupabaseClient.currentSession() == null) return 0
         var failed = 0
         for (path in pending) {
-            val res = FirebaseSyncClient.deleteAttachment(path)
+            val res = SupabaseClient.deleteAttachment(path, onRefreshed = cloudStore::saveSession)
             if (res.isSuccess) {
                 cloudStore.removePendingRemoteDelete(path)
             } else {
@@ -507,15 +412,17 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
     fun deleteAccountAndData(password: String?, onResult: (errorMessage: String?) -> Unit) {
         viewModelScope.launch {
             _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Deleting account…")
-            val res = FirebaseSyncClient.deleteAccountAndCloudData(password)
+            val res = SupabaseClient.deleteAccountAndCloudData(
+                password = password,
+                onRefreshed = cloudStore::saveSession
+            )
             res.onSuccess {
                 repo.wipeAllData()
                 cloudStore.clearPendingRemoteDeletes()
                 cloudStore.saveGeminiApiKey("")
                 cloudStore.clearSession()
-                _pendingPhoneVerification.value = null
                 _cloudSettings.value = cloudStore.readState(syncStatusMessage = "Account deleted")
-                showMessage("Account and stored bills deleted")
+                showMessage("Account, data & stored bills deleted")
                 onResult(null)
             }.onFailure { err ->
                 val msg = err.message ?: "Could not delete account. Re-authenticate and try again."
@@ -527,44 +434,27 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun syncNow(silent: Boolean = false) {
-        val currentUser = FirebaseSyncClient.currentUser()
-        if (currentUser == null) {
+        val currentSession = SupabaseClient.currentSession()
+        if (currentSession == null) {
             if (!silent) showMessage("Sign in first")
             return
         }
 
         viewModelScope.launch {
             _cloudSettings.value = cloudStore.readState(isSyncing = true, syncStatusMessage = "Syncing database…")
-            // Cross-user upload guard: isolate local data before syncing if account changed.
-            val isolated = repo.isolateForAccount(currentUser.uid)
+            val isolated = repo.isolateForAccount(currentSession.userId)
             if (isolated) {
                 showMessage("Previous account's local vault was backed up separately and not uploaded.")
             }
-            // Retry any pending Cloud Storage deletions first.
             val deleteFailures = flushPendingRemoteDeletes()
 
-            var usedV2 = false
             val directionLabel: String
             val syncedAtIso: String
-            when (val v2Res = VaultV2SyncEngine.syncVault(repo.getCurrentState())) {
+            when (val v2Res = VaultV2SyncEngine.syncVault(repo.getCurrentState(), onRefreshed = cloudStore::saveSession)) {
                 is V2SyncResult.Success -> {
-                    usedV2 = true
                     repo.replaceAllState(v2Res.mergedState)
                     directionLabel = v2Res.directionLabel
                     syncedAtIso = v2Res.syncedAtIso
-                }
-                is V2SyncResult.RulesPendingFallback -> {
-                    val legacy = FirebaseSyncClient.syncVault(repo.getCurrentState())
-                        .getOrElse { err ->
-                            _cloudSettings.value = cloudStore.readState(syncStatusMessage = err.message ?: "Sync failed")
-                            if (!silent) showMessage(err.message ?: "Cloud sync failed")
-                            return@launch
-                        }
-                    if (legacy.directionLabel.startsWith("Pulled")) {
-                        repo.replaceAllState(legacy.mergedState.copy(ownerUid = currentUser.uid))
-                    }
-                    directionLabel = legacy.directionLabel
-                    syncedAtIso = legacy.syncedAtIso
                 }
                 is V2SyncResult.Failure -> {
                     _cloudSettings.value = cloudStore.readState(syncStatusMessage = v2Res.message)
@@ -573,14 +463,13 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 }
             }
 
-            // Storage sync: upload local bill files lacking storagePath, download remote files missing locally
             var uploadedCount = 0
             var downloadedCount = 0
             var failedFiles = 0
-            val activeUserId = currentUser.uid
+            val activeUserId = currentSession.userId
             val currentAttachments = repo.getCurrentState().attachments
 
-            // 1. Upload local -> billsafe-vault/{uid}/{assetId}/{attId}-{fileName}
+            // 1. Upload local -> {user_id}/{assetId}/{attId}-{fileName}
             currentAttachments
                 .filter { it.storagePath.isNullOrBlank() && !it.localPath.isNullOrBlank() }
                 .forEach { att ->
@@ -590,13 +479,14 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                             isSyncing = true,
                             syncStatusMessage = "Uploading ${att.fileName}…"
                         )
-                        val up = FirebaseSyncClient.uploadAttachment(
+                        val up = SupabaseClient.uploadAttachment(
                             userId = activeUserId,
                             assetId = att.assetId,
                             attachmentId = att.id,
                             fileName = att.fileName,
                             mimeType = att.mimeType,
-                            file = file
+                            file = file,
+                            onRefreshed = cloudStore::saveSession
                         )
                         up.onSuccess { path ->
                             repo.updateAttachmentStoragePath(att.id, path)
@@ -610,33 +500,29 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
             // 2. Push updated state if any new storagePath was recorded
             var finalSyncIso = syncedAtIso
             if (uploadedCount > 0) {
-                if (usedV2) {
-                    val pushRes = VaultV2SyncEngine.syncVault(repo.getCurrentState())
-                    if (pushRes is V2SyncResult.Success) {
-                        finalSyncIso = pushRes.syncedAtIso
-                    }
-                } else {
-                    FirebaseSyncClient.pushVaultState(repo.getCurrentState())
-                        .onSuccess { iso -> finalSyncIso = iso }
+                val pushRes = VaultV2SyncEngine.syncVault(repo.getCurrentState(), onRefreshed = cloudStore::saveSession)
+                if (pushRes is V2SyncResult.Success) {
+                    finalSyncIso = pushRes.syncedAtIso
                 }
             }
 
-            // 3. Download remote Firebase Storage -> local vault_files/
+            // 3. Download remote Supabase Storage -> local vault_files/
             val vaultDir = repo.getVaultFilesDir()
             repo.getCurrentState().attachments
                 .filter { !it.storagePath.isNullOrBlank() }
                 .forEach { att ->
                     val localExists = !att.localPath.isNullOrBlank() && File(att.localPath).exists()
                     if (!localExists) {
-                        val safeName = FirebaseSyncClient.sanitizeStorageFileName(att.fileName)
+                        val safeName = SupabaseClient.sanitizeStorageFileName(att.fileName)
                         val targetFile = File(vaultDir, "${att.id}-$safeName")
                         _cloudSettings.value = cloudStore.readState(
                             isSyncing = true,
                             syncStatusMessage = "Downloading ${att.fileName}…"
                         )
-                        val dl = FirebaseSyncClient.downloadAttachment(
+                        val dl = SupabaseClient.downloadAttachment(
                             storagePath = att.storagePath!!,
-                            targetFile = targetFile
+                            targetFile = targetFile,
+                            onRefreshed = cloudStore::saveSession
                         )
                         dl.onSuccess { savedFile ->
                             repo.updateAttachmentLocalPath(att.id, savedFile.absolutePath)

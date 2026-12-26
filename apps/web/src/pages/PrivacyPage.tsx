@@ -12,11 +12,11 @@ const SECTIONS = [
   },
   {
     title: '3. Storage Security & Access Control',
-    body: 'Your account is authenticated with Firebase Auth and your vault metadata is isolated per user ID in Cloud Firestore with owner-only security rules. Uploaded bill PDFs and photos are stored privately in Supabase Storage with Row Level Security keyed to your Firebase user ID. The web app is served from Cloudflare static hosting.',
+    body: 'Your account is authenticated with Supabase Auth (email and password), your vault metadata is stored in Supabase Postgres, and uploaded bill PDFs and photos are stored privately in Supabase Storage. Every table and Storage bucket enforces owner-only Row Level Security tied to auth.uid(), with server-side storage limits. The web app is served from Cloudflare static hosting.',
   },
   {
     title: '4. Your Rights: Export & Self-Serve Deletion',
-    body: 'You can export your complete vault (JSON + CSV ZIP) or permanently delete your account and all attached files directly from Settings at any time.',
+    body: 'You can export your complete vault (JSON + CSV ZIP) or permanently delete your account, Postgres data, and all attached Storage files directly from Settings at any time.',
   },
 ];
 

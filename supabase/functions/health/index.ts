@@ -5,10 +5,9 @@ Deno.serve(() =>
     {
       ok: true,
       service: 'billsafe-supabase-edge',
-      auth: 'firebase-third-party-auth',
+      auth: 'supabase-auth',
       ts: new Date().toISOString(),
     },
     { headers: { 'Cache-Control': 'no-store' } }
   )
 );
-

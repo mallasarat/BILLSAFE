@@ -1,5 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { User as FirebaseUser } from 'firebase/auth';
+import { createClient, type SupabaseClient, type User as SupabaseUser } from '@supabase/supabase-js';
 
 export const SUPABASE_URL = (
   (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
@@ -17,19 +16,24 @@ export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(['application/pdf', 'image/webp', 'image/jpeg', 'image/png']);
 
+let supabaseInstance: SupabaseClient | null = null;
+
 /**
- * Supabase client authenticated via Third-Party Auth for Firebase.
- * No Supabase session or secret key is stored in frontend code.
+ * Shared Supabase client using only the public publishable key.
+ * Never place a service role or secret key in frontend code.
  */
-export function createFirebaseScopedSupabase(user: FirebaseUser): SupabaseClient {
-  return createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-    accessToken: async () => user.getIdToken(false),
-  });
+export function getSupabaseClient(): SupabaseClient | null {
+  if (!isSupabaseConfigured) return null;
+  if (!supabaseInstance) {
+    supabaseInstance = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+      },
+    });
+  }
+  return supabaseInstance;
 }
 
 export function sanitizeStorageFileName(fileName: string): string {
@@ -49,39 +53,18 @@ export function sanitizeStorageFileName(fileName: string): string {
   return `${cleanBase}${extRaw}`;
 }
 
-/** Matches Supabase Storage RLS: `{firebase_uid}/{assetId}/{attId}-{safeFileName}`. */
+/** Matches Supabase Storage RLS: `{auth.uid()}/{assetId}/{attId}-{safeFileName}`. */
 export function buildSupabaseStoragePath(
-  uid: string,
+  userId: string,
   assetId: string,
   attachmentId: string,
   fileName: string
 ): string {
-  return `${uid}/${assetId}/${attachmentId}-${sanitizeStorageFileName(fileName)}`;
-}
-
-/**
- * Calls `set-auth-role` Edge Function to assign `role: 'authenticated'` on the Firebase user,
- * then refreshes the Firebase ID token so Supabase Storage RLS matches immediately.
- */
-export async function ensureSupabaseAuthenticatedRole(user: FirebaseUser): Promise<boolean> {
-  if (!isSupabaseConfigured) return false;
-  const tokenResult = await user.getIdTokenResult(false);
-  if (tokenResult.claims.role === 'authenticated') return true;
-
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/set-auth-role`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${tokenResult.token}`,
-      'Content-Type': 'application/json',
-    },
-  });
-  if (!res.ok) return false;
-  await user.getIdToken(true);
-  return true;
+  return `${userId}/${assetId}/${attachmentId}-${sanitizeStorageFileName(fileName)}`;
 }
 
 export async function uploadBillToSupabase(
-  user: FirebaseUser,
+  user: SupabaseUser,
   params: {
     assetId: string;
     attachmentId: string;
@@ -97,13 +80,12 @@ export async function uploadBillToSupabase(
   if (params.sizeBytes <= 0 || params.sizeBytes > MAX_UPLOAD_BYTES) {
     throw new Error('File exceeds 10 MB Supabase Storage limit.');
   }
-  const roleReady = await ensureSupabaseAuthenticatedRole(user);
-  if (!roleReady) {
-    throw new Error('Supabase Auth role claim is not configured yet.');
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
   }
-  const supabase = createFirebaseScopedSupabase(user);
   const storagePath = buildSupabaseStoragePath(
-    user.uid,
+    user.id,
     params.assetId,
     params.attachmentId,
     params.fileName
@@ -119,15 +101,15 @@ export async function uploadBillToSupabase(
 }
 
 export async function deleteBillFromSupabase(
-  user: FirebaseUser,
+  user: SupabaseUser,
   storagePath: string
 ): Promise<void> {
   const clean = storagePath.trim();
-  if (!clean || !clean.startsWith(`${user.uid}/`) || clean.includes('..')) {
+  if (!clean || !clean.startsWith(`${user.id}/`) || clean.includes('..')) {
     return;
   }
-  await ensureSupabaseAuthenticatedRole(user);
-  const supabase = createFirebaseScopedSupabase(user);
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
   const { error } = await supabase.storage.from(SUPABASE_STORAGE_BUCKET).remove([clean]);
   if (error && !/not found/i.test(error.message)) {
     throw new Error(error.message);
@@ -135,12 +117,13 @@ export async function deleteBillFromSupabase(
 }
 
 export async function getSignedBillUrl(
-  user: FirebaseUser,
   storagePath: string,
   expiresInSec = 3600
 ): Promise<string> {
-  await ensureSupabaseAuthenticatedRole(user);
-  const supabase = createFirebaseScopedSupabase(user);
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
   const { data, error } = await supabase.storage
     .from(SUPABASE_STORAGE_BUCKET)
     .createSignedUrl(storagePath, expiresInSec);
@@ -150,19 +133,23 @@ export async function getSignedBillUrl(
   return data.signedUrl;
 }
 
-export async function cleanupSupabaseAccountFiles(user: FirebaseUser): Promise<number> {
-  if (!isSupabaseConfigured) return 0;
-  const freshToken = await user.getIdToken(true);
-  const res = await fetch(`${SUPABASE_URL}/functions/v1/storage-cleanup`, {
+export async function invokeDeleteAccountEdgeFunction(accessToken: string): Promise<{
+  deletedUser: boolean;
+  deletedFiles: number;
+}> {
+  if (!isSupabaseConfigured) {
+    throw new Error('Supabase is not configured.');
+  }
+  const res = await fetch(`${SUPABASE_URL}/functions/v1/delete-account`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${freshToken}`,
+      Authorization: `Bearer ${accessToken}`,
+      apikey: SUPABASE_PUBLISHABLE_KEY,
       'Content-Type': 'application/json',
     },
   });
-  if (res.status === 404 || res.status === 503) return 0;
   if (!res.ok) {
-    let msg = `Could not delete stored bill files (HTTP ${res.status}).`;
+    let msg = `Account deletion failed (HTTP ${res.status}).`;
     try {
       const body = (await res.json()) as { error?: string };
       if (body.error) msg = body.error;
@@ -171,6 +158,9 @@ export async function cleanupSupabaseAccountFiles(user: FirebaseUser): Promise<n
     }
     throw new Error(msg);
   }
-  const body = (await res.json()) as { deletedFiles?: number };
-  return Number(body.deletedFiles ?? 0);
+  const body = (await res.json()) as { deletedUser?: boolean; deletedFiles?: number };
+  return {
+    deletedUser: Boolean(body.deletedUser),
+    deletedFiles: Number(body.deletedFiles ?? 0),
+  };
 }

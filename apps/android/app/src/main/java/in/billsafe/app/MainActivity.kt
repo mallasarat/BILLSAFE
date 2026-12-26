@@ -246,7 +246,6 @@ private fun BillSafeRootApp(
     val state by viewModel.vaultState.collectAsState()
     val storageIssue by viewModel.storageIssue.collectAsState()
     val cloudConfig by viewModel.cloudSettings.collectAsState()
-    val pendingPhone by viewModel.pendingPhoneVerification.collectAsState()
     val sharedPayload by viewModel.incomingShare.collectAsState()
     val capturedUri by viewModel.pendingCapturedUri.collectAsState()
     val toastEvent by viewModel.toastEvent.collectAsState()
@@ -518,7 +517,7 @@ private fun BillSafeRootApp(
                             cloudConfig = cloudConfig,
                             onSaveProfile = viewModel::updateUserProfile,
                             onSaveGeminiKey = viewModel::saveGeminiKey,
-                            onSignOut = viewModel::firebaseSignOut,
+                            onSignOut = viewModel::supabaseSignOut,
                             onToggleLocalPushReminders = { enabled ->
                                 if (enabled) onRequestNotificationPermission()
                                 viewModel.toggleLocalPushReminders(enabled)
@@ -655,34 +654,13 @@ private fun BillSafeRootApp(
         ) {
             LoginScreen(
                 cloudConfig = cloudConfig,
-                pendingPhoneNumber = pendingPhone?.second,
                 onSignIn = { email, pw ->
-                    viewModel.firebaseSignIn(email, pw, onAuthenticated = redirectToDashboard)
+                    viewModel.supabaseSignIn(email, pw, onAuthenticated = redirectToDashboard)
                 },
                 onSignUp = { email, pw ->
-                    viewModel.firebaseSignUp(email, pw, onAuthenticated = redirectToDashboard)
+                    viewModel.supabaseSignUp(email, pw, onAuthenticated = redirectToDashboard)
                 },
-                onSignInWithGoogle = {
-                    val activity = context as? ComponentActivity
-                    if (activity != null) {
-                        viewModel.firebaseSignInWithGoogle(activity, onAuthenticated = redirectToDashboard)
-                    } else {
-                        viewModel.showMessage("Cannot start Google Sign-In from this screen.")
-                    }
-                },
-                onSendPhoneOtp = { phone ->
-                    val activity = context as? ComponentActivity
-                    if (activity != null) {
-                        viewModel.firebaseSendPhoneOtp(activity, phone, onAuthenticated = redirectToDashboard)
-                    } else {
-                        viewModel.showMessage("Cannot start phone verification from this screen.")
-                    }
-                },
-                onVerifyPhoneOtp = { code ->
-                    viewModel.firebaseVerifyPhoneOtp(code, onAuthenticated = redirectToDashboard)
-                },
-                onClearPhoneOtp = viewModel::clearPendingPhoneOtp,
-                onResetPassword = viewModel::firebaseResetPassword
+                onResetPassword = viewModel::supabaseResetPassword
             )
         }
 

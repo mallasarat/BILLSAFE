@@ -74,14 +74,12 @@ export function SettingsPage() {
   const handleRotate = async () => {
     try {
       const { serverEnforced } = await rotateInboundToken();
-      if (mode === 'firebase' && !serverEnforced) {
-        showToast({
-          message: 'New secure address saved. Server uniqueness rule pending deployment.',
-          tone: 'info',
-        });
-      } else {
-        showToast({ message: 'New forwarding address generated', tone: 'info' });
-      }
+      showToast({
+        message: serverEnforced
+          ? 'New unique forwarding address generated'
+          : 'New forwarding address generated',
+        tone: 'info',
+      });
     } catch (err) {
       showToast({
         message: err instanceof Error ? err.message : 'Could not rotate forwarding address',
@@ -108,11 +106,11 @@ export function SettingsPage() {
     setDeleteError(null);
     setDeleting(true);
     try {
-      await deleteAccountAndData(mode === 'firebase' ? deletePassword : undefined);
+      await deleteAccountAndData(mode === 'supabase' ? deletePassword : undefined);
       setShowDeleteConfirm(false);
       setDeletePassword('');
       showToast({
-        message: mode === 'firebase' ? 'Account & cloud vault deleted' : 'Local demo vault erased',
+        message: mode === 'supabase' ? 'Account, data & stored files deleted' : 'Local demo vault erased',
         tone: 'info',
       });
       navigate('/');
@@ -187,7 +185,7 @@ export function SettingsPage() {
         }
       >
         <div className="space-y-3">
-          {mode === 'firebase' && (
+          {mode === 'supabase' && (
             <label className="block space-y-1.5">
               <span className="text-xs font-bold text-ink">
                 Confirm password (required before deleting data)
@@ -321,7 +319,7 @@ export function SettingsPage() {
             <Lock className="h-4 w-4 text-ink-muted" /> {t('settings.appLock')}
           </div>
           <p className="text-xs text-ink-muted">
-            Stores only a salted SHA-256 hash on this device to protect casual access alongside Firebase Auth.
+            Stores only a salted SHA-256 hash on this device to protect casual access alongside Supabase Auth.
           </p>
           {lockEnabled ? (
             <button
@@ -369,7 +367,7 @@ export function SettingsPage() {
             <Users className="h-4 w-4 text-ink-muted" /> {t('settings.household')}
           </div>
           <p className="text-xs text-ink-muted">
-            Prepare a family summary pack or share a read-only JSON export. Multi-user live cloud sync requires deploying household Firestore rules (not yet enabled).
+            Prepare a family summary pack or share a read-only JSON export. Multi-user live cloud sync is not enabled in this build.
           </p>
           <div className="flex flex-wrap gap-2">
             <input

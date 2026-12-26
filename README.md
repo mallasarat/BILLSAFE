@@ -6,20 +6,21 @@ Auto-forward bills to `@in.billsafe.in`, track warranties & Day-300 extended-cov
 
 ---
 
-## Preview & Demo
+## Preview & Stack
 
 > **Live Stack (100% Free Tier, Zero Card Required):**
-> - **Static Hosting:** Cloudflare Workers Static Assets (`wrangler.jsonc` → `billsafe.mallasarat200.workers.dev`)
-> - **Auth & Database:** Firebase Spark (`direct-icon-tds98` — Email/Password, Google Sign-In, Firestore)
-> - **File Storage & Edge Functions:** Supabase Free (`bnroxjfcwuboazwmavui`, `ap-south-1` — private `billsafe-vault` bucket + RLS via `auth.jwt()->>'sub'`, Edge Functions `set-auth-role`, `storage-cleanup`, `health`)
+> - **Auth, Database, Storage & Edge Functions:** Supabase Free (`bnroxjfcwuboazwmavui`, `ap-south-1` Mumbai)
+>   - Email/Password Auth (`auth.uid()`)
+>   - Postgres with owner-only Row Level Security on every table (`profiles`, `assets`, `attachments`, `lifecycles`, `claims`, `analyzed_products`, `feedback`, `storage_quotas`)
+>   - Private `billsafe-vault` Storage bucket with `auth.uid()` folder-scoped RLS and server-side quota triggers (10 MiB/file, 200 files/user, 50 MiB/user)
+>   - Edge Functions: `delete-account` (deletes Storage files + `auth.users` row cascading all Postgres tables) and `health`
+> - **Static Hosting:** Cloudflare Workers Static Assets (`wrangler.jsonc`)
 >
 > *(Gotcha: Supabase Free projects pause after 7 days of inactivity — unpause in dashboard or hit `/functions/v1/health`.)*
 
 ### Design Preview (Direction A — 60-30-10 Light Palette)
 
 ![BillSafe Direction A Design Mockup](docs/screenshots/direction-a-mockup.svg)
-
-*Note: This is the approved sanitized **Direction A design mockup** (`#00FFFF`, `#00AEFF`, `#00DE94`, `#00FF52` with light neutrals). Real Android/Web device screenshots are intentionally omitted for now to avoid committing personal invoice data; add sanitized demo-vault captures to `docs/screenshots/` when ready.*
 
 ---
 
@@ -34,16 +35,14 @@ packages/core/data/    Single source of truth JSON for both Web and Android:
                        - brandGuides.json (16 Indian brand warranty & escalation guides)
                        - cpa2019Rules.json (CPA 2019 slabs, filing fees & escalation steps)
 scripts/               sync-shared-data.mjs (syncs JSON -> generated TS + Android assets)
+supabase/              Migrations (0002_supabase_only_auth_uid.sql) & Edge Functions
+                       (delete-account, health)
 apps/web/              Installable mobile-first PWA (React + TypeScript + Vite + Tailwind v4)
-                       Lazy-loaded Firebase Auth/Firestore/Storage, pdf-lib & routes
-                       + static prerendered SEO routes, sitemap.xml & robots.txt
-                       + privacy-safe local opt-in crash reporter & ErrorBoundary
+                       Supabase Auth (email/password), Postgres, Storage + local cache/outbox
 apps/android/          Native Android app (Kotlin + Jetpack Compose + Material 3)
-                       Firebase Auth (Email/Password + Google Sign-In + Phone OTP),
-                       Firestore + Storage, R8 release shrinking,
-                       device app lock, Hindi/Telugu strings & local crash reporter
-tests/                 Firestore Security Rules emulator tests
-.github/workflows/     CI: shared-data drift check, typecheck, unit, E2E & rules tests
+                       Zero-dependency HTTPS Supabase client (Keystore-encrypted session),
+                       offline-first local vault, R8 release shrinking, device app lock
+.github/workflows/     CI: shared-data drift check, typecheck, unit, build & E2E tests
 ```
 
 ---
@@ -51,8 +50,7 @@ tests/                 Firestore Security Rules emulator tests
 ## Prerequisites
 
 - **Node.js** `>= 20` (with `npm`)
-- **Java 25+** (required by `firebase-tools@16` for Firestore Emulator rule tests & Android Gradle; Android Studio bundles JBR 25)
-- **Android Studio** (for `apps/android/`)
+- **Android Studio** / JDK 21+ (for `apps/android/`)
 
 ---
 
@@ -65,62 +63,16 @@ npm test            # runs @billsafe/core and @billsafe/web Vitest suites
 npm run dev         # starts http://localhost:5173
 ```
 
-Click **Start Free → Launch Local Demo Vault** to explore all screens immediately with 5 sample Indian household assets stored in `localStorage`.
-
-Public no-login tools work out of the box:
-- `/` — Landing page
-- `/tools/gstin-check` — GSTIN mod-36 checksum validator
-- `/tools/lifespan-analyzer` — Repair vs. Replace & Cost-Per-Day calculator
-- `/tools/complaint-letter` — Free Escalation Notice PDF builder
-- `/guides/warranties` & `/guides/warranties/:brand` — 16 Indian brand escalation guides
-- `/privacy` — Plain privacy notice
+Click **Explore Local Demo Vault (5 Sample Assets)** on `/auth` to explore all screens immediately with 5 sample Indian household assets stored in `localStorage`.
 
 ---
 
-## Shared Brand Guides & CPA 2019 Rules
+## Security Guarantees
 
-Edit only the JSON files in `packages/core/data/`:
-- `packages/core/data/brandGuides.json`
-- `packages/core/data/cpa2019Rules.json`
-
-Then regenerate and verify drift:
-
-```bash
-npm run sync:data
-npm run check:shared-data
-```
-
-CI runs `npm run check:shared-data` automatically so Web and Android never diverge.
-
----
-
-## Production Setup
-
-1. **Android App (`apps/android/` — Firebase):**
-   - Firebase project: `direct-icon-tds98` (Auth Email/Password, Cloud Firestore named database, Storage).
-   - Security rules live in `apps/android/firestore.rules` and `apps/android/storage.rules`.
-   - Set `JAVA_HOME` to Android Studio's JBR (or JDK 21), then build and test:
-     ```bash
-     cd apps/android
-     .\gradlew.bat testDebugUnitTest assembleDebug
-     .\gradlew.bat assembleRelease   # R8 minify + resource shrinking enabled (unsigned until keystore is configured)
-     ```
-   - Local crash summaries are written to app-private `last_crash.log` (PII-redacted, excluded from Android backups). Remote crash SDKs (e.g., Firebase Crashlytics) are not enabled yet pending owner approval.
-
-2. **Supabase Setup (Free — `bnroxjfcwuboazwmavui`, `ap-south-1`):**
-   - Migration (`supabase/migrations/0001_billsafe_storage_and_rls.sql`) and Edge Functions (`health`, `set-auth-role`, `storage-cleanup`) are deployed.
-   - In **Supabase Dashboard → Authentication → Third-Party Auth**, add **Firebase** with project ID `direct-icon-tds98`.
-   - Set Edge Function secrets (never in frontend code):
-     - `FIREBASE_PROJECT_ID=direct-icon-tds98`
-     - `FIREBASE_SERVICE_ACCOUNT_JSON=<service account JSON with Firebase Auth Admin permission>`
-     - `ALLOWED_ORIGINS=https://billsafe.mallasarat200.workers.dev,http://localhost:5173`
-
-3. **Cloudflare Static Hosting (`wrangler.jsonc`):**
-   - Build and deploy:
-     ```bash
-     npm run build
-     npx wrangler deploy
-     ```
+- **No secret keys in any client app:** Only `SUPABASE_URL` and the public `SUPABASE_PUBLISHABLE_KEY` are used in Web and Android. `SUPABASE_SERVICE_ROLE_KEY` exists solely inside the server-side `delete-account` Edge Function.
+- **Row Level Security everywhere:** Every table in `public` and the `billsafe-vault` Storage bucket enforce `(select auth.uid())` owner-only access.
+- **Server-enforced Storage quotas:** Postgres triggers on `storage.objects` enforce 10 MiB per file, 200 files per account, and 50 MiB per account, and keep `public.storage_quotas` read-only for clients.
+- **Full account deletion:** Calling `delete-account` verifies the user's JWT, deletes all objects under `{user.id}/` in `billsafe-vault`, and deletes the `auth.users` row (cascading all Postgres rows).
 
 ---
 
@@ -132,7 +84,15 @@ npm run typecheck           # core + web TypeScript check
 npm test                    # core + web Vitest unit tests
 npm run build               # core + web (with prerender)
 npm run test:e2e            # built SPA route/asset check + lifecycle + HMAC tests
-npm run test:rules          # Firestore Security Rules suite via local Emulator (requires Java 25)
+npm run test:e2e:browser    # Playwright browser E2E suite
+```
+
+Android:
+```powershell
+$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
+$env:ANDROID_HOME = 'C:\Users\<you>\AppData\Local\Android\Sdk'
+cd apps\android
+.\gradlew.bat testDebugUnitTest assembleDebug
 ```
 
 ---
@@ -140,7 +100,3 @@ npm run test:rules          # Firestore Security Rules suite via local Emulator 
 ## License
 
 *TBD — pending repository owner selection.* No open-source license has been granted yet; all rights are reserved until a `LICENSE` file is added.
-
----
-
-*Disclaimer: Complaint templates, fee estimates, and brand escalation contacts are informational guidance only. Always verify current schedules and brand contacts on official sites.*

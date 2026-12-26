@@ -18,7 +18,7 @@ import `in`.billsafe.app.core.TombstoneEntry
 import `in`.billsafe.app.core.UsagePatternProfile
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.core.WarrantyStatus
-import `in`.billsafe.app.data.FirebaseSyncClient
+import `in`.billsafe.app.data.SupabaseClient
 import `in`.billsafe.app.data.GeminiAnalyzerService
 import `in`.billsafe.app.data.VaultFileStorage
 import `in`.billsafe.app.data.VaultV2SyncLogic
@@ -311,18 +311,18 @@ class CoreEnginesTest {
     }
 
     @Test
-    fun firebaseStoragePathMatchesRulesConvention() {
-        val clean = FirebaseSyncClient.sanitizeStorageFileName("My AC Tax Invoice (Final)!.PDF")
+    fun supabaseStoragePathMatchesRlsConvention() {
+        val clean = SupabaseClient.sanitizeStorageFileName("My AC Tax Invoice (Final)!.PDF")
         assertEquals("my-ac-tax-invoice-final.pdf", clean)
 
-        val path = FirebaseSyncClient.buildStorageObjectPath(
+        val path = SupabaseClient.buildStorageObjectPath(
             userId = "user-123",
             assetId = "asset-abc",
             attachmentId = "att-xyz",
             fileName = "Receipt #1.webp"
         )
-        assertEquals("billsafe-vault/user-123/asset-abc/att-xyz-receipt-1.webp", path)
-        assertTrue(path.startsWith("billsafe-vault/user-123/"))
+        assertEquals("user-123/asset-abc/att-xyz-receipt-1.webp", path)
+        assertTrue(path.startsWith("user-123/"))
     }
 
     @Test

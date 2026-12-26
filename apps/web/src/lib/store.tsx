@@ -1,6 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { User as FirebaseUser } from 'firebase/auth';
-import type { Firestore } from 'firebase/firestore';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 import {
   addDays,
   buildDuplicateInvoiceKey,
@@ -11,18 +10,20 @@ import {
 } from '@billsafe/core';
 import { buildDemoSeed } from './demoData';
 import {
-  FIREBASE_FEEDBACK_COLLECTION,
-  getFirebaseAuthAsync,
-  getFirebaseDbAsync,
-  loadAuthSdk,
-  loadFirestoreSdk,
-  loadVaultV2Sync,
-} from './firebase';
-import {
   deleteBillFromSupabase,
-  ensureSupabaseAuthenticatedRole,
+  getSupabaseClient,
   uploadBillToSupabase,
-} from './supabaseStorage';
+} from './supabase';
+import {
+  applyWebViewToV2,
+  diffV2Snapshots,
+  enqueueOutboxMutations,
+  flushOutbox,
+  loadV2VaultFromSupabase,
+  saveLocalV2Cache,
+  v2ToWebView,
+  writeV2Mutations,
+} from './vaultV2Sync';
 import type { VaultJsonBackup } from './vaultBackup';
 import { dispatchDueWebNotifications } from './notifications';
 import type {
@@ -34,16 +35,14 @@ import type {
   UserProfile,
 } from './types';
 import {
+  claimUniqueInboundTokenSupabase,
   deleteCloudAccountAndData,
-  fetchLegacyCloudVault,
-  saveLegacyCloudVault,
 } from './store/cloudAccountOps';
 import {
   DEMO_STORAGE_KEY,
   REAUTH_REQUIRED_CODE,
-  claimUniqueInboundToken,
   generateInboundEmailToken,
-  getFirebaseErrorCode,
+  isOfflineError,
   loadDemoState,
   makeEmptyProfile,
   saveDemoState,
@@ -64,66 +63,34 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [vaultLoaded, setVaultLoaded] = useState(false);
   const [vaultLoadError, setVaultLoadError] = useState<string | null>(null);
-  const [syncProtocol, setSyncProtocol] = useState<'v2' | 'legacy_fallback'>('v2');
   const [demoState, setDemoState] = useState<DemoState>(() => loadDemoState());
-  const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
-  const [fbVault, setFbVault] = useState<VaultData | null>(null);
-  const [fbV2Snapshot, setFbV2Snapshot] = useState<VaultV2Snapshot | null>(null);
+  const [sbUser, setSbUser] = useState<SupabaseUser | null>(null);
+  const [sbVault, setSbVault] = useState<VaultData | null>(null);
+  const [sbV2Snapshot, setSbV2Snapshot] = useState<VaultV2Snapshot | null>(null);
 
-  const usingFirebase = Boolean(fbUser);
+  const usingSupabase = Boolean(sbUser);
 
-  const loadLegacyCloudVault = useCallback(async (db: Firestore, user: FirebaseUser): Promise<void> => {
-    const legacy = await fetchLegacyCloudVault(db, user);
-    setFbVault(legacy);
-    setFbV2Snapshot(null);
-    setSyncProtocol('legacy_fallback');
-    setVaultLoaded(true);
+  const loadCloudVault = useCallback(async (user: SupabaseUser): Promise<void> => {
     setVaultLoadError(null);
-  }, []);
-
-  const loadCloudVault = useCallback(async (user: FirebaseUser): Promise<void> => {
-    setVaultLoadError(null);
-    const db = await getFirebaseDbAsync();
-    if (!db) {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
       setVaultLoaded(false);
-      setVaultLoadError('Cloud database is not configured. Writes are paused to protect your data.');
+      setVaultLoadError('Supabase is not configured. Writes are paused to protect your data.');
       return;
     }
 
     try {
-      const { loadOrMigrateV2Vault, v2ToWebView } = await loadVaultV2Sync();
-      // Best-effort: ensure Firebase user carries `role: 'authenticated'` claim for Supabase Storage RLS.
-      void ensureSupabaseAuthenticatedRole(user).catch(() => {});
-      const v2 = await loadOrMigrateV2Vault({
-        db,
-        uid: user.uid,
+      const v2 = await loadV2VaultFromSupabase({
+        supabase,
+        uid: user.id,
         email: user.email ?? '',
         generateInboundToken: generateInboundEmailToken,
       });
-      setFbV2Snapshot(v2.snapshot);
-      setFbVault(v2ToWebView(v2.snapshot));
-      setSyncProtocol('v2');
+      setSbV2Snapshot(v2.snapshot);
+      setSbVault(v2ToWebView(v2.snapshot));
       setVaultLoaded(true);
       setVaultLoadError(null);
-      return;
     } catch (err) {
-      const code = getFirebaseErrorCode(err);
-      // Until updated Firestore rules for users/{uid} are deployed, fall back safely
-      // to legacy web_vault_states/{uid} without overwriting any data.
-      if (code === 'permission-denied') {
-        try {
-          await loadLegacyCloudVault(db, user);
-          return;
-        } catch (legacyErr) {
-          const msg =
-            legacyErr instanceof Error && legacyErr.message
-              ? legacyErr.message
-              : 'Could not load your cloud vault.';
-          setVaultLoaded(false);
-          setVaultLoadError(`${msg} Saving is paused so existing cloud data cannot be overwritten.`);
-          return;
-        }
-      }
       const message =
         err instanceof Error && err.message
           ? err.message
@@ -131,56 +98,62 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       setVaultLoaded(false);
       setVaultLoadError(`${message} Saving is paused so existing cloud data cannot be overwritten.`);
     }
-  }, [loadLegacyCloudVault]);
+  }, []);
 
   useEffect(() => {
+    const supabase = getSupabaseClient();
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
-    let unsub: (() => void) | null = null;
-    void (async () => {
-      const auth = await getFirebaseAuthAsync();
+    void supabase.auth.getSession().then(async ({ data }) => {
       if (cancelled) return;
-      if (!auth) {
-        setLoading(false);
-        return;
+      const user = data.session?.user ?? null;
+      setSbUser(user);
+      if (user) {
+        await loadCloudVault(user);
       }
-      const { onAuthStateChanged } = await loadAuthSdk();
-      if (cancelled) return;
-      unsub = onAuthStateChanged(auth, async (user) => {
-        setFbUser(user);
-        if (user) {
-          setLoading(true);
-          await loadCloudVault(user);
-        } else {
-          setFbVault(null);
-          setFbV2Snapshot(null);
-          setVaultLoaded(false);
-          setVaultLoadError(null);
-        }
+      if (!cancelled) setLoading(false);
+    });
+
+    const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user ?? null;
+      setSbUser(user);
+      if (user) {
+        setLoading(true);
+        void loadCloudVault(user).finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+      } else {
+        setSbVault(null);
+        setSbV2Snapshot(null);
+        setVaultLoaded(false);
+        setVaultLoadError(null);
         setLoading(false);
-      });
-    })();
+      }
+    });
+
     return () => {
       cancelled = true;
-      unsub?.();
+      subscription.subscription.unsubscribe();
     };
   }, [loadCloudVault]);
 
   // Flush owner-scoped offline outbox automatically when connectivity returns.
   useEffect(() => {
-    if (!fbUser || syncProtocol !== 'v2') return;
+    if (!sbUser) return;
     const onOnline = () => {
-      void (async () => {
-        const db = await getFirebaseDbAsync();
-        if (!db) return;
-        const { flushOutbox } = await loadVaultV2Sync();
-        await flushOutbox(db, fbUser.uid);
-      })().catch(() => {
+      const supabase = getSupabaseClient();
+      if (!supabase) return;
+      void flushOutbox(supabase, sbUser.id).catch(() => {
         // Leave queued for the next retry/refresh
       });
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
-  }, [fbUser, syncProtocol]);
+  }, [sbUser]);
 
   const enterDemoMode = useCallback(() => {
     setDemoState((prev) => {
@@ -190,101 +163,87 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const signInWithEmail = useCallback(async (email: string, password: string) => {
-    const auth = await getFirebaseAuthAsync();
-    if (!auth) throw new Error('Firebase Auth is not configured.');
-    const { signInWithEmailAndPassword } = await loadAuthSdk();
-    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    setFbUser(cred.user);
-    await loadCloudVault(cred.user);
-  }, [loadCloudVault]);
+  const signInWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const supabase = getSupabaseClient();
+      if (!supabase) throw new Error('Supabase Auth is not configured.');
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error || !data.user) {
+        throw new Error(error?.message || 'Sign-in failed.');
+      }
+      setSbUser(data.user);
+      await loadCloudVault(data.user);
+    },
+    [loadCloudVault]
+  );
 
   const signUpWithEmail = useCallback(async (email: string, password: string) => {
-    const auth = await getFirebaseAuthAsync();
-    if (!auth) throw new Error('Firebase Auth is not configured.');
-    const db = await getFirebaseDbAsync();
-    const { createUserWithEmailAndPassword } = await loadAuthSdk();
-    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    setFbUser(cred.user);
-    let token = generateInboundEmailToken();
-    if (db) {
-      try {
-        const claimed = await claimUniqueInboundToken(db, cred.user.uid, null);
-        token = claimed.token;
-      } catch {
-        // Keep generated CSPRNG token if registry write is unavailable
-      }
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Supabase Auth is not configured.');
+    const cleanEmail = email.trim();
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password,
+    });
+    if (error || !data.user) {
+      throw new Error(error?.message || 'Account creation failed.');
     }
-    const cleanEmail = cred.user.email ?? email.trim();
+    if (!data.session) {
+      throw new Error(
+        'Account created! Please check your email and click the confirmation link before signing in.'
+      );
+    }
+
+    setSbUser(data.user);
+    const token = generateInboundEmailToken();
+    const profileDoc = createDefaultProfileDoc(data.user.id, data.user.email ?? cleanEmail, token);
     const empty: VaultData = {
-      profile: makeEmptyProfile(cred.user.uid, cleanEmail, token),
+      profile: makeEmptyProfile(data.user.id, data.user.email ?? cleanEmail, token),
       assets: [],
       attachments: [],
       lifecycles: [],
       claims: [],
     };
-    if (db) {
-      try {
-        const { writeV2Mutations, saveLocalV2Cache } = await loadVaultV2Sync();
-        const profileDoc = createDefaultProfileDoc(cred.user.uid, cleanEmail, token);
-        await writeV2Mutations(db, cred.user.uid, [
-          { subcollection: 'profile', id: cred.user.uid, payload: profileDoc, queuedAtMs: Date.now() },
-        ]);
-        const snap: VaultV2Snapshot = {
-          profile: profileDoc,
-          assets: [],
-          attachments: [],
-          lifecycles: [],
-          claims: [],
-          analyzedProducts: [],
-        };
-        setFbV2Snapshot(snap);
-        setFbVault(empty);
-        setSyncProtocol('v2');
-        saveLocalV2Cache(cred.user.uid, snap);
-        setVaultLoaded(true);
-        setVaultLoadError(null);
-        return;
-      } catch (err) {
-        if (getFirebaseErrorCode(err) !== 'permission-denied') throw err;
-      }
+    try {
+      await loadCloudVault(data.user);
+    } catch {
+      const snap: VaultV2Snapshot = {
+        profile: profileDoc,
+        assets: [],
+        attachments: [],
+        lifecycles: [],
+        claims: [],
+        analyzedProducts: [],
+      };
+      setSbV2Snapshot(snap);
+      setSbVault(empty);
+      saveLocalV2Cache(data.user.id, snap);
+      setVaultLoaded(true);
+      setVaultLoadError(null);
     }
-    await saveLegacyCloudVault(cred.user.uid, empty);
-    setFbV2Snapshot(null);
-    setSyncProtocol('legacy_fallback');
-    setFbVault(empty);
-    setVaultLoaded(true);
-    setVaultLoadError(null);
-  }, []);
-
-  const signInWithGoogle = useCallback(async () => {
-    const auth = await getFirebaseAuthAsync();
-    if (!auth) throw new Error('Firebase Auth is not configured.');
-    const { GoogleAuthProvider, signInWithPopup } = await loadAuthSdk();
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    const cred = await signInWithPopup(auth, provider);
-    setFbUser(cred.user);
-    await loadCloudVault(cred.user);
   }, [loadCloudVault]);
 
   const resetPassword = useCallback(async (email: string) => {
-    const auth = await getFirebaseAuthAsync();
-    if (!auth) throw new Error('Firebase Auth is not configured.');
-    const { sendPasswordResetEmail } = await loadAuthSdk();
-    await sendPasswordResetEmail(auth, email.trim());
+    const supabase = getSupabaseClient();
+    if (!supabase) throw new Error('Supabase Auth is not configured.');
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/auth`,
+    });
+    if (error) throw new Error(error.message);
   }, []);
 
   const signOut = useCallback(async () => {
-    if (usingFirebase) {
-      const auth = await getFirebaseAuthAsync();
-      if (auth) {
-        const { signOut: firebaseSignOut } = await loadAuthSdk();
-        await firebaseSignOut(auth);
+    if (usingSupabase) {
+      const supabase = getSupabaseClient();
+      if (supabase) {
+        await supabase.auth.signOut();
       }
-      setFbUser(null);
-      setFbVault(null);
-      setFbV2Snapshot(null);
+      setSbUser(null);
+      setSbVault(null);
+      setSbV2Snapshot(null);
       setVaultLoaded(false);
       setVaultLoadError(null);
       return;
@@ -294,80 +253,69 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       saveDemoState(next);
       return next;
     });
-  }, [usingFirebase]);
+  }, [usingSupabase]);
 
   const resetAndDeleteDemo = useCallback(() => {
     localStorage.removeItem(DEMO_STORAGE_KEY);
     setDemoState({ ...buildDemoSeed(), signedIn: false });
   }, []);
 
-  const deleteAccountAndData = useCallback(async (password?: string) => {
-    if (!usingFirebase || !fbUser) {
-      resetAndDeleteDemo();
-      return;
-    }
-    await deleteCloudAccountAndData({
-      user: fbUser,
-      initialToken: fbVault?.profile.inbound_email_token ?? null,
-      password,
-    });
-    setFbUser(null);
-    setFbVault(null);
-    setFbV2Snapshot(null);
-    setVaultLoaded(false);
-    setVaultLoadError(null);
-  }, [usingFirebase, fbUser, fbVault, resetAndDeleteDemo]);
+  const deleteAccountAndData = useCallback(
+    async (password?: string) => {
+      if (!usingSupabase || !sbUser) {
+        resetAndDeleteDemo();
+        return;
+      }
+      await deleteCloudAccountAndData({
+        user: sbUser,
+        password,
+      });
+      setSbUser(null);
+      setSbVault(null);
+      setSbV2Snapshot(null);
+      setVaultLoaded(false);
+      setVaultLoadError(null);
+    },
+    [usingSupabase, sbUser, resetAndDeleteDemo]
+  );
 
   const refreshData = useCallback(async () => {
-    if (fbUser) {
+    if (sbUser) {
       setLoading(true);
-      await loadCloudVault(fbUser);
+      await loadCloudVault(sbUser);
       setLoading(false);
       return;
     }
     setDemoState(loadDemoState());
-  }, [fbUser, loadCloudVault]);
+  }, [sbUser, loadCloudVault]);
 
   const updateVault = useCallback(
     async (updater: (current: VaultData) => VaultData): Promise<VaultData> => {
-      if (usingFirebase && fbUser) {
-        if (!vaultLoaded || !fbVault || vaultLoadError) {
+      if (usingSupabase && sbUser) {
+        if (!vaultLoaded || !sbVault || !sbV2Snapshot || vaultLoadError) {
           throw new Error(
             'Your cloud vault has not loaded safely yet. Please retry loading before making changes.'
           );
         }
-        const next = updater(fbVault);
-        if (syncProtocol === 'v2' && fbV2Snapshot) {
-          const db = await getFirebaseDbAsync();
-          if (!db) throw new Error('Firebase Firestore is not configured.');
-          const {
-            applyWebViewToV2,
-            diffV2Snapshots,
-            enqueueOutboxMutations,
-            saveLocalV2Cache,
-            v2ToWebView,
-            writeV2Mutations,
-          } = await loadVaultV2Sync();
-          const nextV2Raw = applyWebViewToV2(fbV2Snapshot, next);
-          const { nextWithMeta, mutations } = diffV2Snapshots(fbV2Snapshot, nextV2Raw);
-          if (mutations.length > 0) {
-            try {
-              await writeV2Mutations(db, fbUser.uid, mutations);
-            } catch (err) {
-              if (getFirebaseErrorCode(err) === 'unavailable' || !navigator.onLine) {
-                enqueueOutboxMutations(fbUser.uid, mutations);
-              } else {
-                throw err;
-              }
+        const supabase = getSupabaseClient();
+        if (!supabase) throw new Error('Supabase is not configured.');
+        const next = updater(sbVault);
+        const nextV2Raw = applyWebViewToV2(sbV2Snapshot, next);
+        const { nextWithMeta, mutations } = diffV2Snapshots(sbV2Snapshot, nextV2Raw);
+        if (mutations.length > 0) {
+          try {
+            await writeV2Mutations(supabase, sbUser.id, mutations);
+          } catch (err) {
+            if (isOfflineError(err)) {
+              enqueueOutboxMutations(sbUser.id, mutations);
+            } else {
+              throw err;
             }
           }
-          saveLocalV2Cache(fbUser.uid, nextWithMeta);
-          setFbV2Snapshot(nextWithMeta);
-          setFbVault(v2ToWebView(nextWithMeta));
-          return next;
         }
-        await saveLegacyCloudVault(fbUser.uid, next);
-        setFbVault(next);
+        saveLocalV2Cache(sbUser.id, nextWithMeta);
+        setSbV2Snapshot(nextWithMeta);
+        setSbVault(v2ToWebView(nextWithMeta));
         return next;
       }
       let nextVault: VaultData = demoState;
@@ -380,40 +328,32 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       });
       return nextVault;
     },
-    [
-      usingFirebase,
-      fbUser,
-      fbVault,
-      fbV2Snapshot,
-      syncProtocol,
-      vaultLoaded,
-      vaultLoadError,
-      demoState,
-    ]
+    [usingSupabase, sbUser, sbVault, sbV2Snapshot, vaultLoaded, vaultLoadError, demoState]
   );
 
-  const activeVault: VaultData = usingFirebase && fbVault
-    ? fbVault
-    : usingFirebase && fbUser
-      ? {
-          profile: {
-            user_id: fbUser.uid,
-            email: fbUser.email ?? '',
-            inbound_email_token: '',
-            last_verification_code: null,
-            last_verification_at: null,
-            plan_tier: 'free',
-            email_reminders: true,
-            push_reminders: false,
-            default_remind_days: [30, 7, 1],
-            timezone: 'Asia/Kolkata',
-          },
-          assets: [],
-          attachments: [],
-          lifecycles: [],
-          claims: [],
-        }
-      : demoState;
+  const activeVault: VaultData =
+    usingSupabase && sbVault
+      ? sbVault
+      : usingSupabase && sbUser
+        ? {
+            profile: {
+              user_id: sbUser.id,
+              email: sbUser.email ?? '',
+              inbound_email_token: '',
+              last_verification_code: null,
+              last_verification_at: null,
+              plan_tier: 'free',
+              email_reminders: true,
+              push_reminders: false,
+              default_remind_days: [30, 7, 1],
+              timezone: 'Asia/Kolkata',
+            },
+            assets: [],
+            attachments: [],
+            lifecycles: [],
+            claims: [],
+          }
+        : demoState;
 
   const addAsset = useCallback(
     async (input: AddAssetInput): Promise<{ asset: AssetRecord; duplicateWarning: boolean }> => {
@@ -425,10 +365,11 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       });
 
       const duplicateWarning = Boolean(
-        duplicateKey && activeVault.assets.some((a) => a.duplicate_key && a.duplicate_key === duplicateKey)
+        duplicateKey &&
+          activeVault.assets.some((a) => a.duplicate_key && a.duplicate_key === duplicateKey)
       );
 
-      const userId = usingFirebase && fbUser ? fbUser.uid : demoState.profile.user_id;
+      const userId = usingSupabase && sbUser ? sbUser.id : demoState.profile.user_id;
       const asset: AssetRecord = {
         id: `asset-${crypto.randomUUID()}`,
         user_id: userId,
@@ -453,19 +394,15 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
       let storagePath: string | undefined;
       const attId = `att-${crypto.randomUUID()}`;
-      if (usingFirebase && fbUser && input.attachment && input.attachment.size_bytes <= 10 * 1024 * 1024) {
-        try {
-          storagePath = await uploadBillToSupabase(fbUser, {
-            assetId: asset.id,
-            attachmentId: attId,
-            fileName: input.attachment.file_name,
-            mimeType: input.attachment.mime_type,
-            file: input.attachment.file,
-            sizeBytes: input.attachment.size_bytes,
-          });
-        } catch {
-          // Keep metadata synced in Firestore even if Supabase role claim/upload isn't active yet
-        }
+      if (usingSupabase && sbUser && input.attachment) {
+        storagePath = await uploadBillToSupabase(sbUser, {
+          assetId: asset.id,
+          attachmentId: attId,
+          fileName: input.attachment.file_name,
+          mimeType: input.attachment.mime_type,
+          file: input.attachment.file,
+          sizeBytes: input.attachment.size_bytes,
+        });
       }
 
       const newAtts: AttachmentRecord[] = input.attachment
@@ -476,7 +413,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
               file_name: input.attachment.file_name,
               mime_type: input.attachment.mime_type,
               size_bytes: input.attachment.size_bytes,
-              data_url: usingFirebase ? undefined : input.attachment.data_url,
+              data_url: usingSupabase ? undefined : input.attachment.data_url,
               storage_path: storagePath,
               kind: 'invoice',
               created_at: new Date().toISOString(),
@@ -537,23 +474,25 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
       return { asset, duplicateWarning };
     },
-    [activeVault, usingFirebase, fbUser, demoState.profile.user_id, updateVault]
+    [activeVault, usingSupabase, sbUser, demoState.profile.user_id, updateVault]
   );
 
   const deleteAsset = useCallback(
     async (id: string) => {
-      if (usingFirebase && fbUser) {
-        if (!vaultLoaded || !fbVault || vaultLoadError) {
+      if (usingSupabase && sbUser) {
+        if (!vaultLoaded || !sbVault || vaultLoadError) {
           throw new Error(
             'Your cloud vault has not loaded safely yet. Please retry loading before deleting items.'
           );
         }
-        const paths = fbVault.attachments
-          .filter((a) => a.asset_id === id && typeof a.storage_path === 'string' && a.storage_path.trim())
+        const paths = sbVault.attachments
+          .filter(
+            (a) => a.asset_id === id && typeof a.storage_path === 'string' && a.storage_path.trim()
+          )
           .map((a) => a.storage_path!.trim());
         for (const path of paths) {
           try {
-            await deleteBillFromSupabase(fbUser, path);
+            await deleteBillFromSupabase(sbUser, path);
           } catch {
             // Proceed to tombstone metadata even if remote file was already removed
           }
@@ -567,7 +506,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         claims: prev.claims.filter((c) => c.asset_id !== id),
       }));
     },
-    [usingFirebase, fbUser, fbVault, vaultLoaded, vaultLoadError, updateVault]
+    [usingSupabase, sbUser, sbVault, vaultLoaded, vaultLoadError, updateVault]
   );
 
   const toggleLifecycleDone = useCallback(
@@ -605,8 +544,12 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   );
 
   const createClaim = useCallback(
-    async (input: Omit<ClaimRecord, 'id' | 'created_at' | 'timeline_json' | 'tier'>): Promise<ClaimRecord> => {
-      const timeline = [{ date: getTodayIstIso(), note: `Claim opened at ${input.stage.toUpperCase()} stage.` }];
+    async (
+      input: Omit<ClaimRecord, 'id' | 'created_at' | 'timeline_json' | 'tier'>
+    ): Promise<ClaimRecord> => {
+      const timeline = [
+        { date: getTodayIstIso(), note: `Claim opened at ${input.stage.toUpperCase()} stage.` },
+      ];
       const claim: ClaimRecord = {
         ...input,
         id: `claim-${crypto.randomUUID()}`,
@@ -639,7 +582,9 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   );
 
   const updateProfile = useCallback(
-    async (patch: Partial<Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days'>>) => {
+    async (
+      patch: Partial<Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days'>>
+    ) => {
       await updateVault((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
     },
     [updateVault]
@@ -648,24 +593,17 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const rotateInboundToken = useCallback(async (): Promise<{ serverEnforced: boolean }> => {
     let nextToken = generateInboundEmailToken();
     let serverEnforced = false;
-    if (usingFirebase && fbUser) {
-      const db = await getFirebaseDbAsync();
-      if (db) {
-        const claimed = await claimUniqueInboundToken(
-          db,
-          fbUser.uid,
-          fbVault?.profile.inbound_email_token
-        );
-        nextToken = claimed.token;
-        serverEnforced = claimed.serverEnforced;
-      }
+    if (usingSupabase && sbUser) {
+      const claimed = await claimUniqueInboundTokenSupabase(sbUser.id);
+      nextToken = claimed.token;
+      serverEnforced = claimed.serverEnforced;
     }
     await updateVault((prev) => ({
       ...prev,
       profile: { ...prev.profile, inbound_email_token: nextToken, last_verification_code: null },
     }));
     return { serverEnforced };
-  }, [usingFirebase, fbUser, fbVault?.profile.inbound_email_token, updateVault]);
+  }, [usingSupabase, sbUser, updateVault]);
 
   const restoreBackup = useCallback(
     async (backup: VaultJsonBackup) => {
@@ -707,17 +645,16 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
 
   const submitFeedback = useCallback(
     async (entry: FeedbackEntry) => {
-      if (usingFirebase && fbUser) {
-        const db = await getFirebaseDbAsync();
-        if (db) {
-          const { addDoc, collection, serverTimestamp } = await loadFirestoreSdk();
-          await addDoc(collection(db, FIREBASE_FEEDBACK_COLLECTION), {
-            uid: fbUser.uid,
+      if (usingSupabase && sbUser) {
+        const supabase = getSupabaseClient();
+        if (supabase) {
+          const { error } = await supabase.from('feedback').insert({
+            user_id: sbUser.id,
             category: entry.category,
-            pagePath: entry.page_path.slice(0, 200),
+            page_path: entry.page_path.slice(0, 200),
             message: entry.message.slice(0, 2000),
-            createdAt: serverTimestamp(),
           });
+          if (error) throw new Error(error.message);
           return;
         }
       }
@@ -725,18 +662,18 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       existing.push({ ...entry, created_at: new Date().toISOString() });
       localStorage.setItem('billsafe_demo_feedback', JSON.stringify(existing));
     },
-    [usingFirebase, fbUser]
+    [usingSupabase, sbUser]
   );
 
   const value = useMemo<BillSafeContextValue>(
     () => ({
-      mode: usingFirebase ? 'firebase' : 'demo',
-      syncProtocol: usingFirebase ? syncProtocol : 'demo',
+      mode: usingSupabase ? 'supabase' : 'demo',
+      syncProtocol: usingSupabase ? 'v2' : 'demo',
       loading,
-      vaultLoaded: usingFirebase ? vaultLoaded : true,
-      vaultLoadError: usingFirebase ? vaultLoadError : null,
-      isAuthenticated: usingFirebase ? true : demoState.signedIn,
-      profile: usingFirebase
+      vaultLoaded: usingSupabase ? vaultLoaded : true,
+      vaultLoadError: usingSupabase ? vaultLoadError : null,
+      isAuthenticated: usingSupabase ? true : demoState.signedIn,
+      profile: usingSupabase
         ? vaultLoaded
           ? activeVault.profile
           : null
@@ -750,7 +687,6 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       enterDemoMode,
       signInWithEmail,
       signUpWithEmail,
-      signInWithGoogle,
       resetPassword,
       signOut,
       deleteAccountAndData,
@@ -768,8 +704,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       resetAndDeleteDemo,
     }),
     [
-      usingFirebase,
-      syncProtocol,
+      usingSupabase,
       loading,
       vaultLoaded,
       vaultLoadError,
@@ -778,7 +713,6 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       enterDemoMode,
       signInWithEmail,
       signUpWithEmail,
-      signInWithGoogle,
       resetPassword,
       signOut,
       deleteAccountAndData,

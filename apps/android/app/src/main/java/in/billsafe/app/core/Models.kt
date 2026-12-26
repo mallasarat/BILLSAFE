@@ -69,7 +69,7 @@ data class AttachmentRecord(
     val sizeBytes: Long,
     val kind: AttachmentKind = AttachmentKind.INVOICE,
     val localPath: String? = null,
-    val storagePath: String? = null, // Firebase Storage path: billsafe-vault/{uid}/{assetId}/{file}
+    val storagePath: String? = null, // Supabase Storage path: {user_id}/{assetId}/{attId}-{file}
     val createdAtIso: String,
     val updatedAtMs: Long = 0L,
     val version: Long = 1L

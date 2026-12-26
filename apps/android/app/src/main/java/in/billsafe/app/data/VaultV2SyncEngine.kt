@@ -1,10 +1,5 @@
 package `in`.billsafe.app.data
 
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FieldValue
-import com.google.firebase.firestore.FirebaseFirestoreException
-import com.google.firebase.firestore.firestore
 import `in`.billsafe.app.core.AnalyzerAnswer
 import `in`.billsafe.app.core.AnalyzerDailyTask
 import `in`.billsafe.app.core.AnalyzedProductRecord
@@ -25,30 +20,28 @@ import `in`.billsafe.app.core.UsagePatternProfile
 import `in`.billsafe.app.core.UserProfile
 import `in`.billsafe.app.core.VaultState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 import java.security.SecureRandom
 import java.time.Instant
 
 data class OwnerGuardOutcome(
     val canUploadLocal: Boolean,
     val reason: String? = null
-)
-
-data class V2MergeResult<T>(
-    val activeRecords: List<T>,
-    val tombstones: List<TombstoneEntry>,
-    val docsToPush: List<Map<String, Any?>>
 )
 
 /**
@@ -78,7 +71,7 @@ object VaultV2SyncLogic {
         localRecordCount: Int
     ): OwnerGuardOutcome {
         if (activeUid.isBlank()) {
-            return OwnerGuardOutcome(false, "No signed-in Firebase account.")
+            return OwnerGuardOutcome(false, "No signed-in Supabase account.")
         }
         if (localRecordCount == 0) {
             return OwnerGuardOutcome(true)
@@ -102,10 +95,6 @@ object VaultV2SyncLogic {
         state.assets.size + state.attachments.size + state.lifecycles.size +
             state.claims.size + state.analyzedProducts.size
 
-    /**
-     * Deterministic LWW comparison with tombstone dominance:
-     * returns positive if `local` wins, negative if `remote` wins, 0 if identical.
-     */
     fun compareRecordVersions(
         localUpdatedAtMs: Long,
         localVersion: Long,
@@ -128,12 +117,13 @@ object VaultV2SyncLogic {
 
     fun mergeByMeta(
         collection: String,
-        localActive: Map<String, Pair<Long, Long>>, // id -> (updatedAtMs, version)
+        localActive: Map<String, Pair<Long, Long>>,
         localTombstones: List<TombstoneEntry>,
-        remoteDocs: Map<String, Triple<Long, Long, Long?>> // id -> (updatedAtMs, version, deletedAtMs)
+        remoteDocs: Map<String, Triple<Long, Long, Long?>>
     ): Triple<Set<String>, List<TombstoneEntry>, Set<String>> {
-        val localTombs = localTombstones.filter { it.collection == collection }.associateBy { it.id }
-        val allIds = localActive.keys + localTombs.keys + remoteDocs.keys
+        val allIds = localActive.keys +
+            localTombstones.filter { it.collection == collection }.map { it.id } +
+            remoteDocs.keys
 
         val winningActiveIds = linkedSetOf<String>()
         val winningTombs = mutableListOf<TombstoneEntry>()
@@ -198,11 +188,6 @@ object VaultV2SyncLogic {
         val warnings: List<String>
     )
 
-    /**
-     * Non-destructively parses and merges legacy Android `vault_states/{uid}` (camelCase)
-     * and Web `web_vault_states/{uid}` (snake_case) JSON blobs with `localSeed`.
-     * Never throws on corrupt JSON; records warnings instead.
-     */
     fun parseAndMergeLegacyJson(
         uid: String,
         androidStateJson: String?,
@@ -221,38 +206,32 @@ object VaultV2SyncLogic {
         var usageProfile = localSeed.usageProfile
 
         fun putAsset(a: AssetRecord) {
-            val existing = assetsById[a.id]
-            if (existing == null || a.updatedAtMs > existing.updatedAtMs || (a.updatedAtMs == existing.updatedAtMs && a.version > existing.version)) {
-                assetsById[a.id] = a
-            }
+            val ex = assetsById[a.id]
+            if (ex == null || a.updatedAtMs > ex.updatedAtMs || (a.updatedAtMs == ex.updatedAtMs && a.version > ex.version)) assetsById[a.id] = a
         }
         fun putAtt(a: AttachmentRecord) {
-            val existing = attsById[a.id]
-            if (existing == null || a.updatedAtMs > existing.updatedAtMs) {
-                attsById[a.id] = a.copy(localPath = a.localPath ?: existing?.localPath)
-            }
+            val ex = attsById[a.id]
+            if (ex == null || a.updatedAtMs > ex.updatedAtMs) attsById[a.id] = a.copy(localPath = a.localPath ?: ex?.localPath)
         }
         fun putLc(l: LifecycleRecord) {
-            val existing = lcsById[l.id]
-            if (existing == null || l.updatedAtMs > existing.updatedAtMs) lcsById[l.id] = l
+            val ex = lcsById[l.id]
+            if (ex == null || l.updatedAtMs > ex.updatedAtMs) lcsById[l.id] = l
         }
         fun putClaim(c: ClaimRecord) {
-            val existing = claimsById[c.id]
-            if (existing == null || c.updatedAtMs > existing.updatedAtMs) claimsById[c.id] = c
+            val ex = claimsById[c.id]
+            if (ex == null || c.updatedAtMs > ex.updatedAtMs) claimsById[c.id] = c
         }
         fun putProd(p: AnalyzedProductRecord) {
-            val existing = prodsById[p.id]
-            if (existing == null || p.updatedAtMs > existing.updatedAtMs) prodsById[p.id] = p
+            val ex = prodsById[p.id]
+            if (ex == null || p.updatedAtMs > ex.updatedAtMs) prodsById[p.id] = p
         }
 
-        // Seed from safe local state first
         localSeed.assets.forEach(::putAsset)
         localSeed.attachments.forEach(::putAtt)
         localSeed.lifecycles.forEach(::putLc)
         localSeed.claims.forEach(::putClaim)
         localSeed.analyzedProducts.forEach(::putProd)
 
-        // 1. Parse Android legacy camelCase VaultState
         if (!androidStateJson.isNullOrBlank()) {
             try {
                 val parsed = legacyJson.decodeFromString<VaultState>(androidStateJson)
@@ -271,39 +250,25 @@ object VaultV2SyncLogic {
                     usageProfile = parsed.usageProfile
                 }
             } catch (e: Exception) {
-                warnings += "Skipped unreadable legacy Android vault_states JSON: ${e.message ?: "parse error"}"
+                warnings += "Skipped unreadable legacy Android JSON: ${e.message ?: "parse error"}"
             }
         }
 
-        // 2. Parse Web legacy snake_case JSON
         if (!webStateJson.isNullOrBlank()) {
             try {
                 val root = legacyJson.parseToJsonElement(webStateJson).jsonObject
                 root["user"]?.asObjOrNull()?.let { u ->
-                    val name = u.str("name")
-                    val phone = u.str("phone")
-                    val email = u.str("email")
-                    val token = u.str("inbound_email_token") ?: u.str("inboundEmailToken")
-                    if (profile.name.isBlank() && !name.isNullOrBlank()) profile = profile.copy(name = name)
-                    if (profile.phone.isBlank() && !phone.isNullOrBlank()) profile = profile.copy(phone = phone)
-                    if (profile.email.isBlank() && !email.isNullOrBlank()) profile = profile.copy(email = email)
-                    if (profile.inboundEmailToken.isNullOrBlank() && !token.isNullOrBlank()) {
-                        profile = profile.copy(inboundEmailToken = token)
+                    u.str("name")?.let { if (profile.name.isBlank()) profile = profile.copy(name = it) }
+                    u.str("phone")?.let { if (profile.phone.isBlank()) profile = profile.copy(phone = it) }
+                    u.str("email")?.let { if (profile.email.isBlank()) profile = profile.copy(email = it) }
+                    (u.str("inbound_email_token") ?: u.str("inboundEmailToken"))?.let {
+                        if (profile.inboundEmailToken.isNullOrBlank()) profile = profile.copy(inboundEmailToken = it)
                     }
-                    val emailRem = u.bool("email_reminders") ?: u.bool("emailReminders")
-                    val pushRem = u.bool("push_reminders") ?: u.bool("pushReminders")
-                    if (emailRem != null) profile = profile.copy(emailReminders = emailRem)
-                    if (pushRem != null) profile = profile.copy(pushReminders = pushRem)
-                    val remindDays = u.intList("default_remind_days") ?: u.intList("defaultRemindDays")
-                    if (!remindDays.isNullOrEmpty()) profile = profile.copy(defaultRemindDays = remindDays)
                 }
-
                 root["assets"]?.asArrOrNull()?.forEach { el ->
                     val obj = el.asObjOrNull() ?: return@forEach
                     val id = obj.str("id") ?: return@forEach
                     val created = obj.str("created_at") ?: obj.str("createdAtIso") ?: DateUtilsIst.nowIso()
-                    val ts = parseIsoMs(obj.str("updated_at") ?: created, nowMs)
-                    val ingestStr = (obj.str("ingest_source") ?: obj.str("ingestSource") ?: "upload").uppercase()
                     putAsset(
                         AssetRecord(
                             id = id,
@@ -321,74 +286,24 @@ object VaultV2SyncLogic {
                             warrantyExpiresOn = obj.str("warranty_expires_on") ?: obj.str("warrantyExpiresOn"),
                             expectedLifespanMonths = obj.int("expected_lifespan_months") ?: obj.int("expectedLifespanMonths") ?: 60,
                             serialNumber = obj.str("serial_number") ?: obj.str("serialNumber"),
-                            ingestSource = runCatching { IngestSource.valueOf(ingestStr) }.getOrDefault(IngestSource.UPLOAD),
+                            ingestSource = runCatching { IngestSource.valueOf((obj.str("ingest_source") ?: obj.str("ingestSource") ?: "upload").uppercase()) }.getOrDefault(IngestSource.UPLOAD),
                             notes = obj.str("notes"),
                             createdAtIso = created,
                             lastLifecycleAlertPercent = obj.int("last_lifecycle_alert_percent") ?: 0,
-                            updatedAtMs = ts,
+                            updatedAtMs = parseIsoMs(obj.str("updated_at") ?: created, nowMs),
                             version = 1L
                         )
                     )
                 }
-
-                root["attachments"]?.asArrOrNull()?.forEach { el ->
-                    val obj = el.asObjOrNull() ?: return@forEach
-                    val id = obj.str("id") ?: return@forEach
-                    val created = obj.str("created_at") ?: obj.str("createdAtIso") ?: DateUtilsIst.nowIso()
-                    val ts = parseIsoMs(created, nowMs)
-                    val kindStr = (obj.str("kind") ?: "invoice").uppercase()
-                    putAtt(
-                        AttachmentRecord(
-                            id = id,
-                            assetId = obj.str("asset_id") ?: obj.str("assetId") ?: "",
-                            fileName = obj.str("file_name") ?: obj.str("fileName") ?: "invoice.bin",
-                            mimeType = obj.str("mime_type") ?: obj.str("mimeType") ?: "application/octet-stream",
-                            sizeBytes = obj.long("size_bytes") ?: obj.long("sizeBytes") ?: 0L,
-                            kind = runCatching { AttachmentKind.valueOf(kindStr) }.getOrDefault(AttachmentKind.INVOICE),
-                            localPath = null,
-                            storagePath = obj.str("storage_path") ?: obj.str("storagePath"),
-                            createdAtIso = created,
-                            updatedAtMs = ts,
-                            version = 1L
-                        )
-                    )
-                }
-
-                root["lifecycles"]?.asArrOrNull()?.forEach { el ->
-                    val obj = el.asObjOrNull() ?: return@forEach
-                    val id = obj.str("id") ?: return@forEach
-                    val kindStr = (obj.str("kind") ?: "maintenance").uppercase()
-                    putLc(
-                        LifecycleRecord(
-                            id = id,
-                            assetId = obj.str("asset_id") ?: obj.str("assetId"),
-                            kind = runCatching { LifecycleKind.valueOf(kindStr) }.getOrDefault(LifecycleKind.MAINTENANCE),
-                            title = obj.str("title") ?: "Reminder",
-                            dueDate = obj.str("due_date") ?: obj.str("dueDate") ?: "",
-                            repeatIntervalDays = obj.int("repeat_interval_days") ?: obj.int("repeatIntervalDays"),
-                            lastCompletedAtIso = obj.str("last_completed_at") ?: obj.str("lastCompletedAtIso"),
-                            remindDays = obj.intList("remind_days") ?: obj.intList("remindDays") ?: listOf(30, 7, 1),
-                            doneAtIso = obj.str("done_at") ?: obj.str("doneAtIso"),
-                            lastNotifiedDate = obj.str("last_notified_date") ?: obj.str("lastNotifiedDate"),
-                            updatedAtMs = nowMs,
-                            version = 1L
-                        )
-                    )
-                }
-
                 root["claims"]?.asArrOrNull()?.forEach { el ->
                     val obj = el.asObjOrNull() ?: return@forEach
                     val id = obj.str("id") ?: return@forEach
                     val created = obj.str("created_at") ?: obj.str("createdAtIso") ?: DateUtilsIst.nowIso()
-                    val ts = parseIsoMs(created, nowMs)
                     val stageStr = (obj.str("stage") ?: "seller").uppercase()
                     val remedyStr = (obj.str("requested_remedy") ?: obj.str("requestedRemedy") ?: "repair").uppercase()
                     val timeline = obj["timeline"]?.asArrOrNull()?.mapNotNull { tEl ->
                         val tObj = tEl.asObjOrNull() ?: return@mapNotNull null
-                        ClaimTimelineEntry(
-                            date = tObj.str("date").orEmpty(),
-                            note = tObj.str("note").orEmpty()
-                        )
+                        ClaimTimelineEntry(date = tObj.str("date").orEmpty(), note = tObj.str("note").orEmpty())
                     } ?: emptyList()
                     putClaim(
                         ClaimRecord(
@@ -401,13 +316,13 @@ object VaultV2SyncLogic {
                             requestedRemedy = runCatching { ClaimRemedy.valueOf(remedyStr) }.getOrDefault(ClaimRemedy.REPAIR),
                             timeline = timeline,
                             createdAtIso = created,
-                            updatedAtMs = ts,
+                            updatedAtMs = parseIsoMs(created, nowMs),
                             version = 1L
                         )
                     )
                 }
             } catch (e: Exception) {
-                warnings += "Skipped unreadable legacy web_vault_states JSON: ${e.message ?: "parse error"}"
+                warnings += "Skipped unreadable legacy web JSON: ${e.message ?: "parse error"}"
             }
         }
 
@@ -440,12 +355,10 @@ object VaultV2SyncLogic {
     private fun JsonElement.asObjOrNull(): JsonObject? = this as? JsonObject
     private fun JsonElement.asArrOrNull(): JsonArray? = this as? JsonArray
     private fun JsonObject.str(key: String): String? =
-        this[key]?.let { if (it is kotlinx.serialization.json.JsonNull) null else it.jsonPrimitive.content }?.takeIf { it.isNotBlank() }
+        this[key]?.let { if (it is JsonNull) null else it.jsonPrimitive.content }?.takeIf { it.isNotBlank() }
     private fun JsonObject.long(key: String): Long? = this[key]?.let { runCatching { it.jsonPrimitive.longOrNull }.getOrNull() }
     private fun JsonObject.int(key: String): Int? = this[key]?.let { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() }
     private fun JsonObject.bool(key: String): Boolean? = this[key]?.let { runCatching { it.jsonPrimitive.booleanOrNull }.getOrNull() }
-    private fun JsonObject.intList(key: String): List<Int>? =
-        this[key]?.asArrOrNull()?.mapNotNull { runCatching { it.jsonPrimitive.intOrNull }.getOrNull() }
 }
 
 sealed class V2SyncResult {
@@ -456,24 +369,20 @@ sealed class V2SyncResult {
         val ownerIsolated: Boolean = false
     ) : V2SyncResult()
 
-    data object RulesPendingFallback : V2SyncResult()
     data class Failure(val message: String) : V2SyncResult()
 }
 
 /**
- * Firestore v2 per-record sync engine under `users/{uid}/`.
- * - Shares identical schema & conflict resolution with Web (`@billsafe/core/vaultSchema.ts`).
- * - Never deletes or overwrites legacy `vault_states` or `web_vault_states` documents during migration.
- * - Guards against cross-user local data uploads.
+ * Supabase Postgres per-record sync engine using native `auth.uid()` RLS.
  */
 object VaultV2SyncEngine {
-    private const val MAX_BATCH_OPS = 420
-    private fun db() = Firebase.firestore(FirebaseSyncClient.DATABASE_ID)
-
-    suspend fun syncVault(localState: VaultState): V2SyncResult = withContext(Dispatchers.IO) {
-        val user = Firebase.auth.currentUser
+    suspend fun syncVault(
+        localState: VaultState,
+        onRefreshed: (SupabaseSession) -> Unit = {}
+    ): V2SyncResult = withContext(Dispatchers.IO) {
+        val session = SupabaseClient.currentSession()
             ?: return@withContext V2SyncResult.Failure("Please sign in to sync your vault.")
-        val uid = user.uid
+        val uid = session.userId
         val nowMs = System.currentTimeMillis()
         val nowIso = DateUtilsIst.nowIso()
 
@@ -482,210 +391,157 @@ object VaultV2SyncEngine {
             activeUid = uid,
             localRecordCount = VaultV2SyncLogic.totalRecordCount(localState)
         )
-        // If local vault belongs to another account, NEVER upload its records into the signed-in account.
-        val safeLocalState = if (guard.canUploadLocal) {
+        val safeLocal = if (guard.canUploadLocal) {
             localState.copy(ownerUid = uid)
         } else {
             VaultState(schemaVersion = 2, ownerUid = uid)
         }
 
         try {
-            val firestore = db()
-            val profileRef = firestore.collection(VaultV2SyncLogic.COL_USERS).document(uid)
-            val profileSnap = profileRef.get().await()
+            val token = SupabaseClient.requireValidAccessToken(onRefreshed)
 
-            if (!profileSnap.exists()) {
-                // First v2 sync for this user -> check if legacy docs exist (without touching them).
-                val androidLegacy = firestore.collection(FirebaseSyncClient.COLLECTION_VAULT_STATES).document(uid).get().await()
-                val webLegacy = firestore.collection(FirebaseSyncClient.COLLECTION_WEB_VAULT_STATES).document(uid).get().await()
+            val profilesArr = SupabaseClient.restSelect("profiles", "user_id=eq.$uid", token).getOrThrow()
+            val assetsArr = SupabaseClient.restSelect("assets", "user_id=eq.$uid", token).getOrThrow()
+            val attsArr = SupabaseClient.restSelect("attachments", "user_id=eq.$uid", token).getOrThrow()
+            val lcsArr = SupabaseClient.restSelect("lifecycles", "user_id=eq.$uid", token).getOrThrow()
+            val claimsArr = SupabaseClient.restSelect("claims", "user_id=eq.$uid", token).getOrThrow()
+            val prodsArr = SupabaseClient.restSelect("analyzed_products", "user_id=eq.$uid", token).getOrThrow()
 
-                val androidJson = if (androidLegacy.exists()) androidLegacy.getString("stateJson") else null
-                val webJson = if (webLegacy.exists()) webLegacy.getString("stateJson") else null
-                val migration = VaultV2SyncLogic.parseAndMergeLegacyJson(
-                    uid = uid,
-                    androidStateJson = androidJson,
-                    webStateJson = webJson,
-                    localSeed = safeLocalState,
-                    emailFallback = user.email.orEmpty(),
-                    nowMs = nowMs
-                )
-                val seedState = migration.state
-                val migratedFromLegacy = !androidJson.isNullOrBlank() || !webJson.isNullOrBlank()
-
-                // Write profile + current records under users/{uid}/ in batches.
-                val initialWrites = mutableListOf<Pair<List<String>, Map<String, Any?>>>()
-                initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid) to profileToMap(seedState, uid, nowMs)
-                seedState.assets.forEach { a ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ASSETS, a.id) to assetToMap(a, uid, nowMs, null)
-                }
-                seedState.attachments.forEach { att ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ATTACHMENTS, att.id) to attachmentToMap(att, uid, nowMs, null)
-                }
-                seedState.lifecycles.forEach { lc ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_LIFECYCLES, lc.id) to lifecycleToMap(lc, uid, nowMs, null)
-                }
-                seedState.claims.forEach { c ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_CLAIMS, c.id) to claimToMap(c, uid, nowMs, null)
-                }
-                seedState.analyzedProducts.forEach { p ->
-                    initialWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, p.id) to analyzedProductToMap(p, uid, nowMs, null)
-                }
-                commitBatches(firestore, initialWrites)
-                return@withContext V2SyncResult.Success(
-                    mergedState = seedState.copy(lastUpdatedIso = nowIso),
-                    directionLabel = when {
-                        !guard.canUploadLocal -> "Isolated account · initialized v2"
-                        migratedFromLegacy -> "Migrated legacy vault to v2"
-                        else -> "Synced v2 vault"
-                    },
-                    syncedAtIso = nowIso,
-                    ownerIsolated = !guard.canUploadLocal
-                )
+            val remoteProfile = profilesArr.firstOrNull()?.jsonObject
+            if (remoteProfile == null) {
+                SupabaseClient.restUpsert(
+                    "profiles",
+                    listOf(profileToJson(safeLocal, uid, nowMs)),
+                    "user_id",
+                    token
+                ).getOrThrow()
             }
 
-            // Fetch all v2 subcollections under users/{uid}/
-            val remoteProfileMap = profileSnap.data.orEmpty()
-            val remoteAssets = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_ASSETS)
-            val remoteAtts = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_ATTACHMENTS)
-            val remoteLcs = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_LIFECYCLES)
-            val remoteClaims = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_CLAIMS)
-            val remoteProds = fetchCollection(firestore, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS)
+            val remoteAssets = assetsArr.associate { it.jsonObject.s("id") to it.jsonObject }
+            val remoteAtts = attsArr.associate { it.jsonObject.s("id") to it.jsonObject }
+            val remoteLcs = lcsArr.associate { it.jsonObject.s("id") to it.jsonObject }
+            val remoteClaims = claimsArr.associate { it.jsonObject.s("id") to it.jsonObject }
+            val remoteProds = prodsArr.associate { it.jsonObject.s("id") to it.jsonObject }
 
-            val pendingWrites = mutableListOf<Pair<List<String>, Map<String, Any?>>>()
             val nextTombstones = mutableListOf<TombstoneEntry>()
+            val assetUpserts = mutableListOf<JsonObject>()
+            val attUpserts = mutableListOf<JsonObject>()
+            val lcUpserts = mutableListOf<JsonObject>()
+            val claimUpserts = mutableListOf<JsonObject>()
+            val prodUpserts = mutableListOf<JsonObject>()
 
-            // Merge Assets
+            // Assets
             val assetMerge = VaultV2SyncLogic.mergeByMeta(
                 VaultV2SyncLogic.SUB_ASSETS,
-                safeLocalState.assets.associate { it.id to (it.updatedAtMs to it.version) },
-                safeLocalState.tombstones,
-                remoteAssets.mapValues { (_, m) -> metaOf(m) }
+                safeLocal.assets.associate { it.id to (it.updatedAtMs to it.version) },
+                safeLocal.tombstones,
+                remoteAssets.mapValues { (_, o) -> metaOf(o) }
             )
-            val localAssetMap = safeLocalState.assets.associateBy { it.id }
+            val localAssetMap = safeLocal.assets.associateBy { it.id }
             val mergedAssets = assetMerge.first.mapNotNull { id ->
                 if (id in assetMerge.third) localAssetMap[id]
-                else remoteAssets[id]?.let { mapToAsset(id, it) } ?: localAssetMap[id]
+                else remoteAssets[id]?.let { jsonToAsset(it) } ?: localAssetMap[id]
             }
             nextTombstones.addAll(assetMerge.second)
             assetMerge.third.forEach { id ->
                 val tomb = assetMerge.second.firstOrNull { it.id == id }
                 val rec = localAssetMap[id]
-                if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ASSETS, id) to
-                        tombstoneMap(id, uid, tomb, remoteAssets[id])
-                } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ASSETS, id) to
-                        assetToMap(rec, uid, nowMs, null)
-                }
+                if (tomb != null) assetUpserts += tombstoneJson(id, uid, tomb, remoteAssets[id])
+                else if (rec != null) assetUpserts += assetToJson(rec, uid, nowMs)
             }
 
-            // Merge Attachments
+            // Attachments
             val attMerge = VaultV2SyncLogic.mergeByMeta(
                 VaultV2SyncLogic.SUB_ATTACHMENTS,
-                safeLocalState.attachments.associate { it.id to (it.updatedAtMs to it.version) },
-                safeLocalState.tombstones,
-                remoteAtts.mapValues { (_, m) -> metaOf(m) }
+                safeLocal.attachments.associate { it.id to (it.updatedAtMs to it.version) },
+                safeLocal.tombstones,
+                remoteAtts.mapValues { (_, o) -> metaOf(o) }
             )
-            val localAttMap = safeLocalState.attachments.associateBy { it.id }
+            val localAttMap = safeLocal.attachments.associateBy { it.id }
             val mergedAtts = attMerge.first.mapNotNull { id ->
                 val localPath = localAttMap[id]?.localPath
                 if (id in attMerge.third) localAttMap[id]
-                else remoteAtts[id]?.let { mapToAttachment(id, it, localPath) } ?: localAttMap[id]
+                else remoteAtts[id]?.let { jsonToAttachment(it, localPath) } ?: localAttMap[id]
             }
             nextTombstones.addAll(attMerge.second)
             attMerge.third.forEach { id ->
                 val tomb = attMerge.second.firstOrNull { it.id == id }
                 val rec = localAttMap[id]
-                if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ATTACHMENTS, id) to
-                        tombstoneMap(id, uid, tomb, remoteAtts[id])
-                } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ATTACHMENTS, id) to
-                        attachmentToMap(rec, uid, nowMs, null)
-                }
+                if (tomb != null) attUpserts += tombstoneJson(id, uid, tomb, remoteAtts[id])
+                else if (rec != null) attUpserts += attachmentToJson(rec, uid, nowMs)
             }
 
-            // Merge Lifecycles
+            // Lifecycles
             val lcMerge = VaultV2SyncLogic.mergeByMeta(
                 VaultV2SyncLogic.SUB_LIFECYCLES,
-                safeLocalState.lifecycles.associate { it.id to (it.updatedAtMs to it.version) },
-                safeLocalState.tombstones,
-                remoteLcs.mapValues { (_, m) -> metaOf(m) }
+                safeLocal.lifecycles.associate { it.id to (it.updatedAtMs to it.version) },
+                safeLocal.tombstones,
+                remoteLcs.mapValues { (_, o) -> metaOf(o) }
             )
-            val localLcMap = safeLocalState.lifecycles.associateBy { it.id }
+            val localLcMap = safeLocal.lifecycles.associateBy { it.id }
             val mergedLcs = lcMerge.first.mapNotNull { id ->
                 if (id in lcMerge.third) localLcMap[id]
-                else remoteLcs[id]?.let { mapToLifecycle(id, it) } ?: localLcMap[id]
+                else remoteLcs[id]?.let { jsonToLifecycle(it) } ?: localLcMap[id]
             }
             nextTombstones.addAll(lcMerge.second)
             lcMerge.third.forEach { id ->
                 val tomb = lcMerge.second.firstOrNull { it.id == id }
                 val rec = localLcMap[id]
-                if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_LIFECYCLES, id) to
-                        tombstoneMap(id, uid, tomb, remoteLcs[id])
-                } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_LIFECYCLES, id) to
-                        lifecycleToMap(rec, uid, nowMs, null)
-                }
+                if (tomb != null) lcUpserts += tombstoneJson(id, uid, tomb, remoteLcs[id])
+                else if (rec != null) lcUpserts += lifecycleToJson(rec, uid, nowMs)
             }
 
-            // Merge Claims
+            // Claims
             val claimMerge = VaultV2SyncLogic.mergeByMeta(
                 VaultV2SyncLogic.SUB_CLAIMS,
-                safeLocalState.claims.associate { it.id to (it.updatedAtMs to it.version) },
-                safeLocalState.tombstones,
-                remoteClaims.mapValues { (_, m) -> metaOf(m) }
+                safeLocal.claims.associate { it.id to (it.updatedAtMs to it.version) },
+                safeLocal.tombstones,
+                remoteClaims.mapValues { (_, o) -> metaOf(o) }
             )
-            val localClaimMap = safeLocalState.claims.associateBy { it.id }
+            val localClaimMap = safeLocal.claims.associateBy { it.id }
             val mergedClaims = claimMerge.first.mapNotNull { id ->
                 if (id in claimMerge.third) localClaimMap[id]
-                else remoteClaims[id]?.let { mapToClaim(id, it) } ?: localClaimMap[id]
+                else remoteClaims[id]?.let { jsonToClaim(it) } ?: localClaimMap[id]
             }
             nextTombstones.addAll(claimMerge.second)
             claimMerge.third.forEach { id ->
                 val tomb = claimMerge.second.firstOrNull { it.id == id }
                 val rec = localClaimMap[id]
-                if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_CLAIMS, id) to
-                        tombstoneMap(id, uid, tomb, remoteClaims[id])
-                } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_CLAIMS, id) to
-                        claimToMap(rec, uid, nowMs, null)
-                }
+                if (tomb != null) claimUpserts += tombstoneJson(id, uid, tomb, remoteClaims[id])
+                else if (rec != null) claimUpserts += claimToJson(rec, uid, nowMs)
             }
 
-            // Merge Analyzed Products
+            // Analyzed Products
             val prodMerge = VaultV2SyncLogic.mergeByMeta(
                 VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS,
-                safeLocalState.analyzedProducts.associate { it.id to (it.updatedAtMs to it.version) },
-                safeLocalState.tombstones,
-                remoteProds.mapValues { (_, m) -> metaOf(m) }
+                safeLocal.analyzedProducts.associate { it.id to (it.updatedAtMs to it.version) },
+                safeLocal.tombstones,
+                remoteProds.mapValues { (_, o) -> metaOf(o) }
             )
-            val localProdMap = safeLocalState.analyzedProducts.associateBy { it.id }
+            val localProdMap = safeLocal.analyzedProducts.associateBy { it.id }
             val mergedProds = prodMerge.first.mapNotNull { id ->
                 if (id in prodMerge.third) localProdMap[id]
-                else remoteProds[id]?.let { mapToAnalyzedProduct(id, it) } ?: localProdMap[id]
+                else remoteProds[id]?.let { jsonToAnalyzedProduct(it) } ?: localProdMap[id]
             }
             nextTombstones.addAll(prodMerge.second)
             prodMerge.third.forEach { id ->
                 val tomb = prodMerge.second.firstOrNull { it.id == id }
                 val rec = localProdMap[id]
-                if (tomb != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, id) to
-                        tombstoneMap(id, uid, tomb, remoteProds[id])
-                } else if (rec != null) {
-                    pendingWrites += listOf(VaultV2SyncLogic.COL_USERS, uid, VaultV2SyncLogic.SUB_ANALYZED_PRODUCTS, id) to
-                        analyzedProductToMap(rec, uid, nowMs, null)
-                }
+                if (tomb != null) prodUpserts += tombstoneJson(id, uid, tomb, remoteProds[id])
+                else if (rec != null) prodUpserts += analyzedProductToJson(rec, uid, nowMs)
             }
 
-            if (pendingWrites.isNotEmpty()) {
-                commitBatches(firestore, pendingWrites)
-            }
+            if (assetUpserts.isNotEmpty()) SupabaseClient.restUpsert("assets", assetUpserts, "user_id,id", token).getOrThrow()
+            if (attUpserts.isNotEmpty()) SupabaseClient.restUpsert("attachments", attUpserts, "user_id,id", token).getOrThrow()
+            if (lcUpserts.isNotEmpty()) SupabaseClient.restUpsert("lifecycles", lcUpserts, "user_id,id", token).getOrThrow()
+            if (claimUpserts.isNotEmpty()) SupabaseClient.restUpsert("claims", claimUpserts, "user_id,id", token).getOrThrow()
+            if (prodUpserts.isNotEmpty()) SupabaseClient.restUpsert("analyzed_products", prodUpserts, "user_id,id", token).getOrThrow()
 
-            val mergedProfile = mapToProfile(remoteProfileMap, safeLocalState.profile, user.email.orEmpty())
-            val mergedUsage = mapToUsageProfile(remoteProfileMap["usageProfile"], safeLocalState.usageProfile)
+            val totalPushed = assetUpserts.size + attUpserts.size + lcUpserts.size + claimUpserts.size + prodUpserts.size
+            val mergedProfile = remoteProfile?.let { jsonToProfile(it, safeLocal.profile, session.email) } ?: safeLocal.profile
+            val mergedUsage = remoteProfile?.get("usage_profile")?.let { el ->
+                runCatching { jsonToUsageProfile(el.jsonObject, safeLocal.usageProfile) }.getOrDefault(safeLocal.usageProfile)
+            } ?: safeLocal.usageProfile
 
             val merged = VaultState(
                 schemaVersion = 2,
@@ -702,357 +558,322 @@ object VaultV2SyncEngine {
             )
             val label = when {
                 !guard.canUploadLocal -> "Isolated account · pulled from cloud"
-                pendingWrites.isNotEmpty() -> "Synced ${pendingWrites.size} record(s)"
+                totalPushed > 0 -> "Synced $totalPushed record(s)"
                 else -> "Up to date"
             }
             V2SyncResult.Success(merged, label, nowIso, ownerIsolated = !guard.canUploadLocal)
-        } catch (e: FirebaseFirestoreException) {
-            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                V2SyncResult.RulesPendingFallback
-            } else {
-                V2SyncResult.Failure(e.message ?: "Cloud sync failed")
-            }
         } catch (e: Exception) {
             V2SyncResult.Failure(e.message ?: "Cloud sync failed")
         }
     }
 
-    private suspend fun fetchCollection(
-        firestore: com.google.firebase.firestore.FirebaseFirestore,
-        uid: String,
-        sub: String
-    ): Map<String, Map<String, Any?>> {
-        val snap = firestore.collection(VaultV2SyncLogic.COL_USERS).document(uid).collection(sub).get().await()
-        return snap.documents.associate { it.id to it.data.orEmpty() }
-    }
+    private fun JsonObject.s(key: String): String =
+        this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content.orEmpty()
+    private fun JsonObject.sNull(key: String): String? =
+        this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+    private fun JsonObject.l(key: String, def: Long = 0L): Long =
+        this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.longOrNull ?: def
+    private fun JsonObject.lNull(key: String): Long? =
+        this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.longOrNull
+    private fun JsonObject.i(key: String, def: Int = 0): Int =
+        this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull ?: def
+    private fun JsonObject.iNull(key: String): Int? =
+        this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.intOrNull
+    private fun JsonObject.b(key: String, def: Boolean = false): Boolean =
+        this[key]?.takeUnless { it is JsonNull }?.jsonPrimitive?.booleanOrNull ?: def
 
-    private suspend fun commitBatches(
-        firestore: com.google.firebase.firestore.FirebaseFirestore,
-        writes: List<Pair<List<String>, Map<String, Any?>>>
-    ) {
-        writes.chunked(MAX_BATCH_OPS).forEach { chunk ->
-            val batch = firestore.batch()
-            chunk.forEach { (segments, data) ->
-                var ref = firestore.collection(segments[0]).document(segments[1])
-                var idx = 2
-                while (idx + 1 < segments.size) {
-                    ref = ref.collection(segments[idx]).document(segments[idx + 1])
-                    idx += 2
-                }
-                batch.set(ref, data + ("updatedAt" to FieldValue.serverTimestamp()))
-            }
-            batch.commit().await()
+    private fun metaOf(o: JsonObject): Triple<Long, Long, Long?> =
+        Triple(o.l("updated_at_ms", 0L), o.l("version", 1L), o.lNull("deleted_at_ms"))
+
+    private fun tombstoneJson(id: String, uid: String, tomb: TombstoneEntry, existing: JsonObject?): JsonObject =
+        buildJsonObject {
+            existing?.forEach { (k, v) -> put(k, v) }
+            put("user_id", uid)
+            put("id", id)
+            put("schema_version", VaultV2SyncLogic.SCHEMA_VERSION)
+            put("updated_at_ms", tomb.updatedAtMs)
+            put("deleted_at_ms", tomb.deletedAtMs)
+            put("version", tomb.version)
         }
+
+    private fun profileToJson(state: VaultState, uid: String, nowMs: Long): JsonObject = buildJsonObject {
+        put("user_id", uid)
+        put("schema_version", VaultV2SyncLogic.SCHEMA_VERSION)
+        put("email", state.profile.email)
+        put("name", state.profile.name)
+        put("phone", state.profile.phone)
+        put("inbound_email_token", state.profile.inboundEmailToken ?: VaultV2SyncLogic.generateInboundToken())
+        put("plan_tier", "free")
+        put("email_reminders", state.profile.emailReminders)
+        put("push_reminders", state.profile.pushReminders)
+        put("local_push_reminders", state.profile.localPushReminders)
+        put("default_remind_days", buildJsonArray { state.profile.defaultRemindDays.forEach { add(JsonPrimitive(it)) } })
+        put("timezone", state.profile.timezone)
+        put("usage_profile", buildJsonObject {
+            put("usageIntensity", state.usageProfile.usageIntensity)
+            put("environmentNote", state.usageProfile.environmentNote)
+            put("totalCheckIns", state.usageProfile.totalCheckIns)
+            put("totalSkips", state.usageProfile.totalSkips)
+            put("learnedHints", buildJsonArray { state.usageProfile.learnedHints.forEach { add(JsonPrimitive(it)) } })
+            put("analyzedCategories", buildJsonArray { state.usageProfile.analyzedCategories.forEach { add(JsonPrimitive(it)) } })
+            state.usageProfile.lastUpdatedIso?.let { put("lastUpdatedIso", it) }
+        })
+        put("updated_at_ms", nowMs)
+        put("version", 1L)
     }
 
-    private fun metaOf(map: Map<String, Any?>): Triple<Long, Long, Long?> {
-        val updatedAtMs = (map["updatedAtMs"] as? Number)?.toLong() ?: 0L
-        val version = (map["version"] as? Number)?.toLong() ?: 1L
-        val deletedAtMs = (map["deletedAtMs"] as? Number)?.toLong()
-        return Triple(updatedAtMs, version, deletedAtMs)
+    private fun assetToJson(a: AssetRecord, uid: String, fallbackMs: Long): JsonObject = buildJsonObject {
+        put("user_id", uid)
+        put("id", a.id)
+        put("schema_version", VaultV2SyncLogic.SCHEMA_VERSION)
+        put("updated_at_ms", if (a.updatedAtMs > 0L) a.updatedAtMs else fallbackMs)
+        put("deleted_at_ms", JsonNull)
+        put("version", a.version.coerceAtLeast(1L))
+        put("name", a.name)
+        put("brand", a.brand?.let(::JsonPrimitive) ?: JsonNull)
+        put("category", a.category.wireName)
+        put("seller_name", a.sellerName?.let(::JsonPrimitive) ?: JsonNull)
+        put("invoice_number", a.invoiceNumber?.let(::JsonPrimitive) ?: JsonNull)
+        put("duplicate_key", a.duplicateKey?.let(::JsonPrimitive) ?: JsonNull)
+        put("gstin", a.gstin?.let(::JsonPrimitive) ?: JsonNull)
+        put("gstin_valid", a.gstinValid)
+        put("purchase_date", a.purchaseDate?.let(::JsonPrimitive) ?: JsonNull)
+        put("amount_paise", a.amountPaise)
+        put("warranty_months", a.warrantyMonths)
+        put("warranty_expires_on", a.warrantyExpiresOn?.let(::JsonPrimitive) ?: JsonNull)
+        put("expected_lifespan_months", a.expectedLifespanMonths)
+        put("serial_number", a.serialNumber?.let(::JsonPrimitive) ?: JsonNull)
+        put("ingest_source", a.ingestSource.name.lowercase())
+        put("notes", a.notes?.let(::JsonPrimitive) ?: JsonNull)
+        put("created_at_iso", a.createdAtIso)
+        put("last_lifecycle_alert_percent", a.lastLifecycleAlertPercent)
     }
 
-    private fun tombstoneMap(
-        id: String,
-        uid: String,
-        tomb: TombstoneEntry,
-        existingRemote: Map<String, Any?>?
-    ): Map<String, Any?> {
-        val base = LinkedHashMap<String, Any?>()
-        if (existingRemote != null) base.putAll(existingRemote)
-        base["id"] = id
-        base["uid"] = uid
-        base["schemaVersion"] = VaultV2SyncLogic.SCHEMA_VERSION
-        base["updatedAtMs"] = tomb.updatedAtMs
-        base["deletedAtMs"] = tomb.deletedAtMs
-        base["version"] = tomb.version
-        return base
+    private fun attachmentToJson(att: AttachmentRecord, uid: String, fallbackMs: Long): JsonObject = buildJsonObject {
+        put("user_id", uid)
+        put("id", att.id)
+        put("schema_version", VaultV2SyncLogic.SCHEMA_VERSION)
+        put("updated_at_ms", if (att.updatedAtMs > 0L) att.updatedAtMs else fallbackMs)
+        put("deleted_at_ms", JsonNull)
+        put("version", att.version.coerceAtLeast(1L))
+        put("asset_id", att.assetId)
+        put("file_name", att.fileName)
+        put("mime_type", att.mimeType)
+        put("size_bytes", att.sizeBytes)
+        put("storage_path", att.storagePath?.let(::JsonPrimitive) ?: JsonNull)
+        put("kind", att.kind.name.lowercase())
+        put("created_at_iso", att.createdAtIso)
     }
 
-    private fun profileToMap(state: VaultState, uid: String, nowMs: Long): Map<String, Any?> = mapOf(
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "email" to state.profile.email,
-        "name" to state.profile.name,
-        "phone" to state.profile.phone,
-        "inboundEmailToken" to (state.profile.inboundEmailToken ?: VaultV2SyncLogic.generateInboundToken()),
-        "lastVerificationCode" to null,
-        "lastVerificationAt" to null,
-        "planTier" to "free",
-        "emailReminders" to state.profile.emailReminders,
-        "pushReminders" to state.profile.pushReminders,
-        "localPushReminders" to state.profile.localPushReminders,
-        "defaultRemindDays" to state.profile.defaultRemindDays,
-        "timezone" to state.profile.timezone,
-        "usageProfile" to mapOf(
-            "usageIntensity" to state.usageProfile.usageIntensity,
-            "environmentNote" to state.usageProfile.environmentNote,
-            "totalCheckIns" to state.usageProfile.totalCheckIns,
-            "totalSkips" to state.usageProfile.totalSkips,
-            "learnedHints" to state.usageProfile.learnedHints,
-            "analyzedCategories" to state.usageProfile.analyzedCategories,
-            "lastUpdatedIso" to state.usageProfile.lastUpdatedIso
-        ),
-        "updatedAtMs" to nowMs,
-        "version" to 1L
-    )
+    private fun lifecycleToJson(lc: LifecycleRecord, uid: String, fallbackMs: Long): JsonObject = buildJsonObject {
+        put("user_id", uid)
+        put("id", lc.id)
+        put("schema_version", VaultV2SyncLogic.SCHEMA_VERSION)
+        put("updated_at_ms", if (lc.updatedAtMs > 0L) lc.updatedAtMs else fallbackMs)
+        put("deleted_at_ms", JsonNull)
+        put("version", lc.version.coerceAtLeast(1L))
+        put("asset_id", lc.assetId?.let(::JsonPrimitive) ?: JsonNull)
+        put("kind", lc.kind.name.lowercase())
+        put("title", lc.title)
+        put("due_date", lc.dueDate)
+        put("repeat_interval_days", lc.repeatIntervalDays?.let(::JsonPrimitive) ?: JsonNull)
+        put("last_completed_at_iso", lc.lastCompletedAtIso?.let(::JsonPrimitive) ?: JsonNull)
+        put("remind_days", buildJsonArray { lc.remindDays.forEach { add(JsonPrimitive(it)) } })
+        put("done_at_iso", lc.doneAtIso?.let(::JsonPrimitive) ?: JsonNull)
+        put("last_notified_date", lc.lastNotifiedDate?.let(::JsonPrimitive) ?: JsonNull)
+    }
 
-    private fun assetToMap(a: AssetRecord, uid: String, fallbackMs: Long, deletedAtMs: Long?): Map<String, Any?> = mapOf(
-        "id" to a.id,
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "updatedAtMs" to (if (a.updatedAtMs > 0L) a.updatedAtMs else fallbackMs),
-        "deletedAtMs" to deletedAtMs,
-        "version" to a.version.coerceAtLeast(1L),
-        "name" to a.name,
-        "brand" to a.brand,
-        "category" to a.category.wireName,
-        "sellerName" to a.sellerName,
-        "invoiceNumber" to a.invoiceNumber,
-        "duplicateKey" to a.duplicateKey,
-        "gstin" to a.gstin,
-        "gstinValid" to a.gstinValid,
-        "purchaseDate" to a.purchaseDate,
-        "amountPaise" to a.amountPaise,
-        "warrantyMonths" to a.warrantyMonths,
-        "warrantyExpiresOn" to a.warrantyExpiresOn,
-        "expectedLifespanMonths" to a.expectedLifespanMonths,
-        "serialNumber" to a.serialNumber,
-        "ingestSource" to a.ingestSource.name.lowercase(),
-        "notes" to a.notes,
-        "createdAtIso" to a.createdAtIso,
-        "lastLifecycleAlertPercent" to a.lastLifecycleAlertPercent
-    )
+    private fun claimToJson(c: ClaimRecord, uid: String, fallbackMs: Long): JsonObject = buildJsonObject {
+        put("user_id", uid)
+        put("id", c.id)
+        put("schema_version", VaultV2SyncLogic.SCHEMA_VERSION)
+        put("updated_at_ms", if (c.updatedAtMs > 0L) c.updatedAtMs else fallbackMs)
+        put("deleted_at_ms", JsonNull)
+        put("version", c.version.coerceAtLeast(1L))
+        put("asset_id", c.assetId)
+        put("stage", c.stage.name.lowercase())
+        put("tier", c.tier)
+        put("defect_summary", c.defectSummary)
+        put("prior_ticket_id", c.priorTicketId?.let(::JsonPrimitive) ?: JsonNull)
+        put("requested_remedy", c.requestedRemedy.name.lowercase())
+        put("timeline", buildJsonArray {
+            c.timeline.forEach { entry ->
+                add(buildJsonObject { put("date", entry.date); put("note", entry.note) })
+            }
+        })
+        put("created_at_iso", c.createdAtIso)
+    }
 
-    private fun attachmentToMap(att: AttachmentRecord, uid: String, fallbackMs: Long, deletedAtMs: Long?): Map<String, Any?> = mapOf(
-        "id" to att.id,
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "updatedAtMs" to (if (att.updatedAtMs > 0L) att.updatedAtMs else fallbackMs),
-        "deletedAtMs" to deletedAtMs,
-        "version" to att.version.coerceAtLeast(1L),
-        "assetId" to att.assetId,
-        "fileName" to att.fileName,
-        "mimeType" to att.mimeType,
-        "sizeBytes" to att.sizeBytes,
-        "storagePath" to att.storagePath,
-        "kind" to att.kind.name.lowercase(),
-        "createdAtIso" to att.createdAtIso
-    )
+    private fun analyzedProductToJson(p: AnalyzedProductRecord, uid: String, fallbackMs: Long): JsonObject = buildJsonObject {
+        put("user_id", uid)
+        put("id", p.id)
+        put("schema_version", VaultV2SyncLogic.SCHEMA_VERSION)
+        put("updated_at_ms", if (p.updatedAtMs > 0L) p.updatedAtMs else fallbackMs)
+        put("deleted_at_ms", JsonNull)
+        put("version", p.version.coerceAtLeast(1L))
+        put("product_name", p.productName)
+        put("category_label", p.categoryLabel)
+        put("brand", p.brand?.let(::JsonPrimitive) ?: JsonNull)
+        put("age_months", p.ageMonths)
+        put("estimated_total_months", p.estimatedTotalMonths)
+        put("estimated_remaining_days", p.estimatedRemainingDays)
+        put("life_used_percent", p.lifeUsedPercent)
+        put("confidence_note", p.confidenceNote)
+        put("answers", buildJsonArray {
+            p.answers.forEach { a ->
+                add(buildJsonObject { put("question", a.question); put("selectedOption", a.selectedOption) })
+            }
+        })
+        put("daily_plan", buildJsonArray {
+            p.dailyPlan.forEach { t ->
+                add(buildJsonObject {
+                    put("id", t.id)
+                    put("title", t.title)
+                    put("frequency", t.frequency)
+                    put("tip", t.tip)
+                    put("completedDates", buildJsonArray { t.completedDates.forEach { add(JsonPrimitive(it)) } })
+                    put("skippedCount", t.skippedCount)
+                })
+            }
+        })
+        put("powered_by_ai", p.poweredByAi)
+        put("last_analyzed_iso", p.lastAnalyzedIso)
+        put("last_lifecycle_alert_percent", p.lastLifecycleAlertPercent)
+        put("last_daily_nudge_date", p.lastDailyNudgeDate?.let(::JsonPrimitive) ?: JsonNull)
+        put("last_check_in_date", p.lastCheckInDate?.let(::JsonPrimitive) ?: JsonNull)
+    }
 
-    private fun lifecycleToMap(lc: LifecycleRecord, uid: String, fallbackMs: Long, deletedAtMs: Long?): Map<String, Any?> = mapOf(
-        "id" to lc.id,
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "updatedAtMs" to (if (lc.updatedAtMs > 0L) lc.updatedAtMs else fallbackMs),
-        "deletedAtMs" to deletedAtMs,
-        "version" to lc.version.coerceAtLeast(1L),
-        "assetId" to lc.assetId,
-        "kind" to lc.kind.name.lowercase(),
-        "title" to lc.title,
-        "dueDate" to lc.dueDate,
-        "repeatIntervalDays" to lc.repeatIntervalDays,
-        "lastCompletedAtIso" to lc.lastCompletedAtIso,
-        "remindDays" to lc.remindDays,
-        "doneAtIso" to lc.doneAtIso,
-        "lastNotifiedDate" to lc.lastNotifiedDate
-    )
-
-    private fun claimToMap(c: ClaimRecord, uid: String, fallbackMs: Long, deletedAtMs: Long?): Map<String, Any?> = mapOf(
-        "id" to c.id,
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "updatedAtMs" to (if (c.updatedAtMs > 0L) c.updatedAtMs else fallbackMs),
-        "deletedAtMs" to deletedAtMs,
-        "version" to c.version.coerceAtLeast(1L),
-        "assetId" to c.assetId,
-        "stage" to c.stage.name.lowercase(),
-        "tier" to c.tier,
-        "defectSummary" to c.defectSummary,
-        "priorTicketId" to c.priorTicketId,
-        "requestedRemedy" to c.requestedRemedy.name.lowercase(),
-        "timeline" to c.timeline.map { mapOf("date" to it.date, "note" to it.note) },
-        "createdAtIso" to c.createdAtIso
-    )
-
-    private fun analyzedProductToMap(p: AnalyzedProductRecord, uid: String, fallbackMs: Long, deletedAtMs: Long?): Map<String, Any?> = mapOf(
-        "id" to p.id,
-        "uid" to uid,
-        "schemaVersion" to VaultV2SyncLogic.SCHEMA_VERSION,
-        "updatedAtMs" to (if (p.updatedAtMs > 0L) p.updatedAtMs else fallbackMs),
-        "deletedAtMs" to deletedAtMs,
-        "version" to p.version.coerceAtLeast(1L),
-        "productName" to p.productName,
-        "categoryLabel" to p.categoryLabel,
-        "brand" to p.brand,
-        "ageMonths" to p.ageMonths,
-        "estimatedTotalMonths" to p.estimatedTotalMonths,
-        "estimatedRemainingDays" to p.estimatedRemainingDays,
-        "lifeUsedPercent" to p.lifeUsedPercent,
-        "confidenceNote" to p.confidenceNote,
-        "answers" to p.answers.map { mapOf("question" to it.question, "selectedOption" to it.selectedOption) },
-        "dailyPlan" to p.dailyPlan.map {
-            mapOf(
-                "id" to it.id,
-                "title" to it.title,
-                "frequency" to it.frequency,
-                "tip" to it.tip,
-                "completedDates" to it.completedDates,
-                "skippedCount" to it.skippedCount
-            )
-        },
-        "poweredByAi" to p.poweredByAi,
-        "lastAnalyzedIso" to p.lastAnalyzedIso,
-        "lastLifecycleAlertPercent" to p.lastLifecycleAlertPercent,
-        "lastDailyNudgeDate" to p.lastDailyNudgeDate,
-        "lastCheckInDate" to p.lastCheckInDate
-    )
-
-    private fun mapToProfile(remote: Map<String, Any?>, fallback: UserProfile, emailFallback: String): UserProfile = UserProfile(
-        name = (remote["name"] as? String).orEmpty().ifBlank { fallback.name },
-        phone = (remote["phone"] as? String).orEmpty().ifBlank { fallback.phone },
-        email = (remote["email"] as? String).orEmpty().ifBlank { fallback.email.ifBlank { emailFallback } },
-        inboundEmailToken = (remote["inboundEmailToken"] as? String)?.takeIf { it.isNotBlank() } ?: fallback.inboundEmailToken,
-        emailReminders = (remote["emailReminders"] as? Boolean) ?: fallback.emailReminders,
-        pushReminders = (remote["pushReminders"] as? Boolean) ?: fallback.pushReminders,
-        localPushReminders = (remote["localPushReminders"] as? Boolean) ?: fallback.localPushReminders,
-        defaultRemindDays = (remote["defaultRemindDays"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
+    private fun jsonToProfile(o: JsonObject, fallback: UserProfile, emailFallback: String): UserProfile = UserProfile(
+        name = o.s("name").ifBlank { fallback.name },
+        phone = o.s("phone").ifBlank { fallback.phone },
+        email = o.s("email").ifBlank { fallback.email.ifBlank { emailFallback } },
+        inboundEmailToken = o.sNull("inbound_email_token") ?: fallback.inboundEmailToken,
+        emailReminders = o.b("email_reminders", fallback.emailReminders),
+        pushReminders = o.b("push_reminders", fallback.pushReminders),
+        localPushReminders = o.b("local_push_reminders", fallback.localPushReminders),
+        defaultRemindDays = o["default_remind_days"]?.jsonArray?.mapNotNull { it.jsonPrimitive.intOrNull }
             ?.takeIf { it.isNotEmpty() } ?: fallback.defaultRemindDays,
-        timezone = (remote["timezone"] as? String)?.takeIf { it.isNotBlank() } ?: fallback.timezone
+        timezone = o.s("timezone").ifBlank { fallback.timezone }
     )
 
-    @Suppress("UNCHECKED_CAST")
-    private fun mapToUsageProfile(raw: Any?, fallback: UsagePatternProfile): UsagePatternProfile {
-        val m = raw as? Map<String, Any?> ?: return fallback
-        return UsagePatternProfile(
-            usageIntensity = (m["usageIntensity"] as? String) ?: fallback.usageIntensity,
-            environmentNote = (m["environmentNote"] as? String) ?: fallback.environmentNote,
-            totalCheckIns = (m["totalCheckIns"] as? Number)?.toInt() ?: fallback.totalCheckIns,
-            totalSkips = (m["totalSkips"] as? Number)?.toInt() ?: fallback.totalSkips,
-            learnedHints = (m["learnedHints"] as? List<*>)?.filterIsInstance<String>() ?: fallback.learnedHints,
-            analyzedCategories = (m["analyzedCategories"] as? List<*>)?.filterIsInstance<String>() ?: fallback.analyzedCategories,
-            lastUpdatedIso = m["lastUpdatedIso"] as? String ?: fallback.lastUpdatedIso
-        )
-    }
-
-    private fun mapToAsset(id: String, m: Map<String, Any?>): AssetRecord = AssetRecord(
-        id = id,
-        name = (m["name"] as? String).orEmpty().ifBlank { "Untitled item" },
-        brand = m["brand"] as? String,
-        category = AssetCategory.fromWire((m["category"] as? String).orEmpty()),
-        sellerName = m["sellerName"] as? String,
-        invoiceNumber = m["invoiceNumber"] as? String,
-        duplicateKey = m["duplicateKey"] as? String,
-        gstin = m["gstin"] as? String,
-        gstinValid = (m["gstinValid"] as? Boolean) ?: false,
-        purchaseDate = m["purchaseDate"] as? String,
-        amountPaise = (m["amountPaise"] as? Number)?.toLong() ?: 0L,
-        warrantyMonths = (m["warrantyMonths"] as? Number)?.toInt() ?: 12,
-        warrantyExpiresOn = m["warrantyExpiresOn"] as? String,
-        expectedLifespanMonths = (m["expectedLifespanMonths"] as? Number)?.toInt() ?: 60,
-        serialNumber = m["serialNumber"] as? String,
-        ingestSource = runCatching { IngestSource.valueOf(((m["ingestSource"] as? String) ?: "upload").uppercase()) }
-            .getOrDefault(IngestSource.UPLOAD),
-        notes = m["notes"] as? String,
-        createdAtIso = (m["createdAtIso"] as? String).orEmpty().ifBlank { DateUtilsIst.nowIso() },
-        lastLifecycleAlertPercent = (m["lastLifecycleAlertPercent"] as? Number)?.toInt() ?: 0,
-        updatedAtMs = (m["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-        version = (m["version"] as? Number)?.toLong() ?: 1L
+    private fun jsonToUsageProfile(o: JsonObject, fallback: UsagePatternProfile): UsagePatternProfile = UsagePatternProfile(
+        usageIntensity = o.s("usageIntensity").ifBlank { fallback.usageIntensity },
+        environmentNote = o.s("environmentNote").ifBlank { fallback.environmentNote },
+        totalCheckIns = o.i("totalCheckIns", fallback.totalCheckIns),
+        totalSkips = o.i("totalSkips", fallback.totalSkips),
+        learnedHints = o["learnedHints"]?.jsonArray?.map { it.jsonPrimitive.content } ?: fallback.learnedHints,
+        analyzedCategories = o["analyzedCategories"]?.jsonArray?.map { it.jsonPrimitive.content } ?: fallback.analyzedCategories,
+        lastUpdatedIso = o.sNull("lastUpdatedIso") ?: fallback.lastUpdatedIso
     )
 
-    private fun mapToAttachment(id: String, m: Map<String, Any?>, localPath: String?): AttachmentRecord = AttachmentRecord(
-        id = id,
-        assetId = (m["assetId"] as? String).orEmpty(),
-        fileName = (m["fileName"] as? String).orEmpty().ifBlank { "invoice.bin" },
-        mimeType = (m["mimeType"] as? String).orEmpty().ifBlank { "application/octet-stream" },
-        sizeBytes = (m["sizeBytes"] as? Number)?.toLong() ?: 0L,
-        kind = runCatching { AttachmentKind.valueOf(((m["kind"] as? String) ?: "invoice").uppercase()) }
-            .getOrDefault(AttachmentKind.INVOICE),
+    private fun jsonToAsset(o: JsonObject): AssetRecord = AssetRecord(
+        id = o.s("id"),
+        name = o.s("name").ifBlank { "Untitled item" },
+        brand = o.sNull("brand"),
+        category = AssetCategory.fromWire(o.s("category")),
+        sellerName = o.sNull("seller_name"),
+        invoiceNumber = o.sNull("invoice_number"),
+        duplicateKey = o.sNull("duplicate_key"),
+        gstin = o.sNull("gstin"),
+        gstinValid = o.b("gstin_valid", false),
+        purchaseDate = o.sNull("purchase_date"),
+        amountPaise = o.l("amount_paise", 0L),
+        warrantyMonths = o.i("warranty_months", 12),
+        warrantyExpiresOn = o.sNull("warranty_expires_on"),
+        expectedLifespanMonths = o.i("expected_lifespan_months", 60),
+        serialNumber = o.sNull("serial_number"),
+        ingestSource = runCatching { IngestSource.valueOf(o.s("ingest_source").ifBlank { "upload" }.uppercase()) }.getOrDefault(IngestSource.UPLOAD),
+        notes = o.sNull("notes"),
+        createdAtIso = o.s("created_at_iso").ifBlank { DateUtilsIst.nowIso() },
+        lastLifecycleAlertPercent = o.i("last_lifecycle_alert_percent", 0),
+        updatedAtMs = o.l("updated_at_ms", 0L),
+        version = o.l("version", 1L)
+    )
+
+    private fun jsonToAttachment(o: JsonObject, localPath: String?): AttachmentRecord = AttachmentRecord(
+        id = o.s("id"),
+        assetId = o.s("asset_id"),
+        fileName = o.s("file_name").ifBlank { "invoice.bin" },
+        mimeType = o.s("mime_type").ifBlank { "application/octet-stream" },
+        sizeBytes = o.l("size_bytes", 0L),
+        kind = runCatching { AttachmentKind.valueOf(o.s("kind").ifBlank { "invoice" }.uppercase()) }.getOrDefault(AttachmentKind.INVOICE),
         localPath = localPath,
-        storagePath = m["storagePath"] as? String,
-        createdAtIso = (m["createdAtIso"] as? String).orEmpty().ifBlank { DateUtilsIst.nowIso() },
-        updatedAtMs = (m["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-        version = (m["version"] as? Number)?.toLong() ?: 1L
+        storagePath = o.sNull("storage_path"),
+        createdAtIso = o.s("created_at_iso").ifBlank { DateUtilsIst.nowIso() },
+        updatedAtMs = o.l("updated_at_ms", 0L),
+        version = o.l("version", 1L)
     )
 
-    private fun mapToLifecycle(id: String, m: Map<String, Any?>): LifecycleRecord = LifecycleRecord(
-        id = id,
-        assetId = m["assetId"] as? String,
-        kind = runCatching { LifecycleKind.valueOf(((m["kind"] as? String) ?: "maintenance").uppercase()) }
-            .getOrDefault(LifecycleKind.MAINTENANCE),
-        title = (m["title"] as? String).orEmpty().ifBlank { "Reminder" },
-        dueDate = (m["dueDate"] as? String).orEmpty(),
-        repeatIntervalDays = (m["repeatIntervalDays"] as? Number)?.toInt(),
-        lastCompletedAtIso = m["lastCompletedAtIso"] as? String,
-        remindDays = (m["remindDays"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }
+    private fun jsonToLifecycle(o: JsonObject): LifecycleRecord = LifecycleRecord(
+        id = o.s("id"),
+        assetId = o.sNull("asset_id"),
+        kind = runCatching { LifecycleKind.valueOf(o.s("kind").ifBlank { "maintenance" }.uppercase()) }.getOrDefault(LifecycleKind.MAINTENANCE),
+        title = o.s("title").ifBlank { "Reminder" },
+        dueDate = o.s("due_date"),
+        repeatIntervalDays = o.iNull("repeat_interval_days"),
+        lastCompletedAtIso = o.sNull("last_completed_at_iso"),
+        remindDays = o["remind_days"]?.jsonArray?.mapNotNull { it.jsonPrimitive.intOrNull }
             ?.takeIf { it.isNotEmpty() } ?: listOf(30, 7, 1),
-        doneAtIso = m["doneAtIso"] as? String,
-        lastNotifiedDate = m["lastNotifiedDate"] as? String,
-        updatedAtMs = (m["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-        version = (m["version"] as? Number)?.toLong() ?: 1L
+        doneAtIso = o.sNull("done_at_iso"),
+        lastNotifiedDate = o.sNull("last_notified_date"),
+        updatedAtMs = o.l("updated_at_ms", 0L),
+        version = o.l("version", 1L)
     )
 
-    @Suppress("UNCHECKED_CAST")
-    private fun mapToClaim(id: String, m: Map<String, Any?>): ClaimRecord {
-        val timeline = (m["timeline"] as? List<*>)?.mapNotNull { raw ->
-            val entry = raw as? Map<String, Any?> ?: return@mapNotNull null
-            ClaimTimelineEntry(
-                date = (entry["date"] as? String).orEmpty(),
-                note = (entry["note"] as? String).orEmpty()
-            )
-        } ?: emptyList()
-        return ClaimRecord(
-            id = id,
-            assetId = (m["assetId"] as? String).orEmpty(),
-            stage = runCatching { ClaimStage.valueOf(((m["stage"] as? String) ?: "seller").uppercase()) }
-                .getOrDefault(ClaimStage.SELLER),
-            tier = (m["tier"] as? String) ?: "free",
-            defectSummary = (m["defectSummary"] as? String).orEmpty(),
-            priorTicketId = m["priorTicketId"] as? String,
-            requestedRemedy = runCatching { ClaimRemedy.valueOf(((m["requestedRemedy"] as? String) ?: "repair").uppercase()) }
-                .getOrDefault(ClaimRemedy.REPAIR),
-            timeline = timeline,
-            createdAtIso = (m["createdAtIso"] as? String).orEmpty().ifBlank { DateUtilsIst.nowIso() },
-            updatedAtMs = (m["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-            version = (m["version"] as? Number)?.toLong() ?: 1L
-        )
-    }
+    private fun jsonToClaim(o: JsonObject): ClaimRecord = ClaimRecord(
+        id = o.s("id"),
+        assetId = o.s("asset_id"),
+        stage = runCatching { ClaimStage.valueOf(o.s("stage").ifBlank { "seller" }.uppercase()) }.getOrDefault(ClaimStage.SELLER),
+        tier = o.s("tier").ifBlank { "free" },
+        defectSummary = o.s("defect_summary"),
+        priorTicketId = o.sNull("prior_ticket_id"),
+        requestedRemedy = runCatching { ClaimRemedy.valueOf(o.s("requested_remedy").ifBlank { "repair" }.uppercase()) }.getOrDefault(ClaimRemedy.REPAIR),
+        timeline = o["timeline"]?.jsonArray?.mapNotNull { el ->
+            runCatching {
+                val e = el.jsonObject
+                ClaimTimelineEntry(e.s("date"), e.s("note"))
+            }.getOrNull()
+        } ?: emptyList(),
+        createdAtIso = o.s("created_at_iso").ifBlank { DateUtilsIst.nowIso() },
+        updatedAtMs = o.l("updated_at_ms", 0L),
+        version = o.l("version", 1L)
+    )
 
-    @Suppress("UNCHECKED_CAST")
-    private fun mapToAnalyzedProduct(id: String, m: Map<String, Any?>): AnalyzedProductRecord = AnalyzedProductRecord(
-        id = id,
-        productName = (m["productName"] as? String).orEmpty(),
-        categoryLabel = (m["categoryLabel"] as? String).orEmpty().ifBlank { "Other" },
-        brand = m["brand"] as? String,
-        ageMonths = (m["ageMonths"] as? Number)?.toInt() ?: 0,
-        estimatedTotalMonths = (m["estimatedTotalMonths"] as? Number)?.toInt() ?: 12,
-        estimatedRemainingDays = (m["estimatedRemainingDays"] as? Number)?.toLong() ?: 0L,
-        lifeUsedPercent = (m["lifeUsedPercent"] as? Number)?.toInt() ?: 0,
-        confidenceNote = (m["confidenceNote"] as? String).orEmpty(),
-        answers = (m["answers"] as? List<*>)?.mapNotNull { raw ->
-            val a = raw as? Map<String, Any?> ?: return@mapNotNull null
-            AnalyzerAnswer(
-                question = (a["question"] as? String).orEmpty(),
-                selectedOption = (a["selectedOption"] as? String).orEmpty()
-            )
+    private fun jsonToAnalyzedProduct(o: JsonObject): AnalyzedProductRecord = AnalyzedProductRecord(
+        id = o.s("id"),
+        productName = o.s("product_name"),
+        categoryLabel = o.s("category_label").ifBlank { "Other" },
+        brand = o.sNull("brand"),
+        ageMonths = o.i("age_months", 0),
+        estimatedTotalMonths = o.i("estimated_total_months", 12),
+        estimatedRemainingDays = o.l("estimated_remaining_days", 0L),
+        lifeUsedPercent = o.i("life_used_percent", 0),
+        confidenceNote = o.s("confidence_note"),
+        answers = o["answers"]?.jsonArray?.mapNotNull { el ->
+            runCatching {
+                val a = el.jsonObject
+                AnalyzerAnswer(a.s("question"), a.s("selectedOption"))
+            }.getOrNull()
         } ?: emptyList(),
-        dailyPlan = (m["dailyPlan"] as? List<*>)?.mapNotNull { raw ->
-            val t = raw as? Map<String, Any?> ?: return@mapNotNull null
-            AnalyzerDailyTask(
-                id = (t["id"] as? String).orEmpty(),
-                title = (t["title"] as? String).orEmpty(),
-                frequency = (t["frequency"] as? String).orEmpty().ifBlank { "Daily" },
-                tip = (t["tip"] as? String).orEmpty(),
-                completedDates = (t["completedDates"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
-                skippedCount = (t["skippedCount"] as? Number)?.toInt() ?: 0
-            )
+        dailyPlan = o["daily_plan"]?.jsonArray?.mapNotNull { el ->
+            runCatching {
+                val t = el.jsonObject
+                AnalyzerDailyTask(
+                    id = t.s("id"),
+                    title = t.s("title"),
+                    frequency = t.s("frequency").ifBlank { "Daily" },
+                    tip = t.s("tip"),
+                    completedDates = t["completedDates"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList(),
+                    skippedCount = t.i("skippedCount", 0)
+                )
+            }.getOrNull()
         } ?: emptyList(),
-        poweredByAi = (m["poweredByAi"] as? Boolean) ?: false,
-        lastAnalyzedIso = (m["lastAnalyzedIso"] as? String).orEmpty().ifBlank { DateUtilsIst.nowIso() },
-        lastLifecycleAlertPercent = (m["lastLifecycleAlertPercent"] as? Number)?.toInt() ?: 0,
-        lastDailyNudgeDate = m["lastDailyNudgeDate"] as? String,
-        lastCheckInDate = m["lastCheckInDate"] as? String,
-        updatedAtMs = (m["updatedAtMs"] as? Number)?.toLong() ?: 0L,
-        version = (m["version"] as? Number)?.toLong() ?: 1L
+        poweredByAi = o.b("powered_by_ai", false),
+        lastAnalyzedIso = o.s("last_analyzed_iso").ifBlank { DateUtilsIst.nowIso() },
+        lastLifecycleAlertPercent = o.i("last_lifecycle_alert_percent", 0),
+        lastDailyNudgeDate = o.sNull("last_daily_nudge_date"),
+        lastCheckInDate = o.sNull("last_check_in_date"),
+        updatedAtMs = o.l("updated_at_ms", 0L),
+        version = o.l("version", 1L)
     )
 }

@@ -1,24 +1,12 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  serverTimestamp,
-  writeBatch,
-  type Firestore,
-} from 'firebase/firestore';
-import {
-  LEGACY_COLLECTIONS,
-  USERS_COLLECTION,
   VAULT_SCHEMA_VERSION,
   VAULT_SUBCOLLECTIONS,
-  buildLegacySnapshotsFromV2,
   checkLocalOwnerGuard,
   createDefaultProfileDoc,
   createTombstone,
   filterActiveRecords,
   mergeRecordSets,
-  migrateLegacyVaultsToV2,
   type SyncMetadata,
   type VaultAnalyzedProductDoc,
   type VaultAssetDoc,
@@ -35,8 +23,6 @@ import type {
   LifecycleRecord,
   UserProfile,
 } from './types';
-
-const MAX_BATCH_OPS = 420;
 
 export interface OutboxMutation {
   subcollection: (typeof VAULT_SUBCOLLECTIONS)[keyof typeof VAULT_SUBCOLLECTIONS] | 'profile';
@@ -142,56 +128,359 @@ export function countSnapshotRecords(snap: VaultV2Snapshot): number {
   );
 }
 
-async function commitBatchedWrites(
-  db: Firestore,
-  ops: Array<{ path: string[]; data: Record<string, unknown> }>
-): Promise<void> {
-  for (let i = 0; i < ops.length; i += MAX_BATCH_OPS) {
-    const slice = ops.slice(i, i + MAX_BATCH_OPS);
-    const batch = writeBatch(db);
-    for (const op of slice) {
-      const [first, ...rest] = op.path;
-      batch.set(doc(db, first!, ...rest), {
-        ...op.data,
-        updatedAt: serverTimestamp(),
-      });
-    }
-    await batch.commit();
-  }
+// ==================== Postgres Row <-> Canonical Doc Mappers ====================
+
+function profileToRow(p: VaultProfileDoc, uid: string): Record<string, unknown> {
+  return {
+    user_id: uid,
+    schema_version: VAULT_SCHEMA_VERSION,
+    email: p.email,
+    name: p.name,
+    phone: p.phone,
+    inbound_email_token: p.inboundEmailToken,
+    last_verification_code: p.lastVerificationCode,
+    last_verification_at: p.lastVerificationAt,
+    plan_tier: p.planTier,
+    email_reminders: p.emailReminders,
+    push_reminders: p.pushReminders,
+    local_push_reminders: p.localPushReminders,
+    default_remind_days: p.defaultRemindDays,
+    timezone: p.timezone,
+    usage_profile: p.usageProfile ?? {},
+    updated_at_ms: p.updatedAtMs,
+    version: p.version,
+  };
 }
 
+function rowToProfile(
+  row: Record<string, unknown>,
+  uid: string,
+  fallbackEmail: string,
+  generateInboundToken: () => string
+): VaultProfileDoc {
+  const base = createDefaultProfileDoc(
+    uid,
+    fallbackEmail || String(row.email ?? ''),
+    typeof row.inbound_email_token === 'string' && row.inbound_email_token
+      ? row.inbound_email_token
+      : generateInboundToken()
+  );
+  return {
+    ...base,
+    uid,
+    email: fallbackEmail || String(row.email ?? ''),
+    name: String(row.name ?? ''),
+    phone: String(row.phone ?? ''),
+    lastVerificationCode: (row.last_verification_code as string | null) ?? null,
+    lastVerificationAt: (row.last_verification_at as string | null) ?? null,
+    planTier: (row.plan_tier as VaultProfileDoc['planTier']) || 'free',
+    emailReminders: typeof row.email_reminders === 'boolean' ? row.email_reminders : true,
+    pushReminders: typeof row.push_reminders === 'boolean' ? row.push_reminders : false,
+    localPushReminders:
+      typeof row.local_push_reminders === 'boolean' ? row.local_push_reminders : true,
+    defaultRemindDays: Array.isArray(row.default_remind_days)
+      ? (row.default_remind_days as number[])
+      : [30, 7, 1],
+    timezone: String(row.timezone || 'Asia/Kolkata'),
+    usageProfile:
+      row.usage_profile && typeof row.usage_profile === 'object'
+        ? { ...base.usageProfile, ...(row.usage_profile as Record<string, unknown>) }
+        : base.usageProfile,
+    updatedAtMs: Number(row.updated_at_ms ?? 0),
+    version: Math.max(1, Number(row.version ?? 1)),
+  };
+}
+
+function assetToRow(a: VaultAssetDoc, uid: string): Record<string, unknown> {
+  return {
+    user_id: uid,
+    id: a.id,
+    schema_version: VAULT_SCHEMA_VERSION,
+    updated_at_ms: a.updatedAtMs,
+    deleted_at_ms: a.deletedAtMs,
+    version: a.version,
+    name: a.name,
+    brand: a.brand,
+    category: a.category,
+    seller_name: a.sellerName,
+    invoice_number: a.invoiceNumber,
+    duplicate_key: a.duplicateKey,
+    gstin: a.gstin,
+    gstin_valid: a.gstinValid,
+    purchase_date: a.purchaseDate,
+    amount_paise: a.amountPaise,
+    warranty_months: a.warrantyMonths,
+    warranty_expires_on: a.warrantyExpiresOn,
+    expected_lifespan_months: a.expectedLifespanMonths,
+    serial_number: a.serialNumber,
+    ingest_source: a.ingestSource,
+    notes: a.notes,
+    created_at_iso: a.createdAtIso,
+    last_lifecycle_alert_percent: a.lastLifecycleAlertPercent,
+  };
+}
+
+function rowToAsset(row: Record<string, unknown>, uid: string): VaultAssetDoc {
+  return {
+    id: String(row.id),
+    uid,
+    schemaVersion: VAULT_SCHEMA_VERSION,
+    updatedAtMs: Number(row.updated_at_ms ?? 0),
+    deletedAtMs: row.deleted_at_ms === null || row.deleted_at_ms === undefined ? null : Number(row.deleted_at_ms),
+    version: Math.max(1, Number(row.version ?? 1)),
+    name: String(row.name ?? ''),
+    brand: (row.brand as string | null) ?? null,
+    category: (row.category as VaultAssetDoc['category']) || 'other',
+    sellerName: (row.seller_name as string | null) ?? null,
+    invoiceNumber: (row.invoice_number as string | null) ?? null,
+    duplicateKey: (row.duplicate_key as string | null) ?? null,
+    gstin: (row.gstin as string | null) ?? null,
+    gstinValid: Boolean(row.gstin_valid),
+    purchaseDate: (row.purchase_date as string | null) ?? null,
+    amountPaise: Number(row.amount_paise ?? 0),
+    warrantyMonths: Number(row.warranty_months ?? 12),
+    warrantyExpiresOn: (row.warranty_expires_on as string | null) ?? null,
+    expectedLifespanMonths: Number(row.expected_lifespan_months ?? 60),
+    serialNumber: (row.serial_number as string | null) ?? null,
+    ingestSource: (row.ingest_source as VaultAssetDoc['ingestSource']) || 'upload',
+    notes: (row.notes as string | null) ?? null,
+    createdAtIso: String(row.created_at_iso ?? ''),
+    lastLifecycleAlertPercent: Number(row.last_lifecycle_alert_percent ?? 0),
+  };
+}
+
+function attachmentToRow(att: VaultAttachmentDoc, uid: string): Record<string, unknown> {
+  return {
+    user_id: uid,
+    id: att.id,
+    schema_version: VAULT_SCHEMA_VERSION,
+    updated_at_ms: att.updatedAtMs,
+    deleted_at_ms: att.deletedAtMs,
+    version: att.version,
+    asset_id: att.assetId,
+    file_name: att.fileName,
+    mime_type: att.mimeType,
+    size_bytes: att.sizeBytes,
+    storage_path: att.storagePath,
+    kind: att.kind,
+    created_at_iso: att.createdAtIso,
+  };
+}
+
+function rowToAttachment(row: Record<string, unknown>, uid: string): VaultAttachmentDoc {
+  return {
+    id: String(row.id),
+    uid,
+    schemaVersion: VAULT_SCHEMA_VERSION,
+    updatedAtMs: Number(row.updated_at_ms ?? 0),
+    deletedAtMs: row.deleted_at_ms === null || row.deleted_at_ms === undefined ? null : Number(row.deleted_at_ms),
+    version: Math.max(1, Number(row.version ?? 1)),
+    assetId: String(row.asset_id ?? ''),
+    fileName: String(row.file_name ?? 'invoice.bin'),
+    mimeType: String(row.mime_type ?? 'application/octet-stream'),
+    sizeBytes: Number(row.size_bytes ?? 0),
+    storagePath: (row.storage_path as string | null) ?? null,
+    kind: (row.kind as VaultAttachmentDoc['kind']) || 'invoice',
+    createdAtIso: String(row.created_at_iso ?? ''),
+  };
+}
+
+function lifecycleToRow(lc: VaultLifecycleDoc, uid: string): Record<string, unknown> {
+  return {
+    user_id: uid,
+    id: lc.id,
+    schema_version: VAULT_SCHEMA_VERSION,
+    updated_at_ms: lc.updatedAtMs,
+    deleted_at_ms: lc.deletedAtMs,
+    version: lc.version,
+    asset_id: lc.assetId,
+    kind: lc.kind,
+    title: lc.title,
+    due_date: lc.dueDate,
+    repeat_interval_days: lc.repeatIntervalDays,
+    last_completed_at_iso: lc.lastCompletedAtIso,
+    remind_days: lc.remindDays,
+    done_at_iso: lc.doneAtIso,
+    last_notified_date: lc.lastNotifiedDate,
+  };
+}
+
+function rowToLifecycle(row: Record<string, unknown>, uid: string): VaultLifecycleDoc {
+  return {
+    id: String(row.id),
+    uid,
+    schemaVersion: VAULT_SCHEMA_VERSION,
+    updatedAtMs: Number(row.updated_at_ms ?? 0),
+    deletedAtMs: row.deleted_at_ms === null || row.deleted_at_ms === undefined ? null : Number(row.deleted_at_ms),
+    version: Math.max(1, Number(row.version ?? 1)),
+    assetId: (row.asset_id as string | null) ?? null,
+    kind: (row.kind as VaultLifecycleDoc['kind']) || 'maintenance',
+    title: String(row.title ?? ''),
+    dueDate: String(row.due_date ?? ''),
+    repeatIntervalDays:
+      row.repeat_interval_days === null || row.repeat_interval_days === undefined
+        ? null
+        : Number(row.repeat_interval_days),
+    lastCompletedAtIso: (row.last_completed_at_iso as string | null) ?? null,
+    remindDays: Array.isArray(row.remind_days) ? (row.remind_days as number[]) : [30, 7, 1],
+    doneAtIso: (row.done_at_iso as string | null) ?? null,
+    lastNotifiedDate: (row.last_notified_date as string | null) ?? null,
+  };
+}
+
+function claimToRow(c: VaultClaimDoc, uid: string): Record<string, unknown> {
+  return {
+    user_id: uid,
+    id: c.id,
+    schema_version: VAULT_SCHEMA_VERSION,
+    updated_at_ms: c.updatedAtMs,
+    deleted_at_ms: c.deletedAtMs,
+    version: c.version,
+    asset_id: c.assetId,
+    stage: c.stage,
+    tier: c.tier,
+    defect_summary: c.defectSummary,
+    prior_ticket_id: c.priorTicketId,
+    requested_remedy: c.requestedRemedy,
+    timeline: c.timeline,
+    created_at_iso: c.createdAtIso,
+  };
+}
+
+function rowToClaim(row: Record<string, unknown>, uid: string): VaultClaimDoc {
+  return {
+    id: String(row.id),
+    uid,
+    schemaVersion: VAULT_SCHEMA_VERSION,
+    updatedAtMs: Number(row.updated_at_ms ?? 0),
+    deletedAtMs: row.deleted_at_ms === null || row.deleted_at_ms === undefined ? null : Number(row.deleted_at_ms),
+    version: Math.max(1, Number(row.version ?? 1)),
+    assetId: String(row.asset_id ?? ''),
+    stage: (row.stage as VaultClaimDoc['stage']) || 'seller',
+    tier: row.tier === 'pro_paid' ? 'pro_paid' : 'free',
+    defectSummary: String(row.defect_summary ?? ''),
+    priorTicketId: (row.prior_ticket_id as string | null) ?? null,
+    requestedRemedy: (row.requested_remedy as VaultClaimDoc['requestedRemedy']) || 'repair',
+    timeline: Array.isArray(row.timeline) ? (row.timeline as VaultClaimDoc['timeline']) : [],
+    createdAtIso: String(row.created_at_iso ?? ''),
+  };
+}
+
+function analyzedProductToRow(p: VaultAnalyzedProductDoc, uid: string): Record<string, unknown> {
+  return {
+    user_id: uid,
+    id: p.id,
+    schema_version: VAULT_SCHEMA_VERSION,
+    updated_at_ms: p.updatedAtMs,
+    deleted_at_ms: p.deletedAtMs,
+    version: p.version,
+    product_name: p.productName,
+    category_label: p.categoryLabel,
+    brand: p.brand,
+    age_months: p.ageMonths,
+    estimated_total_months: p.estimatedTotalMonths,
+    estimated_remaining_days: p.estimatedRemainingDays,
+    life_used_percent: p.lifeUsedPercent,
+    confidence_note: p.confidenceNote,
+    answers: p.answers,
+    daily_plan: p.dailyPlan,
+    powered_by_ai: p.poweredByAi,
+    last_analyzed_iso: p.lastAnalyzedIso,
+    last_lifecycle_alert_percent: p.lastLifecycleAlertPercent,
+    last_daily_nudge_date: p.lastDailyNudgeDate,
+    last_check_in_date: p.lastCheckInDate,
+  };
+}
+
+function rowToAnalyzedProduct(row: Record<string, unknown>, uid: string): VaultAnalyzedProductDoc {
+  return {
+    id: String(row.id),
+    uid,
+    schemaVersion: VAULT_SCHEMA_VERSION,
+    updatedAtMs: Number(row.updated_at_ms ?? 0),
+    deletedAtMs: row.deleted_at_ms === null || row.deleted_at_ms === undefined ? null : Number(row.deleted_at_ms),
+    version: Math.max(1, Number(row.version ?? 1)),
+    productName: String(row.product_name ?? ''),
+    categoryLabel: String(row.category_label ?? 'Other'),
+    brand: (row.brand as string | null) ?? null,
+    ageMonths: Number(row.age_months ?? 0),
+    estimatedTotalMonths: Number(row.estimated_total_months ?? 12),
+    estimatedRemainingDays: Number(row.estimated_remaining_days ?? 0),
+    lifeUsedPercent: Number(row.life_used_percent ?? 0),
+    confidenceNote: String(row.confidence_note ?? ''),
+    answers: Array.isArray(row.answers) ? (row.answers as VaultAnalyzedProductDoc['answers']) : [],
+    dailyPlan: Array.isArray(row.daily_plan) ? (row.daily_plan as VaultAnalyzedProductDoc['dailyPlan']) : [],
+    poweredByAi: Boolean(row.powered_by_ai),
+    lastAnalyzedIso: String(row.last_analyzed_iso ?? ''),
+    lastLifecycleAlertPercent: Number(row.last_lifecycle_alert_percent ?? 0),
+    lastDailyNudgeDate: (row.last_daily_nudge_date as string | null) ?? null,
+    lastCheckInDate: (row.last_check_in_date as string | null) ?? null,
+  };
+}
+
+// ==================== Supabase PostgREST Sync ====================
+
 export async function writeV2Mutations(
-  db: Firestore,
+  supabase: SupabaseClient,
   uid: string,
   mutations: OutboxMutation[]
 ): Promise<void> {
   if (mutations.length === 0) return;
-  const ops: Array<{ path: string[]; data: Record<string, unknown> }> = [];
+
+  const profiles: Record<string, unknown>[] = [];
+  const assets: Record<string, unknown>[] = [];
+  const attachments: Record<string, unknown>[] = [];
+  const lifecycles: Record<string, unknown>[] = [];
+  const claims: Record<string, unknown>[] = [];
+  const analyzedProducts: Record<string, unknown>[] = [];
+
   for (const m of mutations) {
-    if (m.subcollection === 'profile') {
-      const profile = m.payload as VaultProfileDoc;
-      if (profile.uid !== uid) {
-        throw new Error('Blocked write: profile UID does not match signed-in user.');
-      }
-      ops.push({
-        path: [USERS_COLLECTION, uid],
-        data: { ...profile, schemaVersion: VAULT_SCHEMA_VERSION, uid },
-      });
-    } else {
-      const rec = m.payload as SyncMetadata;
-      if (rec.uid !== uid) {
-        throw new Error('Blocked write: record UID does not match signed-in user.');
-      }
-      ops.push({
-        path: [USERS_COLLECTION, uid, m.subcollection, m.id],
-        data: { ...rec, schemaVersion: VAULT_SCHEMA_VERSION, uid },
-      });
+    if (m.payload.uid !== uid) {
+      throw new Error('Blocked write: record user ID does not match signed-in user.');
+    }
+    switch (m.subcollection) {
+      case 'profile':
+        profiles.push(profileToRow(m.payload as VaultProfileDoc, uid));
+        break;
+      case VAULT_SUBCOLLECTIONS.assets:
+        assets.push(assetToRow(m.payload as VaultAssetDoc, uid));
+        break;
+      case VAULT_SUBCOLLECTIONS.attachments:
+        attachments.push(attachmentToRow(m.payload as VaultAttachmentDoc, uid));
+        break;
+      case VAULT_SUBCOLLECTIONS.lifecycles:
+        lifecycles.push(lifecycleToRow(m.payload as VaultLifecycleDoc, uid));
+        break;
+      case VAULT_SUBCOLLECTIONS.claims:
+        claims.push(claimToRow(m.payload as VaultClaimDoc, uid));
+        break;
+      case VAULT_SUBCOLLECTIONS.analyzedProducts:
+        analyzedProducts.push(analyzedProductToRow(m.payload as VaultAnalyzedProductDoc, uid));
+        break;
     }
   }
-  await commitBatchedWrites(db, ops);
+
+  const upsertTable = async (
+    table: string,
+    rows: Record<string, unknown>[],
+    onConflict: string
+  ) => {
+    if (rows.length === 0) return;
+    const { error } = await supabase.from(table).upsert(rows, { onConflict });
+    if (error) throw new Error(error.message);
+  };
+
+  await Promise.all([
+    upsertTable('profiles', profiles, 'user_id'),
+    upsertTable('assets', assets, 'user_id,id'),
+    upsertTable('attachments', attachments, 'user_id,id'),
+    upsertTable('lifecycles', lifecycles, 'user_id,id'),
+    upsertTable('claims', claims, 'user_id,id'),
+    upsertTable('analyzed_products', analyzedProducts, 'user_id,id'),
+  ]);
 }
 
-export async function flushOutbox(db: Firestore, uid: string): Promise<number> {
+export async function flushOutbox(supabase: SupabaseClient, uid: string): Promise<number> {
   const pending = loadOutbox(uid);
   if (pending.length === 0) return 0;
   const invalidOwner = pending.some((m) => m.payload.uid !== uid);
@@ -199,176 +488,78 @@ export async function flushOutbox(db: Firestore, uid: string): Promise<number> {
     saveOutbox(uid, []);
     throw new Error('Discarded mismatched offline queue entries to protect your account.');
   }
-  await writeV2Mutations(db, uid, pending);
+  await writeV2Mutations(supabase, uid, pending);
   saveOutbox(uid, []);
   return pending.length;
 }
 
-async function fetchSubcollection<T extends SyncMetadata>(
-  db: Firestore,
-  uid: string,
-  sub: (typeof VAULT_SUBCOLLECTIONS)[keyof typeof VAULT_SUBCOLLECTIONS]
-): Promise<T[]> {
-  const snap = await getDocs(collection(db, USERS_COLLECTION, uid, sub));
-  const out: T[] = [];
-  snap.forEach((docSnap) => {
-    const data = docSnap.data() as Record<string, unknown>;
-    if (data && typeof data === 'object') {
-      out.push({
-        ...data,
-        id: typeof data.id === 'string' ? data.id : docSnap.id,
-        uid: typeof data.uid === 'string' ? data.uid : uid,
-      } as T);
-    }
-  });
-  return out;
-}
-
 export interface LoadV2Result {
   snapshot: VaultV2Snapshot;
-  migratedFromLegacy: boolean;
   flushedOutboxCount: number;
-  warnings: string[];
-  /** True if Firestore rules for `users/{uid}` are not deployed yet. */
-  v2RulesPending?: boolean;
 }
 
-function getErrorCode(err: unknown): string {
-  if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
-    return err.code;
-  }
-  return '';
-}
-
-function toMsFromFirestoreTimestamp(raw: unknown, fallbackMs: number): number {
-  if (raw && typeof raw === 'object' && 'toMillis' in raw && typeof raw.toMillis === 'function') {
-    const ms = (raw as { toMillis: () => number }).toMillis();
-    if (Number.isFinite(ms) && ms > 0) return ms;
-  }
-  return fallbackMs;
-}
-
-/**
- * Loads the signed-in user's v2 per-record vault from `users/{uid}/`.
- * - If `users/{uid}` does not exist yet, checks `web_vault_states/{uid}` and `vault_states/{uid}`,
- *   performs a non-destructive, reversible migration into `users/{uid}/`, and leaves legacy docs untouched.
- * - Merges any cached local/outbox edits belonging strictly to `uid` using LWW + tombstone dominance.
- */
-export async function loadOrMigrateV2Vault(params: {
-  db: Firestore;
+export async function loadV2VaultFromSupabase(params: {
+  supabase: SupabaseClient;
   uid: string;
   email: string;
   generateInboundToken: () => string;
 }): Promise<LoadV2Result> {
-  const { db, uid, email, generateInboundToken } = params;
-  const warnings: string[] = [];
+  const { supabase, uid, email, generateInboundToken } = params;
 
-  // 1. Flush any owner-matched offline mutations first (best-effort; kept if still offline).
   let flushedOutboxCount = 0;
   try {
-    flushedOutboxCount = await flushOutbox(db, uid);
-  } catch (err) {
-    if (getErrorCode(err) !== 'unavailable') {
-      throw err;
-    }
+    flushedOutboxCount = await flushOutbox(supabase, uid);
+  } catch {
+    // keep queued if still offline
   }
 
-  // 2. Read canonical profile document at `users/{uid}`.
-  const profileRef = doc(db, USERS_COLLECTION, uid);
-  const profileSnap = await getDoc(profileRef);
-  let snapshot: VaultV2Snapshot;
-  let migratedFromLegacy = false;
+  const [profileRes, assetsRes, attsRes, lcsRes, claimsRes, prodsRes] = await Promise.all([
+    supabase.from('profiles').select('*').eq('user_id', uid).maybeSingle(),
+    supabase.from('assets').select('*').eq('user_id', uid),
+    supabase.from('attachments').select('*').eq('user_id', uid),
+    supabase.from('lifecycles').select('*').eq('user_id', uid),
+    supabase.from('claims').select('*').eq('user_id', uid),
+    supabase.from('analyzed_products').select('*').eq('user_id', uid),
+  ]);
 
-  if (profileSnap.exists()) {
-    const remoteProfile = profileSnap.data() as VaultProfileDoc;
-    const [assets, attachments, lifecycles, claims, analyzedProducts] = await Promise.all([
-      fetchSubcollection<VaultAssetDoc>(db, uid, VAULT_SUBCOLLECTIONS.assets),
-      fetchSubcollection<VaultAttachmentDoc>(db, uid, VAULT_SUBCOLLECTIONS.attachments),
-      fetchSubcollection<VaultLifecycleDoc>(db, uid, VAULT_SUBCOLLECTIONS.lifecycles),
-      fetchSubcollection<VaultClaimDoc>(db, uid, VAULT_SUBCOLLECTIONS.claims),
-      fetchSubcollection<VaultAnalyzedProductDoc>(db, uid, VAULT_SUBCOLLECTIONS.analyzedProducts),
-    ]);
-    snapshot = {
-      profile: {
-        ...createDefaultProfileDoc(uid, email, remoteProfile.inboundEmailToken || generateInboundToken()),
-        ...remoteProfile,
-        uid,
-        email: email || remoteProfile.email,
-      },
-      assets,
-      attachments,
-      lifecycles,
-      claims,
-      analyzedProducts,
-    };
+  if (profileRes.error) throw new Error(profileRes.error.message);
+  if (assetsRes.error) throw new Error(assetsRes.error.message);
+  if (attsRes.error) throw new Error(attsRes.error.message);
+  if (lcsRes.error) throw new Error(lcsRes.error.message);
+  if (claimsRes.error) throw new Error(claimsRes.error.message);
+  if (prodsRes.error) throw new Error(prodsRes.error.message);
+
+  let profile: VaultProfileDoc;
+  if (profileRes.data) {
+    profile = rowToProfile(
+      profileRes.data as Record<string, unknown>,
+      uid,
+      email,
+      generateInboundToken
+    );
   } else {
-    // 3. No v2 doc yet -> check both legacy collections for safe, non-destructive migration.
-    const [webLegacySnap, androidLegacySnap] = await Promise.all([
-      getDoc(doc(db, LEGACY_COLLECTIONS.webVaultStates, uid)),
-      getDoc(doc(db, LEGACY_COLLECTIONS.androidVaultStates, uid)),
+    profile = createDefaultProfileDoc(uid, email, generateInboundToken());
+    await writeV2Mutations(supabase, uid, [
+      { subcollection: 'profile', id: uid, payload: profile, queuedAtMs: Date.now() },
     ]);
-
-    const hasLegacy = webLegacySnap.exists() || androidLegacySnap.exists();
-    if (hasLegacy) {
-      const nowMs = Date.now();
-      const webData = webLegacySnap.exists() ? webLegacySnap.data() : undefined;
-      const androidData = androidLegacySnap.exists() ? androidLegacySnap.data() : undefined;
-      const migrated = migrateLegacyVaultsToV2({
-        uid,
-        email,
-        fallbackInboundEmailToken: generateInboundToken(),
-        webStateJson: typeof webData?.stateJson === 'string' ? webData.stateJson : null,
-        androidStateJson: typeof androidData?.stateJson === 'string' ? androidData.stateJson : null,
-        webUpdatedAtMs: toMsFromFirestoreTimestamp(webData?.updatedAt, nowMs),
-        androidUpdatedAtMs: toMsFromFirestoreTimestamp(androidData?.updatedAt, nowMs),
-        nowMs,
-      });
-      snapshot = migrated.snapshot;
-      warnings.push(...migrated.warnings);
-      migratedFromLegacy = true;
-
-      // Persist v2 docs WITHOUT modifying or deleting legacy docs!
-      const ops: Array<{ path: string[]; data: Record<string, unknown> }> = [
-        { path: [USERS_COLLECTION, uid], data: { ...snapshot.profile } },
-        ...snapshot.assets.map((a) => ({
-          path: [USERS_COLLECTION, uid, VAULT_SUBCOLLECTIONS.assets, a.id],
-          data: { ...a },
-        })),
-        ...snapshot.attachments.map((att) => ({
-          path: [USERS_COLLECTION, uid, VAULT_SUBCOLLECTIONS.attachments, att.id],
-          data: { ...att },
-        })),
-        ...snapshot.lifecycles.map((lc) => ({
-          path: [USERS_COLLECTION, uid, VAULT_SUBCOLLECTIONS.lifecycles, lc.id],
-          data: { ...lc },
-        })),
-        ...snapshot.claims.map((c) => ({
-          path: [USERS_COLLECTION, uid, VAULT_SUBCOLLECTIONS.claims, c.id],
-          data: { ...c },
-        })),
-        ...snapshot.analyzedProducts.map((p) => ({
-          path: [USERS_COLLECTION, uid, VAULT_SUBCOLLECTIONS.analyzedProducts, p.id],
-          data: { ...p },
-        })),
-      ];
-      await commitBatchedWrites(db, ops);
-    } else {
-      // Brand new user: initialize canonical v2 profile doc.
-      snapshot = {
-        profile: createDefaultProfileDoc(uid, email, generateInboundToken()),
-        assets: [],
-        attachments: [],
-        lifecycles: [],
-        claims: [],
-        analyzedProducts: [],
-      };
-      await commitBatchedWrites(db, [
-        { path: [USERS_COLLECTION, uid], data: { ...snapshot.profile } },
-      ]);
-    }
   }
 
-  // 4. Merge any owner-matched local cache (e.g. offline edits awaiting sync).
+  let snapshot: VaultV2Snapshot = {
+    profile,
+    assets: ((assetsRes.data ?? []) as Record<string, unknown>[]).map((r) => rowToAsset(r, uid)),
+    attachments: ((attsRes.data ?? []) as Record<string, unknown>[]).map((r) =>
+      rowToAttachment(r, uid)
+    ),
+    lifecycles: ((lcsRes.data ?? []) as Record<string, unknown>[]).map((r) =>
+      rowToLifecycle(r, uid)
+    ),
+    claims: ((claimsRes.data ?? []) as Record<string, unknown>[]).map((r) => rowToClaim(r, uid)),
+    analyzedProducts: ((prodsRes.data ?? []) as Record<string, unknown>[]).map((r) =>
+      rowToAnalyzedProduct(r, uid)
+    ),
+  };
+
+  // Merge any owner-matched local cache (e.g. offline edits awaiting sync).
   const cached = loadLocalV2Cache(uid);
   if (cached) {
     const assetMerge = mergeRecordSets(cached.snapshot.assets, snapshot.assets);
@@ -390,51 +581,52 @@ export async function loadOrMigrateV2Vault(params: {
 
     const pendingOutbox = loadOutbox(uid);
     if (pendingOutbox.length === 0) {
+      const nowMs = Date.now();
       const diffOps: OutboxMutation[] = [
         ...assetMerge.toPushRemote.map((r) => ({
           subcollection: VAULT_SUBCOLLECTIONS.assets,
           id: r.id,
           payload: r,
-          queuedAtMs: Date.now(),
+          queuedAtMs: nowMs,
         })),
         ...attMerge.toPushRemote.map((r) => ({
           subcollection: VAULT_SUBCOLLECTIONS.attachments,
           id: r.id,
           payload: r,
-          queuedAtMs: Date.now(),
+          queuedAtMs: nowMs,
         })),
         ...lcMerge.toPushRemote.map((r) => ({
           subcollection: VAULT_SUBCOLLECTIONS.lifecycles,
           id: r.id,
           payload: r,
-          queuedAtMs: Date.now(),
+          queuedAtMs: nowMs,
         })),
         ...claimMerge.toPushRemote.map((r) => ({
           subcollection: VAULT_SUBCOLLECTIONS.claims,
           id: r.id,
           payload: r,
-          queuedAtMs: Date.now(),
+          queuedAtMs: nowMs,
         })),
         ...prodMerge.toPushRemote.map((r) => ({
           subcollection: VAULT_SUBCOLLECTIONS.analyzedProducts,
           id: r.id,
           payload: r,
-          queuedAtMs: Date.now(),
+          queuedAtMs: nowMs,
         })),
       ];
       if (diffOps.length > 0) {
-        await writeV2Mutations(db, uid, diffOps);
+        await writeV2Mutations(supabase, uid, diffOps);
       }
     }
   }
 
   saveLocalV2Cache(uid, snapshot);
-  return { snapshot, migratedFromLegacy, flushedOutboxCount, warnings };
+  return { snapshot, flushedOutboxCount };
 }
 
 /**
  * Computes exact per-record diffs (upserts & tombstones) between previous and next v2 snapshots
- * so only modified/deleted documents are written to Firestore.
+ * so only modified/deleted rows are sent to Supabase Postgres.
  */
 export function diffV2Snapshots(
   prev: VaultV2Snapshot,
@@ -479,7 +671,10 @@ export function diffV2Snapshots(
         };
         result.push(created);
         mutations.push({ subcollection, id: created.id, payload: created, queuedAtMs: nowMs });
-      } else if (JSON.stringify({ ...existing, updatedAtMs: 0, version: 0 }) !== JSON.stringify({ ...item, updatedAtMs: 0, version: 0 })) {
+      } else if (
+        JSON.stringify({ ...existing, updatedAtMs: 0, version: 0 }) !==
+        JSON.stringify({ ...item, updatedAtMs: 0, version: 0 })
+      ) {
         const updated: T = {
           ...item,
           schemaVersion: VAULT_SCHEMA_VERSION,
@@ -494,7 +689,6 @@ export function diffV2Snapshots(
       }
     }
 
-    // Any previously active record omitted from `nextActiveList` becomes a durable tombstone!
     for (const existing of prevList) {
       if (!nextIds.has(existing.id)) {
         if (existing.deletedAtMs !== null) {
@@ -539,26 +733,6 @@ export function diffV2Snapshots(
     },
     mutations,
   };
-}
-
-/** Reversible helper: rebuilds legacy JSON backups from a v2 snapshot without removing v2 data. */
-export async function exportReversibleLegacyBackup(
-  db: Firestore,
-  uid: string,
-  snapshot: VaultV2Snapshot
-): Promise<{ webStateJson: string; androidStateJson: string }> {
-  const { webStateJson, androidStateJson } = buildLegacySnapshotsFromV2(snapshot);
-  await commitBatchedWrites(db, [
-    {
-      path: [LEGACY_COLLECTIONS.webVaultStates, uid],
-      data: { uid, stateJson: webStateJson, schemaVersion: 1 },
-    },
-    {
-      path: [LEGACY_COLLECTIONS.androidVaultStates, uid],
-      data: { uid, stateJson: androidStateJson, schemaVersion: 1 },
-    },
-  ]);
-  return { webStateJson, androidStateJson };
 }
 
 // ==================== UI Adapters (Web `VaultData` <-> Canonical `VaultV2Snapshot`) ====================

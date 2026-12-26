@@ -28,7 +28,7 @@ data class CloudConfigUiState(
 
 /**
  * Hardware-backed Android Keystore AES-256-GCM helper for encrypting sensitive local prefs
- * (such as user-supplied API keys) without deprecated security-crypto dependencies.
+ * (Supabase session tokens and user-supplied API keys).
  */
 private object KeystorePrefCipher {
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
@@ -82,20 +82,55 @@ private object KeystorePrefCipher {
 }
 
 /**
- * Private SharedPreferences store for optional user-entered Gemini API key, cached sync metadata,
- * and pending remote Cloud Storage delete queue.
- *
- * Build-time GEMINI_API_KEY injection has been removed so no secret is embedded in the APK.
- * User-entered keys are encrypted at rest with Android Keystore AES-256-GCM.
+ * Private SharedPreferences store for encrypted Supabase session tokens, optional Gemini API key,
+ * cached sync metadata, and pending remote Storage delete queue.
  */
 class CloudSettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    init {
+        restoreSessionToClient()
+    }
+
+    fun restoreSessionToClient(): SupabaseSession? {
+        val userId = prefs.getString(KEY_USER_ID, null)?.takeIf { it.isNotBlank() } ?: return null
+        val email = prefs.getString(KEY_USER_IDENTIFIER, null).orEmpty()
+        val accessEnc = prefs.getString(KEY_ACCESS_TOKEN, null).orEmpty()
+        val refreshEnc = prefs.getString(KEY_REFRESH_TOKEN, null).orEmpty()
+        val access = KeystorePrefCipher.decrypt(accessEnc).orEmpty()
+        val refresh = KeystorePrefCipher.decrypt(refreshEnc).orEmpty()
+        if (access.isBlank() || refresh.isBlank()) return null
+        val session = SupabaseSession(
+            userId = userId,
+            email = email,
+            accessToken = access,
+            refreshToken = refresh,
+            expiresAtMs = prefs.getLong(KEY_EXPIRES_AT_MS, 0L),
+            lastSignInMs = prefs.getLong(KEY_LAST_SIGN_IN_MS, 0L)
+        )
+        SupabaseClient.setActiveSession(session)
+        return session
+    }
+
+    fun saveSession(session: SupabaseSession) {
+        val accessEnc = KeystorePrefCipher.encrypt(session.accessToken)
+        val refreshEnc = KeystorePrefCipher.encrypt(session.refreshToken)
+        prefs.edit()
+            .putString(KEY_USER_ID, session.userId)
+            .putString(KEY_USER_IDENTIFIER, session.email)
+            .putString(KEY_ACCESS_TOKEN, accessEnc)
+            .putString(KEY_REFRESH_TOKEN, refreshEnc)
+            .putLong(KEY_EXPIRES_AT_MS, session.expiresAtMs)
+            .putLong(KEY_LAST_SIGN_IN_MS, session.lastSignInMs)
+            .apply()
+        SupabaseClient.setActiveSession(session)
+    }
+
     fun readState(isSyncing: Boolean = false, syncStatusMessage: String? = null): CloudConfigUiState {
         val effectiveGemini = readDecryptedGeminiKey()
-        val fbUser = FirebaseSyncClient.currentUser()
-        val effectiveUid = fbUser?.uid ?: prefs.getString(KEY_USER_ID, null)?.takeIf { it.isNotBlank() }
-        val effectiveIdentifier = fbUser?.identifier
+        val active = SupabaseClient.currentSession()
+        val effectiveUid = active?.userId ?: prefs.getString(KEY_USER_ID, null)?.takeIf { it.isNotBlank() }
+        val effectiveIdentifier = active?.email
             ?: prefs.getString(KEY_USER_IDENTIFIER, null)?.takeIf { it.isNotBlank() }
 
         return CloudConfigUiState(
@@ -131,7 +166,6 @@ class CloudSettingsStore(context: Context) {
         if (KeystorePrefCipher.isEncrypted(raw)) {
             return KeystorePrefCipher.decrypt(raw).orEmpty().trim()
         }
-        // Migrate legacy plaintext key to Android Keystore encrypted format transparently.
         runCatching {
             val encrypted = KeystorePrefCipher.encrypt(raw)
             prefs.edit().putString(KEY_GEMINI_API_KEY, encrypted).apply()
@@ -141,7 +175,7 @@ class CloudSettingsStore(context: Context) {
 
     fun getEffectiveGeminiKey(): String = readDecryptedGeminiKey()
 
-    fun getUserId(): String = FirebaseSyncClient.currentUser()?.uid
+    fun getUserId(): String = SupabaseClient.currentSession()?.userId
         ?: prefs.getString(KEY_USER_ID, "").orEmpty()
 
     fun saveGeminiApiKey(key: String) {
@@ -154,16 +188,8 @@ class CloudSettingsStore(context: Context) {
         if (encrypted != null) {
             prefs.edit().putString(KEY_GEMINI_API_KEY, encrypted).apply()
         } else {
-            // Do not silently write plaintext if Keystore fails.
             throw IllegalStateException("Could not encrypt API key with Android Keystore.")
         }
-    }
-
-    fun saveUserCache(user: FirebaseUserInfo) {
-        prefs.edit()
-            .putString(KEY_USER_ID, user.uid)
-            .putString(KEY_USER_IDENTIFIER, user.identifier)
-            .apply()
     }
 
     fun saveLastSyncIso(iso: String) {
@@ -191,18 +217,27 @@ class CloudSettingsStore(context: Context) {
     }
 
     fun clearSession() {
+        SupabaseClient.setActiveSession(null)
         prefs.edit()
             .remove(KEY_USER_ID)
             .remove(KEY_USER_IDENTIFIER)
+            .remove(KEY_ACCESS_TOKEN)
+            .remove(KEY_REFRESH_TOKEN)
+            .remove(KEY_EXPIRES_AT_MS)
+            .remove(KEY_LAST_SIGN_IN_MS)
             .apply()
     }
 
     companion object {
         private const val PREFS_NAME = "billsafe_cloud_settings"
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
-        private const val KEY_USER_ID = "firebase_user_id"
-        private const val KEY_USER_IDENTIFIER = "firebase_user_identifier"
-        private const val KEY_LAST_SYNC_ISO = "firebase_last_sync_iso"
+        private const val KEY_USER_ID = "supabase_user_id"
+        private const val KEY_USER_IDENTIFIER = "supabase_user_email"
+        private const val KEY_ACCESS_TOKEN = "supabase_access_token"
+        private const val KEY_REFRESH_TOKEN = "supabase_refresh_token"
+        private const val KEY_EXPIRES_AT_MS = "supabase_expires_at_ms"
+        private const val KEY_LAST_SIGN_IN_MS = "supabase_last_sign_in_ms"
+        private const val KEY_LAST_SYNC_ISO = "supabase_last_sync_iso"
         private const val KEY_PENDING_REMOTE_DELETES = "pending_remote_storage_deletes"
         private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
         private const val KEY_PREFERRED_LANG = "preferred_language"

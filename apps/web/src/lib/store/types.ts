@@ -53,8 +53,8 @@ export interface AddAssetInput {
 }
 
 export interface BillSafeContextValue {
-  mode: 'firebase' | 'demo';
-  syncProtocol: 'v2' | 'legacy_fallback' | 'demo';
+  mode: 'supabase' | 'demo';
+  syncProtocol: 'v2' | 'demo';
   loading: boolean;
   vaultLoaded: boolean;
   vaultLoadError: string | null;
@@ -67,7 +67,6 @@ export interface BillSafeContextValue {
   enterDemoMode: () => void;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccountAndData: (password?: string) => Promise<void>;
