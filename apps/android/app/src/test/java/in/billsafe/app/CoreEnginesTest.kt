@@ -698,4 +698,124 @@ class CoreEnginesTest {
         val grouped = `in`.billsafe.app.notifications.DeadlineGuardLogic.groupByDueDate(due)
         assertEquals(2, grouped[today]?.size)
     }
+
+    @Test
+    fun faultSafetyEngineDetectsAllFiveDangerSignsOfflineIncludingIndic() {
+        val stopCases = listOf(
+            "There is a burning smell from the back" to "Burning smell",
+            "Smoke coming out of the charger" to "Burning smell",
+            "जलने की बदबू और धुआं आ रहा है" to "Burning smell",
+            "కాలిన వాసన మరియు పొగ వస్తోంది" to "Burning smell",
+            "Saw sparks near the socket" to "Sparks",
+            "चिंगारी निकली" to "Sparks",
+            "Got an electric shock touching the body" to "Electric shock",
+            "బాడీ నుండి షాక్ కొడుతోంది" to "Electric shock",
+            "Gas leak smell behind the fridge" to "Gas or chemical leak",
+            "गैस लीक हो रही है" to "Gas or chemical leak",
+            "The battery is swollen and lifting the screen" to "Swollen battery",
+            "बैटरी फूल गई है" to "Swollen battery",
+            "బ్యాటరీ ఉబ్బినట్టు ఉంది" to "Swollen battery"
+        )
+        for ((desc, expectedPrefix) in stopCases) {
+            val res = `in`.billsafe.app.core.FaultSafetyEngine.assess(desc)
+            assertEquals("Expected STOP_USING for: $desc", `in`.billsafe.app.core.SafetyLevel.STOP_USING, res.level)
+            assertTrue(
+                "Expected sign containing '$expectedPrefix' for '$desc', got ${res.triggeredSigns}",
+                res.triggeredSigns.any { it.contains(expectedPrefix, ignoreCase = true) }
+            )
+            assertTrue(res.immediateActions.any { it.contains("Do not open", ignoreCase = true) })
+            assertTrue(res.note.contains("overrides", ignoreCase = true))
+        }
+
+        // Gas leak specifically tells user NOT to flip switches or light matches
+        val gas = `in`.billsafe.app.core.FaultSafetyEngine.assess("strong gas smell near stove")
+        assertTrue(gas.immediateActions.any { it.contains("Do not light matches", ignoreCase = true) })
+
+        // Danger sign selected inside follow-up answer also triggers STOP_USING
+        val fromFollowUp = `in`.billsafe.app.core.FaultSafetyEngine.assess(
+            problemDescription = "Not turning on",
+            followUpAnswers = listOf(
+                `in`.billsafe.app.core.AnalyzerFollowUpAnswer("Did you notice any danger sign?", "Sparks / shock")
+            )
+        )
+        assertEquals(`in`.billsafe.app.core.SafetyLevel.STOP_USING, fromFollowUp.level)
+    }
+
+    @Test
+    fun faultSafetyEngineWarningsAndNeverPromisesSafety() {
+        val warnCases = listOf(
+            "It trips the MCB every time I switch it on",
+            "Water leaking onto plug behind the machine",
+            "The adapter is too hot to touch",
+            "The power cord is frayed near the plug",
+            "Loud grinding noise during spin cycle"
+        )
+        for (desc in warnCases) {
+            val res = `in`.billsafe.app.core.FaultSafetyEngine.assess(desc)
+            assertEquals("Expected GET_IT_CHECKED for: $desc", `in`.billsafe.app.core.SafetyLevel.GET_IT_CHECKED, res.level)
+            assertFalse(res.note.contains("is safe", ignoreCase = true) && !res.note.contains("not a safety guarantee", ignoreCase = true))
+        }
+
+        // Calm case MUST NOT promise the device is safe
+        val calm = `in`.billsafe.app.core.FaultSafetyEngine.assess("Display stays blank when pressed")
+        assertEquals(`in`.billsafe.app.core.SafetyLevel.NO_WARNING_REPORTED, calm.level)
+        assertEquals("No warning sign reported.", calm.headline)
+        assertTrue(calm.note.contains("cannot guarantee", ignoreCase = true))
+        assertTrue(calm.immediateActions.any { it.contains("Do not open", ignoreCase = true) })
+    }
+
+    @Test
+    fun faultSafetyEngineStripsPiiAndExtractsOnlyBrandAndModel() {
+        val messy = "Contact me at ravi@example.com or 9876543210. S/N: ABC123456789 GSTIN 29AABCA1234F1Z5 PIN 560001 IMEI 354123456789012"
+        val (clean, count) = `in`.billsafe.app.core.FaultSafetyEngine.stripSensitiveText(messy)
+        assertTrue(count >= 5)
+        assertFalse(clean.contains("ravi@example.com"))
+        assertFalse(clean.contains("9876543210"))
+        assertFalse(clean.contains("ABC123456789"))
+        assertFalse(clean.contains("29AABCA1234F1Z5"))
+        assertFalse(clean.contains("560001"))
+        assertFalse(clean.contains("354123456789012"))
+
+        val labelOcr = """
+            LG Electronics India Pvt Ltd
+            Model No: GL-T432APZY
+            S/N: 408KPNT019284
+            IMEI: 356789012345678
+            Address: Plot 51, Surajpur, Noida 201306
+            Helpline: 1800-315-9999
+        """.trimIndent()
+        val extracted = `in`.billsafe.app.core.FaultSafetyEngine.extractBrandAndModelFromLabel(labelOcr)
+        assertEquals("LG", extracted.brand)
+        assertEquals("GL-T432APZY", extracted.model)
+        assertTrue(extracted.redactedFieldsCount >= 4)
+
+        val (payload, totalRedacted) = `in`.billsafe.app.core.FaultSafetyEngine.buildSanitizedPayload(
+            category = "Refrigerator",
+            brand = "LG",
+            model = "GL-T432APZY S/N: SECRET99",
+            ageMonths = 28,
+            problemDescription = "Cooling weak, call 9876543210",
+            followUpAnswers = listOf(`in`.billsafe.app.core.AnalyzerFollowUpAnswer("How often?", "Every time")),
+            faultyPart = "Compressor",
+            repairQuoteInr = 4500L,
+            replacementPriceInr = 32000L
+        )
+        assertFalse(payload.model.contains("SECRET99"))
+        assertFalse(payload.problemDescription.contains("9876543210"))
+        assertTrue(totalRedacted >= 2)
+        assertEquals(28, payload.ageMonths)
+        assertEquals(4500L, payload.repairQuoteInr)
+        assertEquals(32000L, payload.replacementPriceInr)
+    }
+
+    @Test
+    fun faultSafetyEngineBuildsAtMostThreeFollowUpQuestions() {
+        val acQuestions = `in`.billsafe.app.core.FaultSafetyEngine.buildFollowUpQuestions("AC")
+        assertTrue(acQuestions.size in 1..3)
+        assertTrue(acQuestions.all { it.options.size >= 3 })
+
+        val phoneQuestions = `in`.billsafe.app.core.FaultSafetyEngine.buildFollowUpQuestions("Phone")
+        assertTrue(phoneQuestions.size in 1..3)
+        assertTrue(phoneQuestions.any { it.prompt.contains("danger", ignoreCase = true) })
+    }
 }

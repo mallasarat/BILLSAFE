@@ -249,6 +249,7 @@ private fun BillSafeRootApp(
     val cloudConfig by viewModel.cloudSettings.collectAsState()
     val sharedPayload by viewModel.incomingShare.collectAsState()
     val capturedUri by viewModel.pendingCapturedUri.collectAsState()
+    var analyzerAssetId by remember { mutableStateOf<String?>(null) }
     val toastEvent by viewModel.toastEvent.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -408,7 +409,15 @@ private fun BillSafeRootApp(
                             onOpenGstinTool = { navController.navigate(BillSafeRoutes.TOOL_GSTIN) },
                             onOpenLifespanTool = { navController.navigate(BillSafeRoutes.TOOL_LIFESPAN) },
                             onOpenComplaintTool = { navController.navigate(BillSafeRoutes.TOOL_COMPLAINT) },
-                            onOpenGuides = { navController.navigate(BillSafeRoutes.GUIDES) }
+                            onOpenGuides = { navController.navigate(BillSafeRoutes.GUIDES) },
+                            onOpenAnalyzer = {
+                                analyzerAssetId = null
+                                navController.navigate(BillSafeRoutes.ANALYZER) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            }
                         )
                     }
 
@@ -498,18 +507,7 @@ private fun BillSafeRootApp(
                     composable(BillSafeRoutes.ANALYZER) {
                         ProductAnalyzerScreen(
                             state = state,
-                            geminiApiKey = cloudConfig.geminiApiKey,
-                            onSaveProduct = viewModel::saveAnalyzedProduct,
-                            onDeleteProduct = viewModel::deleteAnalyzedProduct,
-                            onToggleTaskToday = viewModel::toggleAnalyzerTaskToday,
-                            onSkipTaskToday = viewModel::skipAnalyzerTaskToday,
-                            onOpenAiSettings = {
-                                navController.navigate(BillSafeRoutes.SETTINGS) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            initialAssetId = analyzerAssetId,
                             onNotify = viewModel::showMessage
                         )
                     }
@@ -606,6 +604,10 @@ private fun BillSafeRootApp(
                         SomethingBrokeScreen(
                             state = state,
                             onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) },
+                            onOpenAnalyzer = { aid ->
+                                analyzerAssetId = aid
+                                navController.navigate(BillSafeRoutes.ANALYZER) { launchSingleTop = true }
+                            },
                             onCopy = { label, text -> viewModel.copyToClipboard(label, text) },
                             onBack = { navController.popBackStack() }
                         )
@@ -620,6 +622,10 @@ private fun BillSafeRootApp(
                             state = state,
                             initialAssetId = assetId,
                             onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) },
+                            onOpenAnalyzer = { aid ->
+                                analyzerAssetId = aid
+                                navController.navigate(BillSafeRoutes.ANALYZER) { launchSingleTop = true }
+                            },
                             onCopy = { label, text -> viewModel.copyToClipboard(label, text) },
                             onBack = { navController.popBackStack() }
                         )

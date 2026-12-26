@@ -1,6 +1,8 @@
 package `in`.billsafe.app.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,8 +10,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,29 +21,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,174 +56,258 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import `in`.billsafe.app.core.AnalyzedProductRecord
-import `in`.billsafe.app.core.AnalyzerAnswer
-import `in`.billsafe.app.core.AnalyzerQuestion
+import `in`.billsafe.app.core.AnalyzerFollowUpAnswer
 import `in`.billsafe.app.core.DateUtilsIst
+import `in`.billsafe.app.core.FaultSafetyEngine
+import `in`.billsafe.app.core.SafetyAssessment
+import `in`.billsafe.app.core.SafetyLevel
 import `in`.billsafe.app.core.VaultState
-import `in`.billsafe.app.data.GeminiAnalyzerService
-import `in`.billsafe.app.ui.components.AnimatedLifespanBar
-import `in`.billsafe.app.ui.components.DarkHeroCard
-import `in`.billsafe.app.ui.components.PopButton
+import `in`.billsafe.app.data.AnalyzerCacheStore
+import `in`.billsafe.app.data.LabelScanHelper
+import `in`.billsafe.app.data.SavedAnalyzerAnswer
+import `in`.billsafe.app.data.SavedAnalyzerDraft
 import `in`.billsafe.app.ui.components.SectionCard
+import `in`.billsafe.app.ui.components.SignalHeaderCard
 import `in`.billsafe.app.ui.components.StickerBadge
 import `in`.billsafe.app.ui.theme.BillSafeColors
 import kotlinx.coroutines.launch
+import kotlin.math.max
+import kotlin.math.roundToInt
 
-private val DAILY_PRODUCT_CHIPS = listOf(
-    "AC", "Fridge", "Phone", "Laptop", "RO", "Washer",
-    "Geyser", "Earbuds", "Mixer", "Water Bottle", "Shoes", "Toothbrush"
+private val PRODUCT_CATEGORIES = listOf(
+    "AC", "Fridge", "Washing Machine", "RO Purifier", "Geyser", "TV",
+    "Smartphone", "Laptop", "Microwave", "Inverter / Battery", "Other"
 )
 
-private val AGE_OPTIONS = listOf(
-    0 to "New",
-    6 to "6 mo",
-    12 to "1 yr",
-    24 to "2 yr",
-    36 to "3 yr",
-    48 to "4+ yr"
+private val COMMON_FAULTY_PARTS = listOf(
+    "Not sure", "Compressor", "Motor", "PCB / Board", "Display / Panel", "Battery", "Heating element"
 )
 
-private enum class AnalyzerPhase { SETUP, LOADING_QUESTIONS, QUESTIONS, BUILDING_PLAN }
-
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Rebuilt Faulty Product Analyzer — Step 1 (Safety rules & input).
+ *
+ * Works completely offline with no saved bill and no user account required:
+ * 1. Choose product: scan model label/barcode (strips serial #, names, phones, addresses),
+ *    type manually, or pick a saved item (copies category/brand/model/age ONLY). Confirm brand & model.
+ * 2. Describe problem & age, optional quote/part/replacement price, up to 3 follow-up questions.
+ * 3. Live fixed offline safety rules (burning smell, sparks, electric shock, gas leak, swollen battery).
+ * 4. "What will be sent" privacy preview + last saved answer with date (kept on offline/errors).
+ */
 @Composable
 fun ProductAnalyzerScreen(
     state: VaultState,
-    geminiApiKey: String,
-    onSaveProduct: (AnalyzedProductRecord, String?) -> Unit,
-    onDeleteProduct: (String) -> Unit,
-    onToggleTaskToday: (productId: String, taskId: String) -> Unit,
-    onSkipTaskToday: (productId: String, taskId: String) -> Unit,
-    onOpenAiSettings: () -> Unit,
+    initialAssetId: String? = null,
     onNotify: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val today = remember { DateUtilsIst.todayIso() }
-    val hasKey = geminiApiKey.isNotBlank()
+    val cache = remember { AnalyzerCacheStore(context) }
+    val initialDraft = remember { cache.loadDraft() }
 
-    var phase by remember { mutableStateOf(AnalyzerPhase.SETUP) }
-    var editingId by remember { mutableStateOf<String?>(null) }
-    var selectedCategory by remember { mutableStateOf("Phone") }
-    var productName by remember { mutableStateOf("") }
-    var brand by remember { mutableStateOf("") }
-    var ageMonths by remember { mutableIntStateOf(6) }
-    var questions by remember { mutableStateOf<List<AnalyzerQuestion>>(emptyList()) }
-    var currentQuestionIdx by remember { mutableIntStateOf(0) }
-    var answers by remember { mutableStateOf<List<AnalyzerAnswer>>(emptyList()) }
-    var flowNote by remember { mutableStateOf<String?>(null) }
-    var flowUsesAi by remember { mutableStateOf(false) }
-    var deleteCandidate by remember { mutableStateOf<AnalyzedProductRecord?>(null) }
+    var category by remember { mutableStateOf(initialDraft.category) }
+    var brand by remember { mutableStateOf(initialDraft.brand) }
+    var model by remember { mutableStateOf(initialDraft.model) }
+    var brandModelConfirmed by remember { mutableStateOf(false) }
+    var ageMonthsText by remember { mutableStateOf(initialDraft.ageMonthsText) }
+    var problemDescription by remember { mutableStateOf(initialDraft.problemDescription) }
+    var faultyPart by remember { mutableStateOf(initialDraft.faultyPart) }
+    var repairQuoteText by remember { mutableStateOf(initialDraft.repairQuoteText) }
+    var replacementPriceText by remember { mutableStateOf(initialDraft.replacementPriceText) }
 
-    fun startAnalysis(targetCategory: String, targetName: String, targetBrand: String, targetAge: Int, reanalyzeId: String? = null) {
-        val finalName = targetName.trim().ifEmpty {
-            if (targetBrand.isNotBlank()) "${targetBrand.trim()} $targetCategory" else "My $targetCategory"
-        }
-        productName = finalName
-        selectedCategory = targetCategory
-        brand = targetBrand
-        ageMonths = targetAge
-        editingId = reanalyzeId
-        answers = emptyList()
-        currentQuestionIdx = 0
-        phase = AnalyzerPhase.LOADING_QUESTIONS
-        flowNote = null
-
-        scope.launch {
-            val batch = GeminiAnalyzerService.generateQuestions(
-                productName = finalName,
-                categoryLabel = targetCategory,
-                brand = targetBrand.takeIf { it.isNotBlank() },
-                ageMonths = targetAge,
-                usageProfile = state.usageProfile,
-                apiKey = geminiApiKey
-            )
-            questions = batch.questions
-            flowUsesAi = batch.poweredByAi
-            flowNote = batch.note
-            phase = AnalyzerPhase.QUESTIONS
-        }
-    }
-
-    fun selectAnswer(question: AnalyzerQuestion, option: String) {
-        val nextAnswers = answers + AnalyzerAnswer(question.prompt, option)
-        answers = nextAnswers
-        if (currentQuestionIdx + 1 < questions.size) {
-            currentQuestionIdx += 1
-        } else {
-            phase = AnalyzerPhase.BUILDING_PLAN
-            scope.launch {
-                val result = GeminiAnalyzerService.analyzeAndBuildPlan(
-                    existingId = editingId,
-                    productName = productName,
-                    categoryLabel = selectedCategory,
-                    brand = brand.takeIf { it.isNotBlank() },
-                    ageMonths = ageMonths,
-                    answers = nextAnswers,
-                    usageProfile = state.usageProfile,
-                    apiKey = geminiApiKey
-                )
-                onSaveProduct(result.record, result.learnedHint)
-                onNotify(result.note)
-                editingId = null
-                productName = ""
-                brand = ""
-                questions = emptyList()
-                answers = emptyList()
-                currentQuestionIdx = 0
-                phase = AnalyzerPhase.SETUP
-            }
-        }
-    }
-
-    if (deleteCandidate != null) {
-        val target = deleteCandidate!!
-        AlertDialog(
-            onDismissRequest = { deleteCandidate = null },
-            containerColor = Color.White,
-            shape = RoundedCornerShape(12.dp),
-            title = { Text("Remove product?", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("Stop tracking daily habits & life alerts for “${target.productName}”?", color = BillSafeColors.InkMuted) },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDeleteProduct(target.id)
-                    deleteCandidate = null
-                }) { Text("Remove", color = BillSafeColors.RoseText, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) { Text("Cancel", color = BillSafeColors.Ink) }
-            }
+    val questions = remember(category) { FaultSafetyEngine.buildFollowUpQuestions(category) }
+    var selectedAnswers by remember {
+        mutableStateOf(
+            initialDraft.followUpAnswers.associate { it.question to it.answer }
         )
     }
 
-    val totalDailyTasksToday = remember(state.analyzedProducts, today) {
-        state.analyzedProducts.sumOf { p -> p.dailyPlan.count { it.frequency.equals("Daily", true) } }
-    }
-    val completedDailyTasksToday = remember(state.analyzedProducts, today) {
-        state.analyzedProducts.sumOf { p -> p.dailyPlan.count { it.frequency.equals("Daily", true) && today in it.completedDates } }
+    var scanningLabel by remember { mutableStateOf(false) }
+    var lastRedactedScanCount by remember { mutableIntStateOf(0) }
+    var lastBarcode by remember { mutableStateOf("") }
+    var showSavedPicker by remember { mutableStateOf(false) }
+    var showPrivacyPreview by remember { mutableStateOf(false) }
+    var lastSavedAnswer by remember { mutableStateOf<SavedAnalyzerAnswer?>(cache.loadLastAnswer()) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+
+    // Pre-fill ONLY non-PII fields if launched from "Something Broke" for a specific saved bill.
+    LaunchedEffect(initialAssetId) {
+        val target = initialAssetId?.let { id -> state.assets.firstOrNull { it.id == id } } ?: return@LaunchedEffect
+        category = target.category.wireName.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        brand = target.brand.orEmpty()
+        model = target.name
+        brandModelConfirmed = false
+        ageMonthsText = target.purchaseDate?.takeIf { it.isNotBlank() }?.let { pd ->
+            val days = max(0L, DateUtilsIst.diffDays(pd, DateUtilsIst.todayIso()))
+            (days / 30.4375).roundToInt().toString()
+        }.orEmpty()
+        // Never copy serialNumber, invoiceNumber, gstin, sellerName, or user address!
     }
 
-    val darkFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = Color.White,
-        unfocusedContainerColor = Color.White,
-        focusedTextColor = BillSafeColors.Ink,
-        unfocusedTextColor = BillSafeColors.Ink,
-        focusedBorderColor = BillSafeColors.Emerald,
-        unfocusedBorderColor = BillSafeColors.EmeraldBorder,
-        focusedLabelColor = BillSafeColors.Emerald,
-        unfocusedLabelColor = BillSafeColors.InkMuted,
-        cursorColor = BillSafeColors.Emerald
-    )
+    // Persist draft on every edit so offline errors / app close never lose typed input.
+    LaunchedEffect(
+        category, brand, model, ageMonthsText, problemDescription,
+        faultyPart, repairQuoteText, replacementPriceText, selectedAnswers
+    ) {
+        cache.saveDraft(
+            SavedAnalyzerDraft(
+                category = category,
+                brand = brand,
+                model = model,
+                ageMonthsText = ageMonthsText,
+                problemDescription = problemDescription,
+                faultyPart = faultyPart,
+                repairQuoteText = repairQuoteText,
+                replacementPriceText = replacementPriceText,
+                followUpAnswers = selectedAnswers.map { (q, a) -> AnalyzerFollowUpAnswer(q, a) }
+            )
+        )
+    }
+
+    val followUpList = remember(selectedAnswers) {
+        selectedAnswers.map { (q, a) -> AnalyzerFollowUpAnswer(q, a) }
+    }
+
+    // Fixed offline safety rule engine — always runs on-device and overrides any AI output.
+    val safety = remember(problemDescription, followUpList, faultyPart) {
+        FaultSafetyEngine.assess(problemDescription, followUpList, faultyPart.takeIf { it.isNotBlank() })
+    }
+
+    val (sanitizedPayload, redactedInPayloadCount) = remember(
+        category, brand, model, ageMonthsText, problemDescription,
+        followUpList, faultyPart, repairQuoteText, replacementPriceText
+    ) {
+        FaultSafetyEngine.buildSanitizedPayload(
+            category = category,
+            brand = brand,
+            model = model,
+            ageMonths = ageMonthsText.toIntOrNull(),
+            problemDescription = problemDescription,
+            followUpAnswers = followUpList,
+            faultyPart = faultyPart.takeIf { it != "Not sure" },
+            repairQuoteInr = repairQuoteText.filter { it.isDigit() }.toLongOrNull(),
+            replacementPriceInr = replacementPriceText.filter { it.isDigit() }.toLongOrNull()
+        )
+    }
+
+    // Label/barcode camera capture (discards image immediately after extracting brand + model).
+    val takeLabelPhotoLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicturePreview()
+    ) { bmp ->
+        if (bmp != null) {
+            scanningLabel = true
+            scope.launch {
+                val info = LabelScanHelper.scanBitmap(bmp)
+                scanningLabel = false
+                lastRedactedScanCount = info.redactedFieldsCount
+                lastBarcode = info.barcodeValue
+                if (info.brand.isNotBlank()) brand = info.brand
+                if (info.model.isNotBlank()) model = info.model
+                brandModelConfirmed = false
+                onNotify(
+                    if (info.brand.isNotBlank() || info.model.isNotBlank()) {
+                        "Label read — please confirm brand & model (serial # removed)."
+                    } else {
+                        "Couldn't spot brand/model clearly. Please type it below."
+                    }
+                )
+            }
+        }
+    }
+
+    // Label/barcode gallery image picker
+    val pickLabelLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scanningLabel = true
+            scope.launch {
+                val info = LabelScanHelper.scanLabelUri(context, uri)
+                scanningLabel = false
+                lastRedactedScanCount = info.redactedFieldsCount
+                lastBarcode = info.barcodeValue
+                if (info.brand.isNotBlank()) brand = info.brand
+                if (info.model.isNotBlank()) model = info.model
+                brandModelConfirmed = false
+                onNotify(
+                    if (info.brand.isNotBlank() || info.model.isNotBlank()) {
+                        "Label read — please confirm brand & model (serial # removed)."
+                    } else {
+                        "Couldn't read label text. Please type brand & model below."
+                    }
+                )
+            }
+        }
+    }
+
+    if (showSavedPicker) {
+        AlertDialog(
+            onDismissRequest = { showSavedPicker = false },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(14.dp),
+            title = { Text("Pick a saved item", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Only category, brand, model name, and rough age are copied. Serial #, invoice #, and bill files stay private on your phone.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BillSafeColors.InkMuted
+                    )
+                    if (state.assets.isEmpty()) {
+                        Text("No saved bills yet. Close this and type your product instead.", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        state.assets.forEach { a ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(BillSafeColors.SurfaceMuted)
+                                    .clickable {
+                                        category = a.category.wireName.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                                        brand = a.brand.orEmpty()
+                                        model = a.name
+                                        ageMonthsText = a.purchaseDate?.takeIf { it.isNotBlank() }?.let { pd ->
+                                            (max(0L, DateUtilsIst.diffDays(pd, DateUtilsIst.todayIso())) / 30.4375)
+                                                .roundToInt().toString()
+                                        }.orEmpty()
+                                        brandModelConfirmed = false
+                                        showSavedPicker = false
+                                        onNotify("Copied safe product details — please confirm brand & model.")
+                                    }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(a.name, style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                                    Text(
+                                        a.brand ?: "Brand not set",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = BillSafeColors.InkMuted
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSavedPicker = false }) {
+                    Text("Close", color = BillSafeColors.Ink)
+                }
+            }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 108.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Header
@@ -232,555 +318,502 @@ fun ProductAnalyzerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Product Analyzer", style = MaterialTheme.typography.headlineMedium, color = BillSafeColors.Ink)
+                    Text("Faulty Product Check", style = MaterialTheme.typography.headlineMedium, color = BillSafeColors.Ink)
                     Text(
-                        "Daily-use life tracker. 2–3 quick taps, no chat.",
+                        "Decide before paying for repair. No bill or account needed.",
                         style = MaterialTheme.typography.bodySmall,
                         color = BillSafeColors.InkMuted
                     )
                 }
                 StickerBadge(
-                    text = if (hasKey) "GEMINI LIVE" else "ADD AI KEY",
-                    background = if (hasKey) BillSafeColors.SignalGreen else BillSafeColors.TintCream,
-                    contentColor = BillSafeColors.Ink,
-                    dotColor = if (hasKey) BillSafeColors.Brand500 else BillSafeColors.PopOrange,
-                    modifier = Modifier.clickable(onClick = onOpenAiSettings)
+                    text = "STEP 1 · INPUT",
+                    background = BillSafeColors.Primary,
+                    contentColor = BillSafeColors.Ink
                 )
             }
         }
 
-        // Learned Usage Pattern Summary Bar
+        // Fixed Offline Safety Card (ALWAYS visible, updates live as user types)
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StickerBadge(
-                    text = "${state.usageProfile.totalCheckIns} CHECK-INS",
-                    background = BillSafeColors.TintMint,
-                    contentColor = BillSafeColors.Ink,
-                    dotColor = BillSafeColors.Brand500
+            SafetyBannerCard(safety = safety)
+        }
+
+        // Step 1: Choose product (scan label/barcode, type, or pick saved)
+        item {
+            SectionCard(cornerRadius = 14.dp, contentPadding = 16.dp) {
+                Text("1. Choose product", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = BillSafeColors.Ink)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Scan the label/barcode, type it, or pick a saved item. Serial numbers and personal details are stripped.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BillSafeColors.InkMuted
                 )
-                StickerBadge(
-                    text = "${state.usageProfile.learnedHints.size} LEARNED HINTS",
-                    background = BillSafeColors.TintViolet,
-                    contentColor = BillSafeColors.Ink
-                )
-                StickerBadge(
-                    text = state.usageProfile.usageIntensity.uppercase(),
-                    background = Color.White,
-                    contentColor = BillSafeColors.Ink
-                )
-                if (totalDailyTasksToday > 0) {
-                    StickerBadge(
-                        text = "TODAY $completedDailyTasksToday/$totalDailyTasksToday",
-                        background = BillSafeColors.SignalRed,
-                        contentColor = BillSafeColors.Ink
+                Spacer(Modifier.height(10.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        enabled = !scanningLabel,
+                        onClick = { takeLabelPhotoLauncher.launch(null) },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        if (scanningLabel) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                        Spacer(Modifier.width(4.dp))
+                        Text("Scan label", maxLines = 1, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        enabled = !scanningLabel,
+                        onClick = { pickLabelLauncher.launch("image/*") },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("From photo", maxLines = 1, fontSize = 12.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { showSavedPicker = true },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Saved item", maxLines = 1, fontSize = 12.sp)
+                    }
+                }
+
+                if (lastRedactedScanCount > 0 || lastBarcode.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        buildString {
+                            if (lastRedactedScanCount > 0) append("Removed $lastRedactedScanCount serial/personal line(s) from scan. ")
+                            if (lastBarcode.isNotBlank()) append("Barcode: $lastBarcode")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BillSafeColors.Emerald
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Text("Category", style = MaterialTheme.typography.labelMedium, color = BillSafeColors.InkMuted)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PRODUCT_CATEGORIES.forEach { cat ->
+                        val selected = category.equals(cat, ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) BillSafeColors.Primary else BillSafeColors.SurfaceMuted)
+                                .border(
+                                    1.dp,
+                                    if (selected) BillSafeColors.ControlBorder else BillSafeColors.LineSoft,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable { category = cat }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                cat,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = BillSafeColors.Ink
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = brand,
+                        onValueChange = { brand = it; brandModelConfirmed = false },
+                        label = { Text("Brand") },
+                        placeholder = { Text("e.g. LG") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(0.9f)
+                    )
+                    OutlinedTextField(
+                        value = model,
+                        onValueChange = { model = it; brandModelConfirmed = false },
+                        label = { Text("Model / item name") },
+                        placeholder = { Text("e.g. PS-Q19YNZE") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1.3f)
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (brandModelConfirmed) BillSafeColors.EmeraldSoft else BillSafeColors.SurfaceMuted)
+                        .border(
+                            1.dp,
+                            if (brandModelConfirmed) BillSafeColors.EmeraldBorder else BillSafeColors.LineSoft,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable {
+                            if (brand.isBlank() && model.isBlank()) {
+                                onNotify("Enter a brand or model before confirming.")
+                            } else {
+                                brandModelConfirmed = !brandModelConfirmed
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = if (brandModelConfirmed) BillSafeColors.Emerald else BillSafeColors.InkSubtle,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (brandModelConfirmed) {
+                            "Confirmed: ${listOf(brand, model).filter { it.isNotBlank() }.joinToString(" ")}"
+                        } else {
+                            "Tap to confirm brand & model"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = BillSafeColors.Ink
                     )
                 }
             }
         }
 
-        // Guided Hero Card (Setup -> 2-3 Questions -> Building Plan)
+        // Step 2: Problem, age, optional repair/replacement details, and up to 3 follow-up questions
         item {
-            DarkHeroCard(
-                contentPadding = 18.dp
-            ) {
-                when (phase) {
-                    AnalyzerPhase.SETUP -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+            SectionCard(cornerRadius = 14.dp, contentPadding = 16.dp) {
+                Text("2. Describe the problem & age", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = BillSafeColors.Ink)
+                Spacer(Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = problemDescription,
+                    onValueChange = { problemDescription = it },
+                    label = { Text("What went wrong?") },
+                    placeholder = { Text("e.g. Not cooling, strange noise, burning smell…") },
+                    minLines = 2,
+                    maxLines = 4,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = ageMonthsText,
+                        onValueChange = { ageMonthsText = it.filter(Char::isDigit).take(3) },
+                        label = { Text("Age (months)") },
+                        placeholder = { Text("Optional") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = repairQuoteText,
+                        onValueChange = { repairQuoteText = it.filter(Char::isDigit).take(7) },
+                        label = { Text("Repair quote (₹)") },
+                        placeholder = { Text("Optional") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = replacementPriceText,
+                    onValueChange = { replacementPriceText = it.filter(Char::isDigit).take(7) },
+                    label = { Text("New replacement price (₹, optional)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Text("Faulty part (optional)", style = MaterialTheme.typography.labelMedium, color = BillSafeColors.InkMuted)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    COMMON_FAULTY_PARTS.forEach { part ->
+                        val selected = faultyPart == part
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) BillSafeColors.Secondary else BillSafeColors.SurfaceMuted)
+                                .border(
+                                    1.dp,
+                                    if (selected) BillSafeColors.ControlBorder else BillSafeColors.LineSoft,
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable { faultyPart = if (selected) "" else part }
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
                         ) {
-                            Text(
-                                "Analyze a daily product",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = BillSafeColors.Ink
-                            )
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = BillSafeColors.Emerald, modifier = Modifier.size(20.dp))
+                            Text(part, style = MaterialTheme.typography.labelMedium, color = BillSafeColors.Ink)
                         }
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Pick a daily item and answer 3 quick taps. We'll estimate its real lifetime & build your personal care plan.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BillSafeColors.InkMuted
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            DAILY_PRODUCT_CHIPS.forEach { chip ->
-                                val selected = selectedCategory == chip
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(if (selected) BillSafeColors.Emerald else Color.White)
-                                        .border(
-                                            1.dp,
-                                            if (selected) BillSafeColors.Emerald else BillSafeColors.EmeraldBorder,
-                                            RoundedCornerShape(999.dp)
-                                        )
-                                        .clickable { selectedCategory = chip }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = chip,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (selected) Color.White else BillSafeColors.Ink
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = productName,
-                                onValueChange = { productName = it },
-                                label = { Text("Item name (optional)") },
-                                placeholder = { Text("e.g. Daily Bottle", color = BillSafeColors.InkSubtle) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = darkFieldColors,
-                                modifier = Modifier.weight(1.3f)
-                            )
-                            OutlinedTextField(
-                                value = brand,
-                                onValueChange = { brand = it },
-                                label = { Text("Brand") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                colors = darkFieldColors,
-                                modifier = Modifier.weight(0.9f)
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "How old is it?",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = BillSafeColors.InkMuted
-                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = BillSafeColors.LineSoft)
+                Spacer(Modifier.height(10.dp))
+
+                Text("Up to 3 quick follow-up questions", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                Spacer(Modifier.height(8.dp))
+
+                questions.take(3).forEach { q ->
+                    Column(modifier = Modifier.padding(bottom = 10.dp)) {
+                        Text(q.prompt, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = BillSafeColors.Ink)
                         Spacer(Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            AGE_OPTIONS.forEach { (months, label) ->
-                                val selected = ageMonths == months
+                            q.options.forEach { opt ->
+                                val selected = selectedAnswers[q.prompt] == opt
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(if (selected) BillSafeColors.Emerald else Color.White)
-                                        .border(1.dp, if (selected) BillSafeColors.Emerald else BillSafeColors.EmeraldBorder, RoundedCornerShape(999.dp))
-                                        .clickable { ageMonths = months }
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (selected) BillSafeColors.Ink else BillSafeColors.SurfaceMuted)
+                                        .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            selectedAnswers = if (selected) selectedAnswers - q.prompt else selectedAnswers + (q.prompt to opt)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
                                     Text(
-                                        label,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        opt,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = if (selected) Color.White else BillSafeColors.Ink
                                     )
                                 }
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
-                        PopButton(
-                            onClick = { startAnalysis(selectedCategory, productName, brand, ageMonths) },
-                            containerColor = BillSafeColors.Emerald,
-                            contentColor = Color.White,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("Start 3-tap analysis", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Step 3: Privacy preview ("What will be sent") + Offline/Server-pending status
+        item {
+            SectionCard(cornerRadius = 14.dp, contentPadding = 16.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = BillSafeColors.Emerald, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Privacy preview", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                    }
+                    TextButton(onClick = { showPrivacyPreview = !showPrivacyPreview }) {
+                        Text(if (showPrivacyPreview) "Hide" else "What will be sent?", fontWeight = FontWeight.Bold, color = BillSafeColors.Emerald)
+                    }
+                }
+                Text(
+                    "Sends no names, addresses, phone numbers, bills, or serial numbers. Chat content is not logged. Answers are AI-generated, not a technician's diagnosis.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BillSafeColors.InkMuted
+                )
+                if (redactedInPayloadCount > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Removed $redactedInPayloadCount sensitive item(s) automatically (e.g. serial/phone/email/PIN).",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = BillSafeColors.Emerald
+                    )
+                }
+
+                if (showPrivacyPreview) {
+                    Spacer(Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(BillSafeColors.SurfaceMuted)
+                            .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(8.dp))
+                            .padding(10.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("category: ${sanitizedPayload.category}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            Text("brand: ${sanitizedPayload.brand.ifBlank { "(blank)" }}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            Text("model: ${sanitizedPayload.model.ifBlank { "(blank)" }}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            Text("ageMonths: ${sanitizedPayload.ageMonths ?: "(not set)"}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            Text("problem: ${sanitizedPayload.problemDescription.ifBlank { "(blank)" }}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            Text("faultyPart: ${sanitizedPayload.faultyPart ?: "(not set)"}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            Text("repairQuoteInr: ${sanitizedPayload.repairQuoteInr ?: "(not set)"}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
+                            Text("replacementPriceInr: ${sanitizedPayload.replacementPriceInr ?: "(not set)"}", fontFamily = FontFamily.Monospace, fontSize = 11.sp)
                         }
                     }
+                }
 
-                    AnalyzerPhase.LOADING_QUESTIONS, AnalyzerPhase.BUILDING_PLAN -> {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                color = BillSafeColors.Emerald,
-                                strokeWidth = 3.dp,
-                                modifier = Modifier.size(28.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = if (phase == AnalyzerPhase.LOADING_QUESTIONS) {
-                                        "Tailoring 3 quick questions…"
-                                    } else {
-                                        "Calculating lifetime & daily plan…"
-                                    },
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = BillSafeColors.Ink
-                                )
-                                Text(
-                                    text = if (hasKey) "Using Gemini AI + your learned usage habits" else "Running smart offline estimator",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = BillSafeColors.InkMuted
-                                )
-                            }
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        // Save an offline safety snapshot cleanly until Step 2's Edge Function is wired.
+                        if (!brandModelConfirmed) {
+                            onNotify("Please confirm brand & model first.")
+                            return@Button
                         }
-                    }
+                        if (problemDescription.isBlank()) {
+                            onNotify("Please describe the problem first.")
+                            return@Button
+                        }
+                        val snapshot = SavedAnalyzerAnswer(
+                            savedAtIso = DateUtilsIst.nowIso(),
+                            request = sanitizedPayload,
+                            safety = safety,
+                            summaryHeadline = safety.headline,
+                            nextStep = if (safety.level == SafetyLevel.STOP_USING) {
+                                "Stop using right away and contact authorised brand service."
+                            } else {
+                                "Online AI analysis server will be connected in Step 2. Your input and safety check are saved on this phone."
+                            }
+                        )
+                        cache.saveLastAnswer(snapshot)
+                        lastSavedAnswer = snapshot
+                        statusMessage = "Online AI server (Step 2) isn't connected yet. Safety check saved offline; your input is kept."
+                        onNotify("Safety check saved offline.")
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (safety.level == SafetyLevel.STOP_USING) BillSafeColors.SignalRed else BillSafeColors.Ink,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                ) {
+                    Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Run safety check & preview request", fontWeight = FontWeight.Bold)
+                }
 
-                    AnalyzerPhase.QUESTIONS -> {
-                        val q = questions.getOrNull(currentQuestionIdx)
-                        if (q != null) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    repeat(questions.size) { idx ->
-                                        Box(
-                                            modifier = Modifier
-                                                .size(if (idx == currentQuestionIdx) 20.dp else 8.dp, 8.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    when {
-                                                        idx < currentQuestionIdx -> BillSafeColors.SignalGreen
-                                                        idx == currentQuestionIdx -> BillSafeColors.Emerald
-                                                        else -> BillSafeColors.EmeraldBorder
-                                                    }
-                                                )
-                                        )
-                                    }
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        "${currentQuestionIdx + 1}/${questions.size}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = BillSafeColors.EmeraldDeep
-                                    )
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    StickerBadge(
-                                        text = if (flowUsesAi) "Gemini" else "Offline",
-                                        background = Color.White,
-                                        contentColor = BillSafeColors.EmeraldDeep
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            phase = AnalyzerPhase.SETUP
-                                            questions = emptyList()
-                                            answers = emptyList()
-                                        },
-                                        modifier = Modifier.size(30.dp)
-                                    ) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Cancel", tint = BillSafeColors.InkMuted, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = productName,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = BillSafeColors.EmeraldDeep
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = q.prompt,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = BillSafeColors.Ink
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                q.options.forEach { option ->
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(Color.White)
-                                            .border(1.dp, BillSafeColors.EmeraldBorder, RoundedCornerShape(12.dp))
-                                            .clickable { selectAnswer(q, option) }
-                                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                                    ) {
-                                        Text(
-                                            text = option,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                            color = BillSafeColors.Ink
-                                        )
-                                    }
-                                }
-                            }
-                            AnimatedVisibility(visible = flowNote != null) {
-                                Text(
-                                    text = flowNote.orEmpty(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = BillSafeColors.InkMuted,
-                                    modifier = Modifier.padding(top = 10.dp)
-                                )
-                            }
+                if (statusMessage != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            statusMessage!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BillSafeColors.WarningText,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { statusMessage = null }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Retry", modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Retry")
                         }
                     }
                 }
             }
         }
 
-        // Learned hints pill card (shows the system is genuinely adapting)
-        if (state.usageProfile.learnedHints.isNotEmpty()) {
+        // Last saved answer with date (offline resilience)
+        lastSavedAnswer?.let { saved ->
             item {
-                SectionCard(
-                    containerColor = BillSafeColors.TintLime,
-                    cornerRadius = 0.dp,
-                    contentPadding = 12.dp,
-                    popShadow = true
-                ) {
+                SignalHeaderCard(cornerRadius = 14.dp, contentPadding = 16.dp) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Insights, contentDescription = null, tint = BillSafeColors.Ink, modifier = Modifier.size(18.dp))
+                        Text("Last saved check", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
                         Text(
-                            "Learned from your habits",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = BillSafeColors.Ink
+                            DateUtilsIst.formatDisplayDate(saved.savedAtIso.take(10)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BillSafeColors.InkMuted
                         )
                     }
                     Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        state.usageProfile.learnedHints.take(5).forEach { hint ->
-                            StickerBadge(
-                                text = hint,
-                                background = Color.White,
-                                contentColor = BillSafeColors.Ink
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Analyzed Products + Personalized Daily Plans
-        if (state.analyzedProducts.isEmpty()) {
-            item {
-                SectionCard(
-                    containerColor = Color.White,
-                    cornerRadius = 0.dp,
-                    contentPadding = 20.dp
-                ) {
                     Text(
-                        "No daily products tracked yet",
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        "${listOf(saved.request.brand, saved.request.model).filter { it.isNotBlank() }.joinToString(" ").ifBlank { saved.request.category }} · ${saved.safety.level.label}",
+                        style = MaterialTheme.typography.titleMedium,
                         color = BillSafeColors.Ink
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Pick an item above like Phone, AC, Bottle, or Shoes. We'll build a personal care plan and alert you when it nears completion (75%, 85%, 95%) — not after it dies.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BillSafeColors.InkMuted
-                    )
+                    Text(saved.nextStep, style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
                 }
-            }
-        } else {
-            item {
-                Text(
-                    "Your daily plans (${state.analyzedProducts.size})",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                    color = BillSafeColors.Ink
-                )
-            }
-            items(state.analyzedProducts, key = { it.id }) { prod ->
-                AnalyzedProductCard(
-                    product = prod,
-                    todayIso = today,
-                    onToggleTask = { taskId -> onToggleTaskToday(prod.id, taskId) },
-                    onSkipTask = { taskId -> onSkipTaskToday(prod.id, taskId) },
-                    onReanalyze = {
-                        startAnalysis(
-                            targetCategory = prod.categoryLabel,
-                            targetName = prod.productName,
-                            targetBrand = prod.brand.orEmpty(),
-                            targetAge = prod.ageMonths,
-                            reanalyzeId = prod.id
-                        )
-                    },
-                    onDelete = { deleteCandidate = prod }
-                )
             }
         }
     }
 }
 
 @Composable
-private fun AnalyzedProductCard(
-    product: AnalyzedProductRecord,
-    todayIso: String,
-    onToggleTask: (String) -> Unit,
-    onSkipTask: (String) -> Unit,
-    onReanalyze: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val statusBadge = when {
-        product.lifeUsedPercent >= 90 -> Triple("REPLACE SOON", BillSafeColors.PopCoral, Color.White)
-        product.lifeUsedPercent >= 70 -> Triple("NEARING END", BillSafeColors.Ink, Color.White)
-        else -> Triple("HEALTHY", BillSafeColors.SignalGreen, Color.White)
+private fun SafetyBannerCard(safety: SafetyAssessment) {
+    val (bg, border, fg, icon) = when (safety.level) {
+        SafetyLevel.STOP_USING -> Quad(
+            BillSafeColors.SignalRedSoft,
+            BillSafeColors.SignalRedBorder,
+            BillSafeColors.SignalRed,
+            Icons.Rounded.WarningAmber
+        )
+        SafetyLevel.GET_IT_CHECKED -> Quad(
+            BillSafeColors.WarningRow,
+            BillSafeColors.WarningBorder,
+            BillSafeColors.WarningText,
+            Icons.Rounded.WarningAmber
+        )
+        SafetyLevel.NO_WARNING_REPORTED -> Quad(
+            BillSafeColors.EmeraldSoft,
+            BillSafeColors.EmeraldBorder,
+            BillSafeColors.Emerald,
+            Icons.Rounded.HealthAndSafety
+        )
     }
 
-    SectionCard(
-        containerColor = Color.White,
-        cornerRadius = 0.dp,
-        contentPadding = 16.dp,
-        popShadow = true
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .border(1.5.dp, border, RoundedCornerShape(14.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    StickerBadge(
-                        text = statusBadge.first,
-                        background = statusBadge.second,
-                        contentColor = statusBadge.third
-                    )
-                    if (product.poweredByAi) {
-                        StickerBadge(
-                            text = "GEMINI",
-                            background = BillSafeColors.TintMint,
-                            contentColor = BillSafeColors.Ink
-                        )
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = product.productName,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = BillSafeColors.Ink
-                )
-                Text(
-                    text = buildString {
-                        append(product.categoryLabel)
-                        if (!product.brand.isNullOrBlank()) append(" · ${product.brand}")
-                        append(" · ~${product.estimatedRemainingDays}d left")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BillSafeColors.InkMuted
-                )
-            }
-            Row {
-                IconButton(onClick = onReanalyze, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Re-analyze", tint = BillSafeColors.Ink, modifier = Modifier.size(18.dp))
-                }
-                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = BillSafeColors.InkMuted, modifier = Modifier.size(18.dp))
-                }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
-                "${product.lifeUsedPercent}% life used",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                color = BillSafeColors.Ink
-            )
-            Text(
-                "Est. ${product.estimatedTotalMonths} mo total",
-                style = MaterialTheme.typography.labelSmall,
-                color = BillSafeColors.InkMuted
+                text = safety.level.label.uppercase(),
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                color = fg
             )
         }
-        Spacer(Modifier.height(6.dp))
-        AnimatedLifespanBar(percent = product.lifeUsedPercent, height = 10.dp)
-        Spacer(Modifier.height(8.dp))
         Text(
-            product.confidenceNote,
-            style = MaterialTheme.typography.bodySmall,
-            color = BillSafeColors.InkMuted
+            text = safety.headline,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = BillSafeColors.Ink
         )
-
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "DAILY & CARE PLAN",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = 0.7.sp),
-            color = BillSafeColors.InkMuted
-        )
-        Spacer(Modifier.height(6.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            product.dailyPlan.forEach { task ->
-                val doneToday = todayIso in task.completedDates
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (doneToday) BillSafeColors.TintLime else BillSafeColors.Canvas)
-                        .border(
-                            1.dp,
-                            if (doneToday) BillSafeColors.Ink else BillSafeColors.Line,
-                            RoundedCornerShape(12.dp)
-                        )
-                        .clickable { onToggleTask(task.id) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (doneToday) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = null,
-                        tint = if (doneToday) BillSafeColors.Brand700 else BillSafeColors.InkMuted,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = task.title,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    textDecoration = if (doneToday) TextDecoration.LineThrough else TextDecoration.None
-                                ),
-                                color = BillSafeColors.Ink
-                            )
-                            Text(
-                                text = task.frequency.uppercase(),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.ExtraBold),
-                                color = BillSafeColors.Brand700
-                            )
-                        }
-                        if (task.tip.isNotBlank()) {
-                            Text(
-                                text = task.tip,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = BillSafeColors.InkMuted
-                            )
-                        }
-                    }
-                    if (!doneToday) {
-                        IconButton(
-                            onClick = { onSkipTask(task.id) },
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.FastForward,
-                                contentDescription = "Skip today",
-                                tint = BillSafeColors.InkMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    }
-                }
-            }
+        if (safety.triggeredSigns.isNotEmpty()) {
+            Text(
+                text = "Detected: ${safety.triggeredSigns.joinToString(", ")}",
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = fg
+            )
         }
+        safety.immediateActions.forEach { act ->
+            Text("• $act", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.Ink)
+        }
+        Text(safety.note, style = MaterialTheme.typography.labelSmall, color = BillSafeColors.InkMuted)
     }
 }
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

@@ -15,7 +15,11 @@ const SECTIONS = [
     body: 'Your account is authenticated with Supabase Auth (email and password), your vault metadata is stored in Supabase Postgres, and uploaded bill PDFs and photos are stored privately in Supabase Storage. Every table and Storage bucket enforces owner-only Row Level Security tied to auth.uid(), with server-side storage limits. The web app is served from Cloudflare static hosting.',
   },
   {
-    title: '4. Your Rights: Export & Self-Serve Deletion',
+    title: '4. Android Faulty Product Analyzer (Optional Online Feature)',
+    body: 'Core Android features (Share to BillSafe, Show Proof, Deadline Guard) work offline without sign-in. If you choose to use the online Product Analyzer, only product category, brand, model, age, problem description, up to 3 follow-up answers, faulty part, and optional repair quote or replacement price are sent — previewed before sending. Names, addresses, phone numbers, saved bills, invoice numbers, and serial numbers are never sent, and label scans remove serial/IMEI and contact lines on the device. Requests are routed through our server to Google’s Gemini API (paid tier with Google Search grounding, which does not train on API prompts). Follow-up chat content is not logged; only anonymous daily usage counts are kept to enforce limits. Answers are AI-generated guidance, not a technician’s diagnosis.',
+  },
+  {
+    title: '5. Your Rights: Export & Self-Serve Deletion',
     body: 'You can export your complete vault (JSON + CSV ZIP) or permanently delete your account, Postgres data, and all attached Storage files directly from Settings at any time.',
   },
 ];
@@ -44,7 +48,7 @@ export function PrivacyPage() {
 
         <section className="bento-card-dark p-5 sm:p-6">
           <h2 className="font-display text-base font-extrabold text-ink">
-            5. Grievance &amp; Data Fiduciary Contact
+            6. Grievance &amp; Data Fiduciary Contact
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
             Email us at{' '}

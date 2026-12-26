@@ -85,7 +85,8 @@ fun HomeScreen(
     onOpenGstinTool: () -> Unit,
     onOpenLifespanTool: () -> Unit,
     onOpenComplaintTool: () -> Unit,
-    onOpenGuides: () -> Unit
+    onOpenGuides: () -> Unit,
+    onOpenAnalyzer: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val today = remember { LocalDate.now(ZoneId.systemDefault()).toString() }
@@ -194,6 +195,15 @@ fun HomeScreen(
                         )
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "Faulty product? Check safety & warranty before paying for repair →",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = BillSafeColors.Emerald,
+                    modifier = Modifier
+                        .clickable(onClick = onOpenAnalyzer)
+                        .padding(vertical = 4.dp)
+                )
             }
         }
 
