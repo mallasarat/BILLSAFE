@@ -1,12 +1,15 @@
 package `in`.billsafe.app.ui.theme
 
+import android.provider.Settings
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -16,27 +19,24 @@ import androidx.compose.ui.unit.sp
 import `in`.billsafe.app.R
 
 /**
- * BillSafe Design Tokens — Light Glass (Butter Yellow & Light Green)
- * Mirrored from packages/core/src/designTokens.ts
+ * BillSafe Design System — calm, warm, proof-first.
  *
- *   canvas         #FFFBEA  (page background)
- *   glow-yellow    #FFF1A8  (soft glow, top left)
- *   glow-green     #D5F2B8  (soft glow, right side)
- *   primary        #CDEB8B  (main button, selected state)
- *   secondary      #FFF3B8  (secondary button)
- *   header         #EEF7DA  (header tint)
- *   line           #DDE8C8  (dividers and borders)
- *   controlBorder  #6E825B  (interactive control border, 4.04:1 on Canvas — WCAG 1.4.11)
- *   ink            #233029  (text, dark button)
- *   ink-muted      #45544B  (secondary text)
+ * Palette:
+ *   canvas         #FFFBEA
+ *   surface        #FFFFFF
+ *   primary        #CDEB8B  (ink #233029 text — 10.4:1 contrast)
+ *   secondary      #FFF3B8  (soft yellow; ink #233029 text — 12.3:1 contrast)
+ *   ink            #233029
+ *   muted          #45544B
  *
- * Status colors stay distinct from the theme and are always paired with text:
+ * Status colors are separate from chrome and ALWAYS paired with an icon + label:
  *   active / ok    #006644 on #DCFAF0
- *   warning / soon #8A4B00 on #FFF2CC / #FFF9E6
- *   error / ended  #B3261E on #FCE8EA
+ *   ending soon    #8A4B00 on #FFF2CC
+ *   ended / overdue#B3261E on #FCE8EA
+ *   needs details  #45544B on #F0F2E9
  */
 object BillSafeColors {
-    // Core Light Glass palette
+    // Core palette
     val Canvas = Color(0xFFFFFBEA)
     val GlowYellow = Color(0xFFFFF1A8)
     val GlowGreen = Color(0xFFD5F2B8)
@@ -44,65 +44,73 @@ object BillSafeColors {
     val PrimaryHover = Color(0xFFC1E278)
     val Secondary = Color(0xFFFFF3B8)
     val Header = Color(0xFFEEF7DA)
-    val LineSoft = Color(0xFFDDE8C8)
+    val LineSoft = Color(0xFFE5E9D6)
     val ControlBorder = Color(0xFF6E825B)
     val LineStrong = ControlBorder
     val Ink = Color(0xFF233029)
     val InkSoft = Color(0xFF2F3E35)
     val InkMuted = Color(0xFF45544B)
     val InkSubtle = Color(0xFF45544B)
-    val Line = Ink
+    val Line = LineSoft
 
-    // Translucent surfaces (no heavy per-item blur on lists for smooth mid-range scrolling)
+    // Surfaces (white cards on warm canvas; zero heavy list blur)
     val Surface = Color(0xFFFFFFFF)
-    val GlassSurface = Color.White.copy(alpha = 0.62f)
-    val HeaderGlass = Header.copy(alpha = 0.84f)
-    val BottomBarGlass = Color.White.copy(alpha = 0.96f)
-    val ListSurface = Color.White.copy(alpha = 0.92f)
-    val SurfaceMuted = Color(0xFFF5F7E8)
+    val GlassSurface = Color(0xFFFFFFFF)
+    val HeaderGlass = Color(0xF5FFFBEA)
+    val BottomBarGlass = Color(0xFAFFFFFF)
+    val ListSurface = Color(0xFFFFFFFF)
+    val SurfaceMuted = Color(0xFFF3F5EA)
 
-    // Light header compatibility tokens (never white-on-light!)
+    // Shadow tints (soft warm depth)
+    val ShadowAmbient = Color(0x14233029)
+    val ShadowSpot = Color(0x12233029)
+
+    // Header / compatibility tokens
     val HeaderText = Ink
     val HeaderMuted = InkMuted
     val HeaderRule = LineSoft
     val SecondaryText = Ink
     val SecondaryTint = Secondary
 
-    // Compatibility tokens mapped cleanly to Light Glass
     val SignalCyan = Ink
     val SignalBlue = Primary
     val SignalMint = Color(0xFF006644)
     val SignalGreenRaw = Color(0xFF006644)
 
-    // Status: Active / OK (distinct from theme)
+    // Status: Active / OK
     val Emerald = Color(0xFF006644)
-    val EmeraldDeep = Color(0xFF005E22)
+    val EmeraldDeep = Color(0xFF005237)
     val EmeraldSoft = Color(0xFFDCFAF0)
-    val EmeraldBorder = Color(0xFF78B9A0)
+    val EmeraldBorder = Color(0xFF8EC5AF)
     val EmeraldMint = Primary
 
     val SignalGreen = Emerald
     val SignalGreenSoft = EmeraldSoft
 
-    // Status: Error / Ended (#B3261E per spec)
+    // Status: Ended / Overdue
     val SignalRed = Color(0xFFB3261E)
     val SignalRedSoft = Color(0xFFFCE8EA)
-    val SignalRedBorder = Color(0xFFD98A86)
+    val SignalRedBorder = Color(0xFFDF9B97)
 
-    // Status: Warning / Soon / Day-300 Cutoff
+    // Status: Ending soon / Attention
     val WarningText = Color(0xFF8A4B00)
     val WarningSoft = Color(0xFFFFF2CC)
     val WarningRow = Color(0xFFFFF9E6)
-    val WarningBorder = Color(0xFFC49D3D)
+    val WarningBorder = Color(0xFFC9A64D)
 
-    // Splash / overlay / scanner utility colors
+    // Status: Needs details / Unknown
+    val UnknownText = InkMuted
+    val UnknownSoft = Color(0xFFF0F2E9)
+    val UnknownBorder = Color(0xFFB9C2AE)
+
+    // Overlay / scanner utility colors
     val ScrimDark = Color(0x52233029)
     val ScrimStrong = Color(0x99233029)
     val ScanGlow = Color(0x70CDEB8B)
     val ScanBeam = Color(0xA0FFF3B8)
     val DarkChipMuted = Color(0xFFE5EAE0)
 
-    // Legacy compatibility aliases
+    // Legacy compatibility aliases (kept until Stage 2 & 3 migrate remaining screens)
     val PopLime = Primary
     val PopLimeSoft = Header
     val PopButter = Secondary
@@ -154,12 +162,55 @@ object BillSafeColors {
     val RoseBorder = SignalRedBorder
     val RoseText = SignalRed
 
-    val SlateBg = SurfaceMuted
-    val SlateBorder = LineSoft
-    val SlateText = InkMuted
+    val SlateBg = UnknownSoft
+    val SlateBorder = UnknownBorder
+    val SlateText = UnknownText
 
     val DarkBorder = LineSoft
     val DarkSubtleFill = Header
+}
+
+/** Strict 8dp spacing grid. */
+object BillSafeSpacing {
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 16.dp
+    val lg = 24.dp
+    val xl = 32.dp
+}
+
+/** Unified corner radii (20dp card radius per spec). */
+object BillSafeRadius {
+    val Card = 20.dp
+    val Control = 14.dp
+    val Thumb = 12.dp
+    val Pill = 999.dp
+}
+
+/** Unified motion durations (respect system reduced-motion setting). */
+object BillSafeMotion {
+    const val PRESS_MS = 100
+    const val SCREEN_MS = 220
+    const val CONFIRM_MS = 320
+}
+
+/**
+ * Reads Android's system animator duration scale so all motion respects
+ * Settings → Accessibility → Remove animations (reduced motion).
+ */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        val scale = runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            )
+        }.getOrDefault(1f)
+        scale == 0f
+    }
 }
 
 val SpaceGroteskFontFamily = FontFamily(
@@ -175,7 +226,7 @@ val NotoSansFontFamily = FontFamily(
     Font(R.font.noto_sans_bold, weight = FontWeight.Bold)
 )
 
-private val LightGlassColorScheme = lightColorScheme(
+private val BillSafeColorScheme = lightColorScheme(
     primary = BillSafeColors.Primary,
     onPrimary = BillSafeColors.Ink,
     primaryContainer = BillSafeColors.Header,
@@ -190,7 +241,7 @@ private val LightGlassColorScheme = lightColorScheme(
     onTertiaryContainer = BillSafeColors.WarningText,
     background = BillSafeColors.Canvas,
     onBackground = BillSafeColors.Ink,
-    surface = BillSafeColors.ListSurface,
+    surface = BillSafeColors.Surface,
     onSurface = BillSafeColors.Ink,
     surfaceVariant = BillSafeColors.SurfaceMuted,
     onSurfaceVariant = BillSafeColors.InkMuted,
@@ -202,27 +253,32 @@ private val LightGlassColorScheme = lightColorScheme(
     onErrorContainer = BillSafeColors.SignalRed
 )
 
-private val LightGlassShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(10.dp),
-    large = RoundedCornerShape(14.dp),
-    extraLarge = RoundedCornerShape(16.dp)
+private val BillSafeShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
-private val LightGlassTypography = Typography(
+/**
+ * Exact 28 / 22 / 16 / 14 / 12 type scale:
+ * - Space Grotesk for headings and amounts (tabular numerals)
+ * - Noto Sans for body, labels, controls, and Indic script fallback
+ */
+private val BillSafeTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = SpaceGroteskFontFamily,
-        fontSize = 32.sp,
-        lineHeight = 36.sp,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.8).sp,
+        letterSpacing = (-0.5).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
         fontFamily = SpaceGroteskFontFamily,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.5).sp,
         fontFeatureSettings = "tnum"
@@ -237,23 +293,31 @@ private val LightGlassTypography = Typography(
     ),
     titleLarge = TextStyle(
         fontFamily = SpaceGroteskFontFamily,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.2).sp
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.1).sp,
+        fontFeatureSettings = "tnum"
     ),
     titleMedium = TextStyle(
         fontFamily = NotoSansFontFamily,
-        fontSize = 15.sp,
+        fontSize = 16.sp,
         lineHeight = 22.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.sp
     ),
     titleSmall = TextStyle(
         fontFamily = NotoSansFontFamily,
-        fontSize = 13.5.sp,
-        lineHeight = 18.sp,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = NotoSansFontFamily,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Normal,
         letterSpacing = 0.sp
     ),
     bodyMedium = TextStyle(
@@ -266,32 +330,39 @@ private val LightGlassTypography = Typography(
     bodySmall = TextStyle(
         fontFamily = NotoSansFontFamily,
         fontSize = 12.sp,
-        lineHeight = 18.sp,
+        lineHeight = 16.sp,
         fontWeight = FontWeight.Normal,
+        letterSpacing = 0.sp
+    ),
+    labelLarge = TextStyle(
+        fontFamily = NotoSansFontFamily,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.sp
     ),
     labelMedium = TextStyle(
         fontFamily = NotoSansFontFamily,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         lineHeight = 16.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.7.sp
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.2.sp
     ),
     labelSmall = TextStyle(
         fontFamily = NotoSansFontFamily,
-        fontSize = 10.sp,
-        lineHeight = 14.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.6.sp
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.1.sp
     )
 )
 
 @Composable
 fun BillSafeTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = LightGlassColorScheme,
-        typography = LightGlassTypography,
-        shapes = LightGlassShapes,
+        colorScheme = BillSafeColorScheme,
+        typography = BillSafeTypography,
+        shapes = BillSafeShapes,
         content = content
     )
 }

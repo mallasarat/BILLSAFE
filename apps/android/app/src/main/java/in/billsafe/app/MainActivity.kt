@@ -15,32 +15,24 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -59,7 +51,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -75,11 +66,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -93,9 +85,6 @@ import `in`.billsafe.app.ui.BillSafeViewModel
 import `in`.billsafe.app.ui.IncomingSharePayload
 import `in`.billsafe.app.ui.components.BillSafeMark
 import `in`.billsafe.app.ui.components.GlassGlowBackdrop
-import `in`.billsafe.app.ui.components.StickerBadge
-import `in`.billsafe.app.ui.components.SwissSplashOverlay
-import `in`.billsafe.app.ui.components.hardOffsetShadow
 import `in`.billsafe.app.ui.navigation.BOTTOM_NAV_ITEMS
 import `in`.billsafe.app.ui.navigation.BillSafeRoutes
 import `in`.billsafe.app.ui.navigation.BottomNavItem
@@ -108,15 +97,16 @@ import `in`.billsafe.app.ui.screens.ComplaintToolScreen
 import `in`.billsafe.app.ui.screens.GstinToolScreen
 import `in`.billsafe.app.ui.screens.HomeScreen
 import `in`.billsafe.app.ui.screens.LifespanToolScreen
-import `in`.billsafe.app.ui.screens.LoginScreen
 import `in`.billsafe.app.ui.screens.PrivacyScreen
 import `in`.billsafe.app.ui.screens.SettingsScreen
 import `in`.billsafe.app.ui.screens.ShowProofScreen
 import `in`.billsafe.app.ui.screens.SomethingBrokeScreen
 import `in`.billsafe.app.ui.screens.VaultScreen
 import `in`.billsafe.app.ui.theme.BillSafeColors
+import `in`.billsafe.app.ui.theme.BillSafeMotion
+import `in`.billsafe.app.ui.theme.BillSafeRadius
 import `in`.billsafe.app.ui.theme.BillSafeTheme
-import kotlinx.coroutines.delay
+import `in`.billsafe.app.ui.theme.rememberReducedMotion
 
 class MainActivity : ComponentActivity() {
     private val viewModel: BillSafeViewModel by viewModels()
@@ -251,22 +241,14 @@ private fun BillSafeRootApp(
     val toastEvent by viewModel.toastEvent.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    var showSplash by remember { mutableStateOf(sharedPayload == null) }
+    val reducedMotion = rememberReducedMotion()
 
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
     val showBottomChrome = BOTTOM_NAV_ITEMS.any { it.route == currentRoute }
 
-    LaunchedEffect(showSplash) {
-        if (showSplash) {
-            delay(1850)
-            showSplash = false
-        }
-    }
-
     LaunchedEffect(sharedPayload) {
         if (sharedPayload != null && currentRoute != BillSafeRoutes.ADD) {
-            showSplash = false
             navController.navigate(BillSafeRoutes.ADD) { launchSingleTop = true }
         }
     }
@@ -310,18 +292,12 @@ private fun BillSafeRootApp(
                     Column(modifier = Modifier.fillMaxWidth().background(BillSafeColors.HeaderGlass)) {
                         TopAppBar(
                             title = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { showSplash = true }
-                                ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
                                     BillSafeMark(size = 28.dp)
                                     Spacer(Modifier.width(10.dp))
                                     Text(
-                                        text = "BILLSAFE",
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = 1.2.sp
-                                        ),
+                                        text = "BillSafe",
+                                        style = MaterialTheme.typography.headlineMedium,
                                         color = BillSafeColors.Ink
                                     )
                                 }
@@ -357,7 +333,7 @@ private fun BillSafeRootApp(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(1.dp)
-                                .background(Color.White)
+                                .background(BillSafeColors.LineSoft)
                         )
                     }
                 }
@@ -370,20 +346,21 @@ private fun BillSafeRootApp(
                     Modifier.fillMaxSize()
                 }
             ) {
+                val screenMs = if (reducedMotion) 0 else BillSafeMotion.SCREEN_MS
                 NavHost(
                     navController = navController,
                     startDestination = BillSafeRoutes.HOME,
                     enterTransition = {
-                        fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing))
+                        fadeIn(animationSpec = tween(screenMs, easing = FastOutSlowInEasing))
                     },
                     exitTransition = {
-                        fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
+                        fadeOut(animationSpec = tween(if (reducedMotion) 0 else 140, easing = FastOutSlowInEasing))
                     },
                     popEnterTransition = {
-                        fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing))
+                        fadeIn(animationSpec = tween(screenMs, easing = FastOutSlowInEasing))
                     },
                     popExitTransition = {
-                        fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
+                        fadeOut(animationSpec = tween(if (reducedMotion) 0 else 140, easing = FastOutSlowInEasing))
                     }
                 ) {
                     composable(BillSafeRoutes.HOME) {
@@ -404,10 +381,11 @@ private fun BillSafeRootApp(
                                 viewModel.toggleLocalPushReminders(true)
                             },
                             onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) },
-                            onOpenGstinTool = { navController.navigate(BillSafeRoutes.TOOL_GSTIN) },
-                            onOpenLifespanTool = { navController.navigate(BillSafeRoutes.TOOL_LIFESPAN) },
-                            onOpenComplaintTool = { navController.navigate(BillSafeRoutes.TOOL_COMPLAINT) },
-                            onOpenGuides = { navController.navigate(BillSafeRoutes.GUIDES) }
+                            onShowProof = { id -> navController.navigate(BillSafeRoutes.showProof(id)) },
+                            onSomethingBroke = { id ->
+                                if (id != null) navController.navigate(BillSafeRoutes.somethingBroke(id))
+                                else navController.navigate(BillSafeRoutes.SOMETHING_BROKE)
+                            }
                         )
                     }
 
@@ -435,7 +413,7 @@ private fun BillSafeRootApp(
                                     name, brand, category, seller, invNo, gstin, pDate, amountPaise,
                                     wMonths, serial, notes, source, uri, rot, presets
                                 ) { assetId ->
-                                    if (state.profile.localPushReminders) onRequestNotificationPermission()
+                                    // Notification permission is requested ONLY when the user explicitly turns on a reminder.
                                     navController.navigate(BillSafeRoutes.assetDetail(assetId)) {
                                         popUpTo(BillSafeRoutes.VAULT)
                                     }
@@ -489,6 +467,21 @@ private fun BillSafeRootApp(
                                     rotationDegrees = rot
                                 ) {
                                     navController.popBackStack()
+                                }
+                            }
+                        )
+                    }
+
+                    composable(BillSafeRoutes.CLAIMS) {
+                        SomethingBrokeScreen(
+                            state = state,
+                            onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) },
+                            onCopy = { label, text -> viewModel.copyToClipboard(label, text) },
+                            onBack = {
+                                navController.navigate(BillSafeRoutes.HOME) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
                                 }
                             }
                         )
@@ -639,16 +632,8 @@ private fun BillSafeRootApp(
             )
         }
 
-        // Offline-first: never block Home or Share-to-BillSafe behind a login gate.
-        AnimatedVisibility(
-            visible = showSplash,
-            enter = fadeIn(tween(120)),
-            exit = fadeOut(tween(240, easing = FastOutSlowInEasing))
-        ) {
-            SwissSplashOverlay(onSkip = { showSplash = false })
-        }
-
-        if (!showSplash && !storageIssue.isNullOrBlank()) {
+        // Offline-first: open directly to Home (zero forced splash delay).
+        if (!storageIssue.isNullOrBlank()) {
             AlertDialog(
                 onDismissRequest = viewModel::clearStorageIssue,
                 containerColor = Color.White,
@@ -673,7 +658,7 @@ private fun FloatingBottomDock(
 ) {
     val home = BOTTOM_NAV_ITEMS.first { it.route == BillSafeRoutes.HOME }
     val vault = BOTTOM_NAV_ITEMS.first { it.route == BillSafeRoutes.VAULT }
-    val guides = BOTTOM_NAV_ITEMS.first { it.route == BillSafeRoutes.GUIDES }
+    val claims = BOTTOM_NAV_ITEMS.first { it.route == BillSafeRoutes.CLAIMS }
     val settings = BOTTOM_NAV_ITEMS.first { it.route == BillSafeRoutes.SETTINGS }
     val addSelected = currentRoute == BillSafeRoutes.ADD
 
@@ -687,24 +672,24 @@ private fun FloatingBottomDock(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(Color.White)
+                .background(BillSafeColors.LineSoft)
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
-                .padding(horizontal = 6.dp),
+                .height(72.dp)
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            DockTab(item = home, shortLabel = "Home", selected = currentRoute == home.route, onClick = { onNavigate(home.route) }, modifier = Modifier.weight(1f))
-            DockTab(item = vault, shortLabel = "Bills", selected = currentRoute == vault.route, onClick = { onNavigate(vault.route) }, modifier = Modifier.weight(1f))
+            DockTab(item = home, selected = currentRoute == home.route, onClick = { onNavigate(home.route) }, modifier = Modifier.weight(1f))
+            DockTab(item = vault, selected = currentRoute == vault.route, onClick = { onNavigate(vault.route) }, modifier = Modifier.weight(1f))
             Box(
                 modifier = Modifier
-                    .padding(horizontal = 6.dp)
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .padding(horizontal = 4.dp)
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(BillSafeRadius.Control))
                     .background(if (addSelected) BillSafeColors.Secondary else BillSafeColors.Primary)
-                    .border(1.dp, BillSafeColors.ControlBorder, RoundedCornerShape(10.dp))
+                    .border(1.dp, BillSafeColors.ControlBorder.copy(alpha = 0.45f), RoundedCornerShape(BillSafeRadius.Control))
                     .clickable { onNavigate(BillSafeRoutes.ADD) },
                 contentAlignment = Alignment.Center
             ) {
@@ -712,11 +697,11 @@ private fun FloatingBottomDock(
                     imageVector = if (addSelected) Icons.Rounded.Close else Icons.Rounded.Add,
                     contentDescription = "Add bill",
                     tint = BillSafeColors.Ink,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
-            DockTab(item = guides, shortLabel = "Guides", selected = currentRoute == guides.route, onClick = { onNavigate(guides.route) }, modifier = Modifier.weight(1f))
-            DockTab(item = settings, shortLabel = "Settings", selected = currentRoute == settings.route, onClick = { onNavigate(settings.route) }, modifier = Modifier.weight(1f))
+            DockTab(item = claims, selected = currentRoute == claims.route, onClick = { onNavigate(claims.route) }, modifier = Modifier.weight(1f))
+            DockTab(item = settings, selected = currentRoute == settings.route, onClick = { onNavigate(settings.route) }, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -724,47 +709,47 @@ private fun FloatingBottomDock(
 @Composable
 private fun DockTab(
     item: BottomNavItem,
-    shortLabel: String,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .height(64.dp)
+            .semantics { this.selected = selected }
             .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Box(
             modifier = Modifier
-                .width(44.dp)
-                .height(26.dp)
+                .width(52.dp)
+                .height(30.dp)
                 .then(
                     if (selected) Modifier
-                        .background(BillSafeColors.Primary, RoundedCornerShape(13.dp))
-                        .border(1.dp, BillSafeColors.ControlBorder, RoundedCornerShape(13.dp))
+                        .background(BillSafeColors.Primary, RoundedCornerShape(BillSafeRadius.Pill))
+                        .border(1.dp, BillSafeColors.ControlBorder.copy(alpha = 0.35f), RoundedCornerShape(BillSafeRadius.Pill))
                     else Modifier
                 ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                contentDescription = item.label,
+                imageVector = item.icon,
+                contentDescription = null,
                 tint = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
-            text = shortLabel,
+            text = item.label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = 10.5.sp,
-                letterSpacing = 0.sp
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
             color = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

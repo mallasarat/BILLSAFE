@@ -1,14 +1,9 @@
 package `in`.billsafe.app.ui.navigation
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.AddCircleOutline
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -17,6 +12,7 @@ object BillSafeRoutes {
     const val HOME = "home"
     const val VAULT = "vault"
     const val ADD = "add"
+    const val CLAIMS = "claims"
     const val CAMERA_SCAN = "scan/camera"
     const val SETTINGS = "settings"
 
@@ -44,14 +40,14 @@ object BillSafeRoutes {
 data class BottomNavItem(
     val route: String,
     val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
+    val icon: ImageVector
 )
 
+/** Single rounded Material icon set across the 5-tab bar: Home, Vault, Add, Claims, Settings. */
 val BOTTOM_NAV_ITEMS = listOf(
-    BottomNavItem(BillSafeRoutes.HOME, "Home", Icons.Rounded.Home, Icons.Outlined.Home),
-    BottomNavItem(BillSafeRoutes.VAULT, "Bills", Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
-    BottomNavItem(BillSafeRoutes.ADD, "Add", Icons.Rounded.AddCircle, Icons.Outlined.AddCircleOutline),
-    BottomNavItem(BillSafeRoutes.GUIDES, "Guides", Icons.AutoMirrored.Rounded.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
-    BottomNavItem(BillSafeRoutes.SETTINGS, "Settings", Icons.Rounded.Settings, Icons.Outlined.Settings)
+    BottomNavItem(BillSafeRoutes.HOME, "Home", Icons.Rounded.Home),
+    BottomNavItem(BillSafeRoutes.VAULT, "Vault", Icons.Rounded.Folder),
+    BottomNavItem(BillSafeRoutes.ADD, "Add", Icons.Rounded.Add),
+    BottomNavItem(BillSafeRoutes.CLAIMS, "Claims", Icons.Rounded.Assignment),
+    BottomNavItem(BillSafeRoutes.SETTINGS, "Settings", Icons.Rounded.Settings)
 )
