@@ -619,4 +619,83 @@ class CoreEnginesTest {
             `in`.billsafe.app.data.ProofPdfGenerator.sanitizeProofFileName("LG 1.5T AC", 42L)
         )
     }
+
+    @Test
+    fun deadlineGuardSortsByUrgencyGroupsSameDayAndRespectsSnoozeAndDedupe() {
+        val today = "2026-12-27"
+        val items = listOf(
+            `in`.billsafe.app.core.LifecycleRecord(
+                id = "lc-warranty-later",
+                kind = `in`.billsafe.app.core.LifecycleKind.WARRANTY,
+                title = "AC Warranty",
+                dueDate = "2027-01-10",
+                remindDays = listOf(14, 7, 1)
+            ),
+            `in`.billsafe.app.core.LifecycleRecord(
+                id = "lc-return-today",
+                kind = `in`.billsafe.app.core.LifecycleKind.RETURN_WINDOW,
+                title = "Headphones Return",
+                dueDate = today,
+                remindDays = listOf(7, 3, 1)
+            ),
+            `in`.billsafe.app.core.LifecycleRecord(
+                id = "lc-reply-today",
+                kind = `in`.billsafe.app.core.LifecycleKind.COMPLAINT_REPLY,
+                title = "TV Reply",
+                dueDate = today,
+                remindDays = listOf(7, 3, 1)
+            ),
+            `in`.billsafe.app.core.LifecycleRecord(
+                id = "lc-overdue-reply",
+                kind = `in`.billsafe.app.core.LifecycleKind.COMPLAINT_REPLY,
+                title = "Overdue Washer Reply",
+                dueDate = "2026-12-15",
+                remindDays = listOf(7, 3, 1)
+            ),
+            `in`.billsafe.app.core.LifecycleRecord(
+                id = "lc-snoozed",
+                kind = `in`.billsafe.app.core.LifecycleKind.RETURN_WINDOW,
+                title = "Snoozed Shoe Return",
+                dueDate = today,
+                snoozedUntilDate = "2026-12-28",
+                remindDays = listOf(7, 3, 1)
+            ),
+            `in`.billsafe.app.core.LifecycleRecord(
+                id = "lc-already-notified",
+                kind = `in`.billsafe.app.core.LifecycleKind.WARRANTY,
+                title = "Notified Today",
+                dueDate = today,
+                lastNotifiedDate = today,
+                remindDays = listOf(7, 3, 1)
+            ),
+            `in`.billsafe.app.core.LifecycleRecord(
+                id = "lc-done",
+                kind = `in`.billsafe.app.core.LifecycleKind.RETURN_WINDOW,
+                title = "Already Returned",
+                dueDate = today,
+                doneAtIso = "2026-12-26T10:00:00Z",
+                remindDays = listOf(7, 3, 1)
+            )
+        )
+
+        // Urgency sort puts overdue first, then Return before Reply on same day, hides Done
+        val sorted = `in`.billsafe.app.notifications.DeadlineGuardLogic.sortComingUp(items, today)
+        assertEquals("lc-overdue-reply", sorted.first().id)
+        assertFalse(sorted.any { it.id == "lc-done" })
+
+        // Notification selection skips done, snoozed, and already-notified-today; keeps overdue return/reply
+        val due = `in`.billsafe.app.notifications.DeadlineGuardLogic.selectDueForNotification(items, today)
+        val dueIds = due.map { it.first.id }.toSet()
+        assertTrue("lc-overdue-reply" in dueIds)
+        assertTrue("lc-return-today" in dueIds)
+        assertTrue("lc-reply-today" in dueIds)
+        assertTrue("lc-warranty-later" in dueIds)
+        assertFalse("lc-snoozed" in dueIds)
+        assertFalse("lc-already-notified" in dueIds)
+        assertFalse("lc-done" in dueIds)
+
+        // Same-day grouping bundles both items due on 2026-12-27 together
+        val grouped = `in`.billsafe.app.notifications.DeadlineGuardLogic.groupByDueDate(due)
+        assertEquals(2, grouped[today]?.size)
+    }
 }

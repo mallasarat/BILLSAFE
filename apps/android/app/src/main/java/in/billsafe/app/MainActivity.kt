@@ -399,6 +399,11 @@ private fun BillSafeRootApp(
                                 }
                             },
                             onToggleLifecycle = viewModel::toggleLifecycleDone,
+                            onSnoozeLifecycle = { id -> viewModel.snoozeLifecycle(id, 1L) },
+                            onEnableNotifications = {
+                                onRequestNotificationPermission()
+                                viewModel.toggleLocalPushReminders(true)
+                            },
                             onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) },
                             onOpenGstinTool = { navController.navigate(BillSafeRoutes.TOOL_GSTIN) },
                             onOpenLifespanTool = { navController.navigate(BillSafeRoutes.TOOL_LIFESPAN) },
@@ -549,6 +554,8 @@ private fun BillSafeRootApp(
                             onDelete = { id -> viewModel.deleteAsset(id) { navController.popBackStack() } },
                             onDeleteAttachment = viewModel::deleteAttachment,
                             onToggleLifecycle = viewModel::toggleLifecycleDone,
+                            onAddReturnWindow = viewModel::addReturnWindow,
+                            onSaveComplaint = viewModel::saveComplaint,
                             onOpenAnalyzer = {
                                 navController.navigate(BillSafeRoutes.ANALYZER) {
                                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }

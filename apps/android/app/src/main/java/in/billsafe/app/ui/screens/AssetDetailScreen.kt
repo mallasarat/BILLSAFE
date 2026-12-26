@@ -95,6 +95,8 @@ fun AssetDetailScreen(
     onDelete: (String) -> Unit,
     onDeleteAttachment: (String) -> Unit,
     onToggleLifecycle: (String) -> Unit,
+    onAddReturnWindow: (assetId: String, assetName: String, returnByDate: String) -> Unit = { _, _, _ -> },
+    onSaveComplaint: (assetId: String, ticketNumber: String, contactDate: String, replyDueDate: String, notes: String, defectSummary: String) -> Unit = { _, _, _, _, _, _ -> },
     onOpenAnalyzer: () -> Unit,
     onOpenGuide: (String) -> Unit,
     onOpenAttachment: (localPath: String, mimeType: String) -> Unit,
@@ -109,6 +111,113 @@ fun AssetDetailScreen(
     var repeatFailure by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
+    var showReturnDialog by remember { mutableStateOf(false) }
+    var returnDateInput by remember { mutableStateOf("") }
+    var showComplaintDialog by remember { mutableStateOf(false) }
+    var ticketInput by remember { mutableStateOf("") }
+    var contactDateInput by remember { mutableStateOf("") }
+    var replyDueInput by remember { mutableStateOf("") }
+    var complaintNotesInput by remember { mutableStateOf("") }
+    var defectInput by remember { mutableStateOf("") }
+
+    if (showReturnDialog && asset != null) {
+        AlertDialog(
+            onDismissRequest = { showReturnDialog = false },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(12.dp),
+            title = { Text("Add return window date", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Enter the exact return-by date from your seller (DD-MM-YYYY or YYYY-MM-DD). Sellers' terms differ, so BillSafe never guesses this.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BillSafeColors.InkMuted
+                    )
+                    OutlinedTextField(
+                        value = returnDateInput,
+                        onValueChange = { returnDateInput = it },
+                        label = { Text("Return-by date") },
+                        placeholder = { Text("DD-MM-YYYY") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = DateUtilsIst.normalizeDateInput(returnDateInput) != null,
+                    onClick = {
+                        onAddReturnWindow(asset.id, asset.name, returnDateInput)
+                        returnDateInput = ""
+                        showReturnDialog = false
+                    }
+                ) { Text("Save", color = BillSafeColors.Emerald, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReturnDialog = false }) { Text("Cancel", color = BillSafeColors.Ink) }
+            }
+        )
+    }
+
+    if (showComplaintDialog && asset != null) {
+        AlertDialog(
+            onDismissRequest = { showComplaintDialog = false },
+            containerColor = Color.White,
+            shape = RoundedCornerShape(12.dp),
+            title = { Text("Log complaint & reply date", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = ticketInput,
+                        onValueChange = { ticketInput = it },
+                        label = { Text("Ticket number") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = contactDateInput,
+                        onValueChange = { contactDateInput = it },
+                        label = { Text("Contact date (DD-MM-YYYY)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = replyDueInput,
+                        onValueChange = { replyDueInput = it },
+                        label = { Text("Promised reply date (DD-MM-YYYY)") },
+                        placeholder = { Text("Leave blank if none given") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = defectInput,
+                        onValueChange = { defectInput = it },
+                        label = { Text("Issue summary") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = complaintNotesInput,
+                        onValueChange = { complaintNotesInput = it },
+                        label = { Text("Notes") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSaveComplaint(asset.id, ticketInput, contactDateInput, replyDueInput, complaintNotesInput, defectInput)
+                        showComplaintDialog = false
+                    }
+                ) { Text("Save complaint", color = BillSafeColors.Emerald, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showComplaintDialog = false }) { Text("Cancel", color = BillSafeColors.Ink) }
+            }
+        )
+    }
 
     if (previewImagePath != null) {
         val bmp = remember(previewImagePath) {
@@ -461,6 +570,69 @@ fun AssetDetailScreen(
                                 }
                                 IconButton(onClick = { onDeleteAttachment(att.id) }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Remove file", tint = BillSafeColors.RoseText, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Deadlines & Complaints (user-entered return window, ticket #, contact date, reply date, notes)
+            item {
+                val assetClaims = state.claims.filter { it.assetId == asset.id }
+                SectionCard(cornerRadius = 0.dp) {
+                    Text("Return window & complaints", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                    Text(
+                        "Enter exact dates from your seller or support ticket — never guessed.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BillSafeColors.InkMuted
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { showReturnDialog = true },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Add return date", maxLines = 1) }
+                        OutlinedButton(
+                            onClick = {
+                                val existing = assetClaims.firstOrNull()
+                                ticketInput = existing?.priorTicketId.orEmpty()
+                                contactDateInput = existing?.contactDate.orEmpty()
+                                replyDueInput = existing?.replyDueDate.orEmpty()
+                                complaintNotesInput = existing?.notes.orEmpty()
+                                defectInput = existing?.defectSummary.orEmpty()
+                                showComplaintDialog = true
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) { Text(if (assetClaims.isEmpty()) "Log complaint" else "Edit complaint", maxLines = 1) }
+                    }
+                    if (assetClaims.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        assetClaims.forEach { cl ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(BillSafeColors.SurfaceMuted)
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Ticket: ${cl.priorTicketId?.ifBlank { "—" } ?: "—"}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+                                    color = BillSafeColors.Ink
+                                )
+                                cl.contactDate?.takeIf { it.isNotBlank() }?.let {
+                                    Text("Contacted: ${DateUtilsIst.formatDisplayDate(it)}", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
+                                }
+                                cl.replyDueDate?.takeIf { it.isNotBlank() }?.let {
+                                    Text("Reply due: ${DateUtilsIst.formatDisplayDate(it)}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = BillSafeColors.Emerald)
+                                }
+                                cl.notes.takeIf { it.isNotBlank() }?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall, color = BillSafeColors.Ink)
                                 }
                             }
                         }

@@ -272,6 +272,57 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun snoozeLifecycle(lifecycleId: String, days: Long = 1L) {
+        viewModelScope.launch {
+            val updated = repo.snoozeLifecycle(lifecycleId, days) ?: return@launch
+            showMessage("Snoozed until ${`in`.billsafe.app.core.DateUtilsIst.formatDisplayDate(updated.snoozedUntilDate)}")
+            autoSyncIfSignedIn()
+        }
+    }
+
+    fun addReturnWindow(assetId: String, assetName: String, returnByDate: String) {
+        viewModelScope.launch {
+            val created = repo.addDeadline(
+                assetId = assetId,
+                kind = `in`.billsafe.app.core.LifecycleKind.RETURN_WINDOW,
+                title = "Return window closes — $assetName",
+                dueDate = returnByDate,
+                remindDays = listOf(7, 3, 1)
+            )
+            if (created != null) {
+                showMessage("Return window saved: ${`in`.billsafe.app.core.DateUtilsIst.formatDisplayDate(created.dueDate)}")
+                autoSyncIfSignedIn()
+            } else {
+                showMessage("Please enter a valid date (YYYY-MM-DD or DD-MM-YYYY).")
+            }
+        }
+    }
+
+    fun saveComplaint(
+        assetId: String,
+        ticketNumber: String,
+        contactDate: String,
+        replyDueDate: String,
+        notes: String,
+        defectSummary: String
+    ) {
+        viewModelScope.launch {
+            repo.addOrUpdateComplaint(
+                assetId = assetId,
+                ticketNumber = ticketNumber,
+                contactDate = contactDate,
+                replyDueDate = replyDueDate,
+                notes = notes,
+                defectSummary = defectSummary
+            )
+            showMessage(
+                if (replyDueDate.isNotBlank()) "Complaint saved & reply deadline added to Coming up"
+                else "Complaint saved"
+            )
+            autoSyncIfSignedIn()
+        }
+    }
+
     // ==================== Standalone Product Analyzer ====================
 
     fun saveAnalyzedProduct(record: AnalyzedProductRecord, learnedHint: String? = null) {

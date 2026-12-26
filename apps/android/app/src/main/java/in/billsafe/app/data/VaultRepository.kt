@@ -591,14 +591,15 @@ class VaultRepository(private val context: Context) {
                 lastCompletedAtIso = now,
                 dueDate = nextDue,
                 doneAtIso = null,
-                lastNotifiedDate = null
+                lastNotifiedDate = null,
+                snoozedUntilDate = null
             )
             message = "Done! Next reminder on ${DateUtilsIst.formatDisplayDate(nextDue)}"
         } else if (previous.doneAtIso == null) {
-            updatedItem = previous.copy(lastCompletedAtIso = now, doneAtIso = now)
+            updatedItem = previous.copy(lastCompletedAtIso = now, doneAtIso = now, snoozedUntilDate = null)
             message = "Marked done: ${previous.title}"
         } else {
-            updatedItem = previous.copy(doneAtIso = null, lastNotifiedDate = null)
+            updatedItem = previous.copy(doneAtIso = null, lastNotifiedDate = null, snoozedUntilDate = null)
             message = "Reopened: ${previous.title}"
         }
 
@@ -622,6 +623,161 @@ class VaultRepository(private val context: Context) {
                 }
             )
         )
+    }
+
+    /** Adds or replaces a user-confirmed deadline (e.g., return window or complaint reply date). Never guesses dates. */
+    suspend fun addDeadline(
+        assetId: String?,
+        kind: LifecycleKind,
+        title: String,
+        dueDate: String,
+        remindDays: List<Int> = listOf(14, 7, 3, 1)
+    ): LifecycleRecord? = withContext(Dispatchers.IO) {
+        val normDate = DateUtilsIst.normalizeDateInput(dueDate) ?: return@withContext null
+        val current = _state.value
+        val nowMs = System.currentTimeMillis()
+        val created = LifecycleRecord(
+            id = "lc-${UUID.randomUUID().toString().take(8)}",
+            assetId = assetId,
+            kind = kind,
+            title = title.trim(),
+            dueDate = normDate,
+            remindDays = remindDays,
+            updatedAtMs = nowMs,
+            version = 1L
+        )
+        persist(current.copy(lifecycles = listOf(created) + current.lifecycles))
+        created
+    }
+
+    /** Snoozes an open deadline until `baseDate + days` without losing it. */
+    suspend fun snoozeLifecycle(lifecycleId: String, days: Long = 1L, baseDateIso: String = DateUtilsIst.todayIso()): LifecycleRecord? =
+        withContext(Dispatchers.IO) {
+            val current = _state.value
+            val target = current.lifecycles.firstOrNull { it.id == lifecycleId } ?: return@withContext null
+            val snoozeUntil = DateUtilsIst.addDays(baseDateIso, days.coerceAtLeast(1L))
+            val nowMs = maxOf(System.currentTimeMillis(), target.updatedAtMs + 1L)
+            val updated = target.copy(
+                snoozedUntilDate = snoozeUntil,
+                lastNotifiedDate = baseDateIso,
+                updatedAtMs = nowMs,
+                version = target.version + 1L
+            )
+            persist(current.copy(lifecycles = current.lifecycles.map { if (it.id == lifecycleId) updated else it }))
+            updated
+        }
+
+    /**
+     * Logs or updates a complaint record (ticket #, contact date, notes, optional promised reply date).
+     * When `replyDueDate` is explicitly entered by the user, creates/updates a linked `COMPLAINT_REPLY` deadline.
+     */
+    suspend fun addOrUpdateComplaint(
+        assetId: String,
+        ticketNumber: String?,
+        contactDate: String?,
+        replyDueDate: String?,
+        notes: String,
+        defectSummary: String
+    ): `in`.billsafe.app.core.ClaimRecord = withContext(Dispatchers.IO) {
+        val current = _state.value
+        val asset = current.assets.firstOrNull { it.id == assetId }
+        val nowIso = DateUtilsIst.nowIso()
+        val nowMs = System.currentTimeMillis()
+        val normContact = DateUtilsIst.normalizeDateInput(contactDate)
+        val normReply = DateUtilsIst.normalizeDateInput(replyDueDate)
+        val cleanTicket = ticketNumber?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanNotes = notes.trim()
+        val cleanDefect = defectSummary.trim()
+
+        val existing = current.claims.firstOrNull {
+            it.assetId == assetId && (cleanTicket != null && it.priorTicketId == cleanTicket)
+        } ?: current.claims.firstOrNull { it.assetId == assetId && it.stage != `in`.billsafe.app.core.ClaimStage.RESOLVED }
+
+        val timelineEntry = `in`.billsafe.app.core.ClaimTimelineEntry(
+            date = normContact ?: DateUtilsIst.todayIso(),
+            note = buildString {
+                append(if (existing == null) "Complaint logged" else "Complaint updated")
+                cleanTicket?.let { append(" · Ticket #$it") }
+                normReply?.let { append(" · Reply promised ${DateUtilsIst.formatDisplayDate(it)}") }
+                if (cleanNotes.isNotEmpty()) append(" — $cleanNotes")
+            }
+        )
+
+        val claim = if (existing != null) {
+            existing.copy(
+                priorTicketId = cleanTicket ?: existing.priorTicketId,
+                contactDate = normContact ?: existing.contactDate,
+                replyDueDate = normReply,
+                notes = cleanNotes,
+                defectSummary = cleanDefect.ifEmpty { existing.defectSummary },
+                timeline = existing.timeline + timelineEntry,
+                updatedAtMs = maxOf(nowMs, existing.updatedAtMs + 1L),
+                version = existing.version + 1L
+            )
+        } else {
+            `in`.billsafe.app.core.ClaimRecord(
+                id = "claim-${UUID.randomUUID().toString().take(8)}",
+                assetId = assetId,
+                stage = `in`.billsafe.app.core.ClaimStage.BRAND,
+                defectSummary = cleanDefect,
+                priorTicketId = cleanTicket,
+                contactDate = normContact,
+                replyDueDate = normReply,
+                notes = cleanNotes,
+                timeline = listOf(timelineEntry),
+                createdAtIso = nowIso,
+                updatedAtMs = nowMs,
+                version = 1L
+            )
+        }
+
+        val nextClaims = if (existing != null) {
+            current.claims.map { if (it.id == existing.id) claim else it }
+        } else {
+            listOf(claim) + current.claims
+        }
+
+        // Keep one linked COMPLAINT_REPLY deadline in sync when the user supplies a promised reply date.
+        val nextLifecycles = if (normReply != null) {
+            val label = buildString {
+                append("Complaint reply due")
+                asset?.name?.let { append(" — $it") }
+                cleanTicket?.let { append(" (#$it)") }
+            }
+            val existingLc = current.lifecycles.firstOrNull {
+                it.assetId == assetId && it.kind == LifecycleKind.COMPLAINT_REPLY && it.doneAtIso == null
+            }
+            if (existingLc != null) {
+                current.lifecycles.map {
+                    if (it.id == existingLc.id) {
+                        it.copy(
+                            title = label,
+                            dueDate = normReply,
+                            snoozedUntilDate = null,
+                            lastNotifiedDate = null,
+                            updatedAtMs = maxOf(nowMs, it.updatedAtMs + 1L),
+                            version = it.version + 1L
+                        )
+                    } else it
+                }
+            } else {
+                listOf(
+                    LifecycleRecord(
+                        id = "lc-${UUID.randomUUID().toString().take(8)}",
+                        assetId = assetId,
+                        kind = LifecycleKind.COMPLAINT_REPLY,
+                        title = label,
+                        dueDate = normReply,
+                        remindDays = listOf(7, 3, 1),
+                        updatedAtMs = nowMs,
+                        version = 1L
+                    )
+                ) + current.lifecycles
+            }
+        } else current.lifecycles
+
+        persist(current.copy(claims = nextClaims, lifecycles = nextLifecycles))
+        claim
     }
 
     // ==================== Standalone Product Analyzer Persistence ====================

@@ -1,5 +1,7 @@
 package `in`.billsafe.app.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,17 +31,21 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +58,10 @@ import `in`.billsafe.app.core.DateUtilsIst
 import `in`.billsafe.app.core.MoneyFormat
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.core.WarrantyStatus
+import `in`.billsafe.app.notifications.DeadlineGuardLogic
+import `in`.billsafe.app.notifications.DeadlineReminderWorker
+import java.time.LocalDate
+import java.time.ZoneId
 import `in`.billsafe.app.ui.components.PopButton
 import `in`.billsafe.app.ui.components.SectionCard
 import `in`.billsafe.app.ui.components.SignalHeaderCard
@@ -69,13 +79,19 @@ fun HomeScreen(
     onAddClick: () -> Unit,
     onOpenVault: () -> Unit = {},
     onToggleLifecycle: (String) -> Unit,
+    onSnoozeLifecycle: (String) -> Unit = {},
+    onEnableNotifications: () -> Unit = {},
     onOpenAsset: (String) -> Unit,
     onOpenGstinTool: () -> Unit,
     onOpenLifespanTool: () -> Unit,
     onOpenComplaintTool: () -> Unit,
     onOpenGuides: () -> Unit
 ) {
-    val today = remember { DateUtilsIst.todayIso() }
+    val context = LocalContext.current
+    val today = remember { LocalDate.now(ZoneId.systemDefault()).toString() }
+    val notificationsOff = remember(state.profile.localPushReminders) {
+        !state.profile.localPushReminders || !DeadlineReminderWorker.areNotificationsEnabled(context)
+    }
     val summaries = remember(state.assets, today) {
         state.assets.map { asset ->
             val cutoff = DateUtilsIst.extendedWarrantyCutoffDays(asset.category, asset.brand, asset.warrantyMonths)
@@ -95,8 +111,8 @@ fun HomeScreen(
     val recentAssets = remember(summaries) {
         summaries.sortedByDescending { it.first.createdAtIso }.take(4)
     }
-    val openReminders = remember(state.lifecycles) {
-        state.lifecycles.filter { it.doneAtIso == null }.sortedBy { it.dueDate }.take(5)
+    val openReminders = remember(state.lifecycles, today) {
+        DeadlineGuardLogic.sortComingUp(state.lifecycles, today)
     }
 
     LazyColumn(
@@ -199,15 +215,68 @@ fun HomeScreen(
                 }
             }
         } else {
-            // 01 DUE & UPCOMING — clean hairline rows with left-edge status bar
+            // 01 COMING UP — unified urgency-sorted list (returns, warranties, complaint replies)
             item {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SwissSectionHeader(
                         index = "01",
-                        title = stringResource(R.string.home_section_due),
+                        title = "Coming up",
                         trailing = "${openReminders.size}"
                     )
                     Spacer(Modifier.height(6.dp))
+
+                    if (notificationsOff) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
+                                .background(BillSafeColors.WarningRow, RoundedCornerShape(12.dp))
+                                .border(1.dp, BillSafeColors.WarningBorder, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsOff,
+                                contentDescription = null,
+                                tint = BillSafeColors.WarningText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Deadline alerts are turned off",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = BillSafeColors.WarningText
+                                )
+                                Text(
+                                    text = if (!state.profile.localPushReminders) {
+                                        "Turn on Smart Alerts in Settings to get return, warranty, and complaint reply reminders."
+                                    } else {
+                                        "Allow notifications so BillSafe can remind you before return or warranty dates pass."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BillSafeColors.Ink
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    if (!DeadlineReminderWorker.areNotificationsEnabled(context)) {
+                                        runCatching {
+                                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                            }
+                                            context.startActivity(intent)
+                                        }.onFailure { onEnableNotifications() }
+                                    } else {
+                                        onEnableNotifications()
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text("Enable", fontWeight = FontWeight.Bold, color = BillSafeColors.WarningText)
+                            }
+                        }
+                    }
 
                     if (openReminders.isEmpty()) {
                         Row(
@@ -292,7 +361,7 @@ fun HomeScreen(
                                         Spacer(Modifier.height(4.dp))
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Box(
                                                 modifier = Modifier
@@ -310,6 +379,12 @@ fun HomeScreen(
                                                 )
                                             }
                                             Text(
+                                                text = DeadlineGuardLogic.kindLabel(lc.kind).uppercase(),
+                                                fontSize = 9.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = BillSafeColors.InkMuted
+                                            )
+                                            Text(
                                                 text = DateUtilsIst.formatDisplayDate(lc.dueDate),
                                                 style = MaterialTheme.typography.bodySmall.copy(
                                                     fontFeatureSettings = "tnum"
@@ -317,13 +392,35 @@ fun HomeScreen(
                                                 color = BillSafeColors.InkMuted
                                             )
                                         }
+                                        if (!lc.snoozedUntilDate.isNullOrBlank() && lc.snoozedUntilDate > today) {
+                                            Text(
+                                                text = "Snoozed until ${DateUtilsIst.formatDisplayDate(lc.snoozedUntilDate)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = BillSafeColors.WarningText
+                                            )
+                                        }
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .defaultMinSize(minWidth = 40.dp, minHeight = 48.dp)
+                                            .semantics { contentDescription = "Snooze 1 day" }
+                                            .clickable { onSnoozeLifecycle(lc.id) }
+                                            .padding(horizontal = 6.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Snooze,
+                                            contentDescription = null,
+                                            tint = BillSafeColors.InkSubtle,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 44.dp, minHeight = 48.dp)
                                             .semantics { contentDescription = markDoneDesc }
                                             .clickable { onToggleLifecycle(lc.id) }
-                                            .padding(horizontal = 12.dp),
+                                            .padding(end = 10.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(

@@ -33,7 +33,7 @@ enum class IngestSource { EMAIL, SHARE, UPLOAD, CAMERA }
 enum class AttachmentKind { INVOICE, WARRANTY, SERVICE_BILL, PHOTO }
 
 @Serializable
-enum class LifecycleKind { WARRANTY, EXTENDED_WARRANTY_CUTOFF, MAINTENANCE, CONSUMABLE, INSURANCE }
+enum class LifecycleKind { WARRANTY, EXTENDED_WARRANTY_CUTOFF, RETURN_WINDOW, COMPLAINT_REPLY, MAINTENANCE, CONSUMABLE, INSURANCE }
 
 @Serializable
 data class AssetRecord(
@@ -87,6 +87,7 @@ data class LifecycleRecord(
     val remindDays: List<Int> = listOf(60, 30, 14, 7, 1),
     val doneAtIso: String? = null,
     val lastNotifiedDate: String? = null, // YYYY-MM-DD dedupe guard
+    val snoozedUntilDate: String? = null, // YYYY-MM-DD when user taps Snooze
     val updatedAtMs: Long = 0L,
     val version: Long = 1L
 )
@@ -169,6 +170,9 @@ data class ClaimRecord(
     val tier: String = "free",
     val defectSummary: String = "",
     val priorTicketId: String? = null,
+    val contactDate: String? = null, // YYYY-MM-DD user-entered
+    val replyDueDate: String? = null, // YYYY-MM-DD user-entered promised reply date
+    val notes: String = "",
     val requestedRemedy: ClaimRemedy = ClaimRemedy.REPAIR,
     val timeline: List<ClaimTimelineEntry> = emptyList(),
     val createdAtIso: String,
