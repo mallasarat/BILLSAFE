@@ -91,6 +91,7 @@ fun AssetDetailScreen(
     state: VaultState,
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
+    onShowProof: (String) -> Unit = {},
     onDelete: (String) -> Unit,
     onDeleteAttachment: (String) -> Unit,
     onToggleLifecycle: (String) -> Unit,
@@ -273,6 +274,20 @@ fun AssetDetailScreen(
                         ),
                         color = BillSafeColors.Ink
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { onShowProof(asset.id) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BillSafeColors.Ink,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Show Proof (Counter View & PDF)", fontWeight = FontWeight.Bold)
+                    }
                     Spacer(Modifier.height(12.dp))
                     AnimatedLifespanBar(
                         percent = health.lifespanUsedPercent,

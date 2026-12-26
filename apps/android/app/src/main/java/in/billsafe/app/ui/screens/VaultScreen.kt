@@ -58,7 +58,8 @@ private enum class VaultFilter(val label: String) {
 @Composable
 fun VaultScreen(
     state: VaultState,
-    onOpenAsset: (String) -> Unit
+    onOpenAsset: (String) -> Unit,
+    onShowProof: (String) -> Unit = onOpenAsset
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(VaultFilter.ALL) }
@@ -314,6 +315,17 @@ fun VaultScreen(
                                     color = BillSafeColors.InkSubtle
                                 )
                             }
+                            Text(
+                                text = "SHOW PROOF →",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp,
+                                color = BillSafeColors.EmeraldDeep,
+                                modifier = Modifier
+                                    .clickable { onShowProof(asset.id) }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
                         }
                     }
                     HorizontalDivider(thickness = 1.dp, color = BillSafeColors.LineSoft)

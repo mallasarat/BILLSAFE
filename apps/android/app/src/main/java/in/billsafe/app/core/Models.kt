@@ -190,6 +190,7 @@ data class UserProfile(
     val name: String = "",
     val phone: String = "",
     val email: String = "",
+    val address: String = "",
     val inboundEmailToken: String? = null,
     val emailReminders: Boolean = true,
     val pushReminders: Boolean = false,

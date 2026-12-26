@@ -24,6 +24,9 @@ object BillSafeRoutes {
     const val ASSET_DETAIL = "asset/{assetId}"
     fun assetDetail(assetId: String) = "asset/$assetId"
 
+    const val SHOW_PROOF = "asset/{assetId}/proof"
+    fun showProof(assetId: String) = "asset/$assetId/proof"
+
     const val EDIT_ASSET = "asset/{assetId}/edit"
     fun editAsset(assetId: String) = "asset/$assetId/edit"
 

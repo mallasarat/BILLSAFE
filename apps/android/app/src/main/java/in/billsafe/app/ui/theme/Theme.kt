@@ -57,7 +57,7 @@ object BillSafeColors {
     val Surface = Color(0xFFFFFFFF)
     val GlassSurface = Color.White.copy(alpha = 0.62f)
     val HeaderGlass = Header.copy(alpha = 0.84f)
-    val BottomBarGlass = Color.White.copy(alpha = 0.82f)
+    val BottomBarGlass = Color.White.copy(alpha = 0.96f)
     val ListSurface = Color.White.copy(alpha = 0.92f)
     val SurfaceMuted = Color(0xFFF5F7E8)
 

@@ -567,4 +567,56 @@ class CoreEnginesTest {
         assertEquals(2, `in`.billsafe.app.data.BillOcrEngine.computeSampleSize(4000, 6000, 2000))
         assertEquals(4, `in`.billsafe.app.data.BillOcrEngine.computeSampleSize(8192, 12000, 2000))
     }
+
+    @Test
+    fun proofPdfRowsRespectPrivacyTogglesAndNeverGuessDates() {
+        val asset = AssetRecord(
+            id = "p-1",
+            name = "LG 1.5T AC",
+            brand = "LG",
+            sellerName = "Croma",
+            invoiceNumber = "CRM-101",
+            purchaseDate = null, // missing!
+            warrantyExpiresOn = null, // missing!
+            amountPaise = 38_990_00L,
+            serialNumber = "LG998877",
+            createdAtIso = "2026-10-15T10:00:00Z"
+        )
+        val profile = `in`.billsafe.app.core.UserProfile(
+            name = "Test Buyer",
+            phone = "9876543210",
+            address = "12 MG Road, Bengaluru"
+        )
+
+        val full = `in`.billsafe.app.data.ProofPdfGenerator.buildProofRows(
+            asset,
+            profile,
+            `in`.billsafe.app.data.ProofPrivacyOptions()
+        ).toMap()
+        assertEquals("Not set", full["Purchase date"])
+        assertEquals("Not set", full["Warranty ends"])
+        assertEquals("LG998877", full["Serial / IMEI"])
+        assertTrue(full.containsKey("Price paid"))
+        assertTrue(full.containsKey("Phone number"))
+        assertTrue(full.containsKey("Address"))
+
+        val redacted = `in`.billsafe.app.data.ProofPdfGenerator.buildProofRows(
+            asset,
+            profile,
+            `in`.billsafe.app.data.ProofPrivacyOptions(
+                hideAddress = true,
+                hidePhone = true,
+                hidePrice = true
+            )
+        ).toMap()
+        assertFalse(redacted.containsKey("Price paid"))
+        assertFalse(redacted.containsKey("Phone number"))
+        assertFalse(redacted.containsKey("Address"))
+        assertEquals("LG998877", redacted["Serial / IMEI"])
+
+        assertEquals(
+            "BillSafe_Proof_LG_1_5T_AC_42.pdf",
+            `in`.billsafe.app.data.ProofPdfGenerator.sanitizeProofFileName("LG 1.5T AC", 42L)
+        )
+    }
 }

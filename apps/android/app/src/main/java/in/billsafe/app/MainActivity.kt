@@ -112,6 +112,7 @@ import `in`.billsafe.app.ui.screens.LoginScreen
 import `in`.billsafe.app.ui.screens.PrivacyScreen
 import `in`.billsafe.app.ui.screens.ProductAnalyzerScreen
 import `in`.billsafe.app.ui.screens.SettingsScreen
+import `in`.billsafe.app.ui.screens.ShowProofScreen
 import `in`.billsafe.app.ui.screens.SomethingBrokeScreen
 import `in`.billsafe.app.ui.screens.VaultScreen
 import `in`.billsafe.app.ui.theme.BillSafeColors
@@ -409,7 +410,8 @@ private fun BillSafeRootApp(
                     composable(BillSafeRoutes.VAULT) {
                         VaultScreen(
                             state = state,
-                            onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) }
+                            onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) },
+                            onShowProof = { id -> navController.navigate(BillSafeRoutes.showProof(id)) }
                         )
                     }
 
@@ -543,6 +545,7 @@ private fun BillSafeRootApp(
                             state = state,
                             onBack = { navController.popBackStack() },
                             onEdit = { id -> navController.navigate(BillSafeRoutes.editAsset(id)) },
+                            onShowProof = { id -> navController.navigate(BillSafeRoutes.showProof(id)) },
                             onDelete = { id -> viewModel.deleteAsset(id) { navController.popBackStack() } },
                             onDeleteAttachment = viewModel::deleteAttachment,
                             onToggleLifecycle = viewModel::toggleLifecycleDone,
@@ -556,6 +559,20 @@ private fun BillSafeRootApp(
                             onOpenGuide = { slug -> navController.navigate(BillSafeRoutes.guideDetail(slug)) },
                             onOpenAttachment = { path, mime -> viewModel.openFile(path, mime, context) },
                             onShareAttachment = { path, mime -> viewModel.shareExistingFile(path, mime, context) }
+                        )
+                    }
+
+                    composable(
+                        route = BillSafeRoutes.SHOW_PROOF,
+                        arguments = listOf(navArgument("assetId") { type = NavType.StringType })
+                    ) { entry ->
+                        val assetId = entry.arguments?.getString("assetId").orEmpty()
+                        ShowProofScreen(
+                            assetId = assetId,
+                            state = state,
+                            onBack = { navController.popBackStack() },
+                            onCopy = { label, text -> viewModel.copyToClipboard(label, text) },
+                            onNotify = viewModel::showMessage
                         )
                     }
 
