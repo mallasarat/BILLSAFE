@@ -23,9 +23,10 @@ export function HomePage() {
   const today = getTodayIstIso();
   const inboundAddress = `${profile?.inbound_email_token ?? 'bs-demo'}@${INBOUND_EMAIL_DOMAIN}`;
 
-  const coveredCount = assets.filter(
-    (a) => getWarrantySummary(a.purchase_date, a.warranty_expires_on, today).status !== 'expired'
-  ).length;
+  const coveredCount = assets.filter((a) => {
+    const status = getWarrantySummary(a.purchase_date, a.warranty_expires_on, today).status;
+    return status === 'covered' || status === 'expiring_soon';
+  }).length;
   const allOpenLifecycles = lifecycles
     .filter((l) => !l.done_at)
     .sort((a, b) => a.due_date.localeCompare(b.due_date));
@@ -70,7 +71,7 @@ export function HomePage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="bs-dashboard space-y-6">
       {/* Light Glass Summary Card (blurred, NO nested blur inside) */}
       <section className="bs-glass rounded-2xl p-5 sm:p-6">
         <p className="text-[11px] font-bold uppercase tracking-widest text-ink-muted tabular-nums">
@@ -235,13 +236,17 @@ export function HomePage() {
                     ? 'text-status-error-text'
                     : ws.status === 'expiring_soon'
                     ? 'text-status-warn-text'
-                    : 'text-status-ok-text';
+                    : ws.status === 'covered'
+                    ? 'text-status-ok-text'
+                    : 'text-ink-muted';
                 const statusPrefix =
                   ws.status === 'expired'
                     ? 'Ended'
                     : ws.status === 'expiring_soon'
                     ? 'Ending soon'
-                    : 'Active';
+                    : ws.status === 'covered'
+                    ? 'Active'
+                    : 'Needs details';
                 return (
                   <li key={a.id}>
                     <Link
