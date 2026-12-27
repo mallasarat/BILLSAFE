@@ -19,47 +19,56 @@ import androidx.compose.ui.unit.sp
 import `in`.billsafe.app.R
 
 /**
- * BillSafe Design System — Japanese Minimalism × Swiss International Style
+ * BillSafe Design System — Japanese-Swiss Editorial
  * Mirrored 1:1 from packages/core/src/designTokens.ts.
  *
  * Palette:
- *   Warm Paper      #F4F1EA  (global canvas)
- *   Paper White     #FFFFFF  (cards, sheets, forms)
- *   Ink Charcoal    #292929  (primary text & primary actions)
- *   Stone Beige     #D5C9B9  (supporting accents & dividers)
- *   Warm Grey       #A7A39A  (secondary chrome)
- *   Muted Vermilion #B64B3C  (important alerts & urgent indicators)
- *   Amber           #84550E  (approaching deadlines on #F7F0E1)
+ *   Deep Charcoal     #171614  (primary dark surfaces & typography)
+ *   Warm Paper        #F3F1EB  (global canvas)
+ *   Vermilion Orange  #F4512A  (primary brand accent — used intentionally)
+ *   Vermilion Text    #B83214  (accessible vermilion text on light paper)
+ *   Soft White        #FCFBF8  (cards, sheets, forms)
+ *   Warm Grey         #D9D6CE  (hairline borders & dividers)
+ *   Muted Stone       #8D8981  (decorative muted; #5E5A53 for readable small text)
+ *   Amber             #8A5610  (approaching deadlines on #FAF1DF)
  *
- * Zero green brand/action color. Restrained geometric corners (2dp tags, 4dp controls, 6dp cards).
+ * Strictly zero green brand/action color, zero heavy shadows, zero glassmorphism.
  */
 object BillSafeColors {
-    // Core Japanese-Swiss palette
-    val Canvas = Color(0xFFF4F1EA)
+    // Core Japanese-Swiss Editorial palette
+    val Canvas = Color(0xFFF3F1EB)
     val GlowYellow = Canvas
     val GlowGreen = Canvas
-    val Primary = Color(0xFF292929)
-    val PrimaryHover = Color(0xFF1C1C1C)
-    val Secondary = Color(0xFFEDE8DF)
-    val Stone = Color(0xFFD5C9B9)
-    val WarmGrey = Color(0xFFA7A39A)
-    val Header = Color(0xFFF4F1EA)
-    val LineSoft = Color(0xFFDDD5C9)
-    val ControlBorder = Color(0xFF6F6A62)
-    val LineStrong = WarmGrey
-    val Ink = Color(0xFF292929)
-    val InkSoft = Color(0xFF3A3733)
-    val InkMuted = Color(0xFF5B564F)
-    val InkSubtle = Color(0xFF6F6A62)
+    val Dark = Color(0xFF171614)
+    val DarkElevated = Color(0xFF22201D)
+    val DarkBorder = Color(0xFF35322D)
+    val InkOnDark = Color(0xFFFCFBF8)
+    val MutedOnDark = Color(0xFFB7B2A8)
+
+    val Primary = Color(0xFF171614)
+    val PrimaryHover = Color(0xFF2B2926)
+    val Accent = Color(0xFFF4512A)
+    val AccentHover = Color(0xFFDF411C)
+    val Secondary = Color(0xFFE9E6DE)
+    val Stone = Color(0xFFD9D6CE)
+    val WarmGrey = Color(0xFF8D8981)
+    val Header = Color(0xFFF3F1EB)
+    val LineSoft = Color(0xFFD9D6CE)
+    val ControlBorder = Color(0xFF6E6961)
+    val LineStrong = Color(0xFFB7B2A8)
+    val Ink = Color(0xFF171614)
+    val InkSoft = Color(0xFF2B2926)
+    val InkMuted = Color(0xFF5E5A53)
+    val InkSubtle = Color(0xFF6E6961)
     val Line = LineSoft
 
-    // Flat paper surfaces (no glassmorphism, no heavy shadows)
-    val Surface = Color(0xFFFFFFFF)
-    val GlassSurface = Color(0xFFFFFFFF)
-    val HeaderGlass = Color(0xFFF4F1EA)
-    val BottomBarGlass = Color(0xFFFFFFFF)
-    val ListSurface = Color(0xFFFFFFFF)
-    val SurfaceMuted = Color(0xFFEDE8DF)
+    // Flat Soft White paper surfaces
+    val Surface = Color(0xFFFCFBF8)
+    val GlassSurface = Color(0xFFFCFBF8)
+    val HeaderGlass = Color(0xFFF3F1EB)
+    val BottomBarGlass = Color(0xFFFCFBF8)
+    val ListSurface = Color(0xFFFCFBF8)
+    val SurfaceMuted = Color(0xFFE9E6DE)
 
     val ShadowAmbient = Color(0x00000000)
     val ShadowSpot = Color(0x00000000)
@@ -76,41 +85,41 @@ object BillSafeColors {
     val SignalMint = Ink
     val SignalGreenRaw = Ink
 
-    // Status: Active / Verified (Ink Charcoal on warm stone — zero green)
-    val Emerald = Color(0xFF292929)
-    val EmeraldDeep = Color(0xFF1C1C1C)
-    val EmeraldSoft = Color(0xFFEAE5DC)
-    val EmeraldBorder = Color(0xFFB8AE9F)
-    val EmeraldMint = Color(0xFFD5C9B9)
+    // Status: Active / Verified (Deep Charcoal on soft stone — zero green)
+    val Emerald = Color(0xFF171614)
+    val EmeraldDeep = Color(0xFF171614)
+    val EmeraldSoft = Color(0xFFECEAE3)
+    val EmeraldBorder = Color(0xFFB7B2A8)
+    val EmeraldMint = Color(0xFFD9D6CE)
 
     val SignalGreen = Emerald
     val SignalGreenSoft = EmeraldSoft
 
-    // Status: Alerts / Expired / Overdue (Muted Vermilion)
-    val Vermilion = Color(0xFFB64B3C)
-    val SignalRed = Color(0xFF963A2E)
-    val SignalRedSoft = Color(0xFFF8ECEA)
-    val SignalRedBorder = Color(0xFFD7A79F)
+    // Status: Intentional Accent / Urgent / Expired / Error (Vermilion)
+    val Vermilion = Color(0xFFF4512A)
+    val SignalRed = Color(0xFFB83214)
+    val SignalRedSoft = Color(0xFFFCEBE6)
+    val SignalRedBorder = Color(0xFFE6A796)
 
     // Status: Approaching deadlines (Amber)
-    val WarningText = Color(0xFF84550E)
-    val WarningSoft = Color(0xFFF7F0E1)
-    val WarningRow = Color(0xFFFBF7EE)
-    val WarningBorder = Color(0xFFD4B47A)
+    val WarningText = Color(0xFF8A5610)
+    val WarningSoft = Color(0xFFFAF1DF)
+    val WarningRow = Color(0xFFFBF6EC)
+    val WarningBorder = Color(0xFFD6B77D)
 
     // Status: Needs details / Unknown
     val UnknownText = InkMuted
-    val UnknownSoft = Color(0xFFEDE8DF)
+    val UnknownSoft = Color(0xFFE9E6DE)
     val UnknownBorder = Color(0xFFC5BEB2)
 
     // Overlay / scanner utility colors
-    val ScrimDark = Color(0x52292929)
-    val ScrimStrong = Color(0x99292929)
-    val ScanGlow = Color(0x66B64B3C)
-    val ScanBeam = Color(0x99D5C9B9)
-    val DarkChipMuted = Color(0xFFE5DFD5)
+    val ScrimDark = Color(0x52171614)
+    val ScrimStrong = Color(0x99171614)
+    val ScanGlow = Color(0x66F4512A)
+    val ScanBeam = Color(0x99D9D6CE)
+    val DarkChipMuted = Color(0xFFE6E3DC)
 
-    // Compatibility aliases mapped strictly to Japanese-Swiss palette
+    // Compatibility aliases mapped strictly to Japanese-Swiss Editorial
     val PopLime = Secondary
     val PopLimeSoft = SurfaceMuted
     val PopButter = Secondary
@@ -166,7 +175,6 @@ object BillSafeColors {
     val SlateBorder = UnknownBorder
     val SlateText = UnknownText
 
-    val DarkBorder = LineSoft
     val DarkSubtleFill = SurfaceMuted
 }
 
@@ -179,20 +187,20 @@ object BillSafeSpacing {
     val xl = 32.dp
 }
 
-/** Restrained Swiss geometric radii (2dp tags, 4dp controls, 6dp cards). */
+/** Restrained Swiss geometric radii (3dp tags, 4dp controls, 6dp cards). */
 object BillSafeRadius {
-    val Tag = 2.dp
+    val Tag = 3.dp
     val Control = 4.dp
     val Card = 6.dp
     val Thumb = 4.dp
-    val Pill = 2.dp
+    val Pill = 3.dp
 }
 
-/** Unified calm motion durations (respect system reduced-motion setting). */
+/** Unified calm editorial motion durations (respect system reduced-motion setting). */
 object BillSafeMotion {
-    const val PRESS_MS = 100
-    const val SCREEN_MS = 200
-    const val CONFIRM_MS = 240
+    const val PRESS_MS = 140
+    const val SCREEN_MS = 220
+    const val CONFIRM_MS = 260
 }
 
 /**
@@ -248,14 +256,14 @@ private val BillSafeColorScheme = lightColorScheme(
     onSurfaceVariant = BillSafeColors.InkMuted,
     outline = BillSafeColors.ControlBorder,
     outlineVariant = BillSafeColors.LineSoft,
-    error = BillSafeColors.Vermilion,
+    error = BillSafeColors.SignalRed,
     onError = Color.White,
     errorContainer = BillSafeColors.SignalRedSoft,
     onErrorContainer = BillSafeColors.SignalRed
 )
 
 private val BillSafeShapes = Shapes(
-    extraSmall = RoundedCornerShape(2.dp),
+    extraSmall = RoundedCornerShape(3.dp),
     small = RoundedCornerShape(4.dp),
     medium = RoundedCornerShape(4.dp),
     large = RoundedCornerShape(6.dp),

@@ -279,7 +279,8 @@ fun SwissSectionHeader(
 }
 
 /**
- * BillSafe Brand Mark — Charcoal tile, Warm Paper invoice sheet, Muted Vermilion corner fold.
+ * BillSafe Brand Mark — Iconic folded-ribbon Vermilion "B" on Deep Charcoal tile.
+ * Matches apps/web/public/favicon.svg and apps/web/src/components/BrandMark.tsx 1:1.
  */
 @Composable
 fun BillSafeMark(
@@ -289,47 +290,50 @@ fun BillSafeMark(
 ) {
     Canvas(modifier = modifier.size(size)) {
         val u = this.size.minDimension / 64f
-        val strokeW = (3.8f * u).coerceAtLeast(1.4.dp.toPx())
 
         drawRoundRect(
-            color = BillSafeColors.Ink,
-            topLeft = Offset(2f * u, 2f * u),
-            size = Size(60f * u, 60f * u),
-            cornerRadius = CornerRadius(6f * u, 6f * u)
+            color = BillSafeColors.Dark,
+            topLeft = Offset(1f * u, 1f * u),
+            size = Size(62f * u, 62f * u),
+            cornerRadius = CornerRadius(14f * u, 14f * u)
         )
 
-        val sheet = Path().apply {
-            moveTo(20f * u, 14f * u)
-            lineTo(37f * u, 14f * u)
-            lineTo(46f * u, 23f * u)
-            lineTo(46f * u, 50f * u)
-            lineTo(20f * u, 50f * u)
+        val upperRibbon = Path().apply {
+            moveTo(20.5f * u, 13f * u)
+            lineTo(35.5f * u, 13f * u)
+            cubicTo(41.8f * u, 13f * u, 45.8f * u, 16.4f * u, 45.8f * u, 21.8f * u)
+            cubicTo(45.8f * u, 25.5f * u, 43.7f * u, 28.4f * u, 40.3f * u, 29.8f * u)
+            lineTo(20.5f * u, 38f * u)
             close()
         }
-        drawPath(path = sheet, color = BillSafeColors.Canvas)
+        drawPath(path = upperRibbon, color = BillSafeColors.Vermilion)
 
-        val fold = Path().apply {
-            moveTo(37f * u, 14f * u)
-            lineTo(37f * u, 23f * u)
-            lineTo(46f * u, 23f * u)
+        val lowerRibbon = Path().apply {
+            moveTo(20.5f * u, 29.5f * u)
+            lineTo(40.3f * u, 29.8f * u)
+            cubicTo(44.7f * u, 31.1f * u, 47.4f * u, 34.6f * u, 47.4f * u, 39.4f * u)
+            cubicTo(47.4f * u, 46.3f * u, 42.3f * u, 51f * u, 34.4f * u, 51f * u)
+            lineTo(20.5f * u, 51f * u)
             close()
         }
-        drawPath(path = fold, color = BillSafeColors.Vermilion)
+        drawPath(path = lowerRibbon, color = Color(0xFFD9411D))
 
-        val checkPath = Path().apply {
-            moveTo(26f * u, 35.5f * u)
-            lineTo(30.5f * u, 40f * u)
-            lineTo(40f * u, 29.5f * u)
+        val spine = Path().apply {
+            moveTo(20.5f * u, 13f * u)
+            lineTo(29.8f * u, 22f * u)
+            lineTo(29.8f * u, 51f * u)
+            lineTo(20.5f * u, 51f * u)
+            close()
         }
-        drawPath(
-            path = checkPath,
-            color = BillSafeColors.Ink,
-            style = Stroke(
-                width = strokeW,
-                cap = StrokeCap.Square,
-                join = StrokeJoin.Miter
-            )
-        )
+        drawPath(path = spine, color = BillSafeColors.Vermilion)
+
+        val facet = Path().apply {
+            moveTo(29.8f * u, 22f * u)
+            lineTo(40.3f * u, 29.8f * u)
+            lineTo(29.8f * u, 37.5f * u)
+            close()
+        }
+        drawPath(path = facet, color = Color(0xFFFF967A).copy(alpha = 0.34f))
     }
 }
 

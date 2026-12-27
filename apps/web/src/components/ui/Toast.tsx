@@ -77,7 +77,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 ? 'border-l-vermilion'
                 : toast.tone === 'info'
                   ? 'border-l-stone'
-                  : 'border-l-white';
+                  : 'border-l-vermilion';
 
             return (
               <m.div
@@ -85,10 +85,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 8 }}
-                transition={{ duration: 0.18, ease: BS_EASE }}
-                className={`pointer-events-auto flex max-w-md items-center gap-3 rounded-[4px] border border-ink border-l-4 ${accentClass} bg-ink px-4 py-3 text-sm font-medium text-white`}
+                transition={{ duration: 0.2, ease: BS_EASE }}
+                className={`pointer-events-auto flex max-w-md items-center gap-3 rounded-[4px] border border-dark border-l-4 ${accentClass} bg-dark px-4 py-3 text-sm font-medium text-ink-on-dark`}
               >
-                <Icon className="h-4 w-4 shrink-0 text-stone" />
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${
+                    toast.tone === 'error' ? 'text-vermilion' : 'text-stone'
+                  }`}
+                />
                 <span className="max-w-[260px] sm:max-w-[320px] leading-snug">{toast.message}</span>
                 {toast.actionLabel && toast.onAction && (
                   <button

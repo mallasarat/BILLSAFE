@@ -8,7 +8,7 @@ export function TopProgressBar({ active = false }: { active?: boolean }) {
 
   useEffect(() => {
     setRoutePulse(true);
-    const t = window.setTimeout(() => setRoutePulse(false), 320);
+    const t = window.setTimeout(() => setRoutePulse(false), 300);
     return () => window.clearTimeout(t);
   }, [location.pathname]);
 
@@ -17,7 +17,7 @@ export function TopProgressBar({ active = false }: { active?: boolean }) {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 top-0 z-[90] h-[3px] overflow-hidden"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[90] h-[2px] overflow-hidden"
     >
       <AnimatePresence>
         {show && (
@@ -25,10 +25,10 @@ export function TopProgressBar({ active = false }: { active?: boolean }) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-            className="h-full w-full bg-line"
+            transition={{ duration: 0.14 }}
+            className="h-full w-full bg-line/60"
           >
-            <div className="animate-bs-progress h-full w-full bg-ink" />
+            <div className="animate-bs-progress h-full w-full bg-vermilion" />
           </m.div>
         )}
       </AnimatePresence>

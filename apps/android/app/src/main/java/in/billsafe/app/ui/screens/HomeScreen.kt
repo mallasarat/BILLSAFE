@@ -164,8 +164,8 @@ fun HomeScreen(
                 Spacer(Modifier.height(BillSafeSpacing.lg))
                 PopButton(
                     onClick = onAddClick,
-                    containerColor = BillSafeColors.Primary,
-                    contentColor = BillSafeColors.Ink,
+                    containerColor = BillSafeColors.Vermilion,
+                    contentColor = Color.White,
                     cornerRadius = BillSafeRadius.Control,
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
@@ -173,7 +173,7 @@ fun HomeScreen(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        tint = BillSafeColors.Ink,
+                        tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(BillSafeSpacing.sm))
@@ -235,89 +235,112 @@ fun HomeScreen(
                     WarrantyStatus.UNKNOWN -> "We don't have the warranty date yet."
                 }
 
-                DarkHeroCard(
-                    cornerRadius = BillSafeRadius.Card,
-                    contentPadding = 20.dp
+                androidx.compose.material3.Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(BillSafeRadius.Card),
+                    colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = BillSafeColors.Dark),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, BillSafeColors.Dark),
+                    elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = eyebrow,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = BillSafeColors.InkMuted
-                        )
-                        WarrantyBadge(status = ws.status, label = badgeLabel)
-                    }
-                    Spacer(Modifier.height(BillSafeSpacing.md))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenAsset(asset.id) },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        BillThumbnail(
-                            localPath = firstAtt?.localPath,
-                            mimeType = firstAtt?.mimeType,
-                            size = 56.dp
-                        )
-                        Spacer(Modifier.width(BillSafeSpacing.md))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = asset.name,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = BillSafeColors.Ink,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = detailLine,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = BillSafeColors.InkMuted
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(BillSafeSpacing.md))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(BillSafeSpacing.sm)
-                    ) {
-                        PopButton(
-                            onClick = { onShowProof(asset.id) },
-                            containerColor = BillSafeColors.Primary,
-                            contentColor = BillSafeColors.Ink,
-                            cornerRadius = BillSafeRadius.Control,
-                            modifier = Modifier.weight(1f)
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Description,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.home_show_proof),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .background(
+                                            if (ws.status == WarrantyStatus.EXPIRED || ws.status == WarrantyStatus.EXPIRING_SOON)
+                                                BillSafeColors.Vermilion
+                                            else BillSafeColors.MutedOnDark,
+                                            androidx.compose.foundation.shape.CircleShape
+                                        )
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = eyebrow.uppercase(),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = BillSafeColors.MutedOnDark
+                                )
+                            }
+                            WarrantyBadge(status = ws.status, label = badgeLabel)
                         }
-                        PopButton(
-                            onClick = { onSomethingBroke(asset.id) },
-                            containerColor = BillSafeColors.Secondary,
-                            contentColor = BillSafeColors.Ink,
-                            cornerRadius = BillSafeRadius.Control,
-                            modifier = Modifier.weight(1f)
+                        Spacer(Modifier.height(BillSafeSpacing.md))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenAsset(asset.id) },
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = stringResource(R.string.something_broke),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            BillThumbnail(
+                                localPath = firstAtt?.localPath,
+                                mimeType = firstAtt?.mimeType,
+                                size = 56.dp
                             )
+                            Spacer(Modifier.width(BillSafeSpacing.md))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = asset.name,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = BillSafeColors.InkOnDark,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = detailLine,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = BillSafeColors.MutedOnDark
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(BillSafeSpacing.md))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(BillSafeSpacing.sm)
+                        ) {
+                            PopButton(
+                                onClick = { onShowProof(asset.id) },
+                                containerColor = BillSafeColors.Vermilion,
+                                contentColor = Color.White,
+                                cornerRadius = BillSafeRadius.Control,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Description,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.home_show_proof),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            PopButton(
+                                onClick = { onSomethingBroke(asset.id) },
+                                containerColor = BillSafeColors.DarkElevated,
+                                contentColor = BillSafeColors.InkOnDark,
+                                cornerRadius = BillSafeRadius.Control,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(1.dp, BillSafeColors.DarkBorder, RoundedCornerShape(BillSafeRadius.Control))
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.something_broke),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = BillSafeColors.InkOnDark,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

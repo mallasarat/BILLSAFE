@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { PackageOpen, Plus, Search, X } from 'lucide-react';
+import { ArrowUpDown, PackageOpen, Plus, Search, X } from 'lucide-react';
 import {
   ASSET_BENCHMARKS,
   assessClaimReadiness,
   calculateAssetHealth,
+  formatDisplayDate,
   formatInrFromPaise,
   getTodayIso,
   getWarrantySummary,
@@ -12,14 +13,16 @@ import {
 import { useBillSafe } from '../lib/store';
 import { ReadinessBadge, WarrantyBadge } from '../components/Badges';
 import { CategoryIcon } from '../components/CategoryIcon';
-import { ScaleBar, SlidingPillGroup, StaggerItem } from '../components/ui/MotionPrimitives';
+import { SlidingPillGroup } from '../components/ui/MotionPrimitives';
 
 type FilterChip = 'all' | 'covered' | 'expiring' | 'expired' | 'needs_review';
+type SortKey = 'date_desc' | 'date_asc' | 'amount_desc' | 'name_asc';
 
 export function VaultPage() {
   const { assets, attachments, profile } = useBillSafe();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterChip>('all');
+  const [sortBy, setSortBy] = useState<SortKey>('date_desc');
   const today = getTodayIso(new Date(), profile?.timezone);
 
   const enriched = useMemo(
@@ -60,7 +63,7 @@ export function VaultPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return enriched.filter(({ asset, ws, readiness }) => {
+    const list = enriched.filter(({ asset, ws, readiness }) => {
       if (filter === 'covered' && ws.status !== 'covered') return false;
       if (filter === 'expiring' && ws.status !== 'expiring_soon') return false;
       if (filter === 'expired' && ws.status !== 'expired') return false;
@@ -75,7 +78,20 @@ export function VaultPage() {
         (asset.serial_number ?? '').toLowerCase().includes(q)
       );
     });
-  }, [enriched, query, filter]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'date_asc') {
+        return (a.asset.purchase_date ?? '').localeCompare(b.asset.purchase_date ?? '');
+      }
+      if (sortBy === 'amount_desc') {
+        return b.asset.amount_paise - a.asset.amount_paise;
+      }
+      if (sortBy === 'name_asc') {
+        return a.asset.name.localeCompare(b.asset.name);
+      }
+      return (b.asset.purchase_date ?? '').localeCompare(a.asset.purchase_date ?? '');
+    });
+  }, [enriched, query, filter, sortBy]);
 
   const filterItems: ReadonlyArray<{ value: FilterChip; label: string; count: number }> = [
     { value: 'all', label: 'All', count: counts.all },
@@ -97,32 +113,48 @@ export function VaultPage() {
             Search across product, brand, seller, invoice number, and serial.
           </p>
         </div>
-        <Link to="/app/add" className="bs-btn-primary shrink-0">
-          <Plus className="h-4 w-4" strokeWidth={2} /> Add bill
+        <Link to="/app/add" className="bs-btn-accent shrink-0">
+          <Plus className="h-4 w-4" strokeWidth={2.2} /> Add bill
         </Link>
       </div>
 
-      {/* Search & Segmented Filter Bar */}
+      {/* Search, Sort & Segmented Filter Bar */}
       <div className="space-y-3">
-        <div className="relative">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-subtle" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search LG AC, MacBook, invoice #, serial…"
-            className="bs-input !pl-10 !pr-9"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-subtle hover:text-ink"
+        <div className="flex flex-col sm:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-subtle" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search LG AC, MacBook, invoice #, serial…"
+              className="bs-input !pl-10 !pr-9"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-subtle hover:text-ink"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <label className="relative inline-flex items-center shrink-0">
+            <ArrowUpDown className="pointer-events-none absolute left-3 h-3.5 w-3.5 text-ink-muted" />
+            <span className="sr-only">Sort bills</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              className="bs-input !pl-9 !pr-8 !text-xs font-semibold sm:w-44"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
+              <option value="date_desc">Newest first</option>
+              <option value="date_asc">Oldest first</option>
+              <option value="amount_desc">Highest amount</option>
+              <option value="name_asc">Name (A–Z)</option>
+            </select>
+          </label>
         </div>
 
         <div className="overflow-x-auto no-scrollbar">
@@ -157,73 +189,113 @@ export function VaultPage() {
                 Reset filters
               </button>
             )}
-            <Link to="/app/add" className="bs-btn-primary !text-xs !py-2">
+            <Link to="/app/add" className="bs-btn-accent !text-xs !py-2">
               <Plus className="h-3.5 w-3.5" /> Add bill
             </Link>
           </div>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {filtered.map(({ asset, ws, health, readiness }, idx) => (
-            <StaggerItem key={asset.id} index={idx}>
+        <>
+          {/* Desktop Swiss Data Table (Moodboard Bill Vault) */}
+          <div className="hidden md:block rounded-[6px] border border-line bg-surface overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-ink bg-surface-subtle">
+                  <th className="py-3 pl-5 pr-3 bs-eyebrow whitespace-nowrap">Date</th>
+                  <th className="py-3 px-3 bs-eyebrow">Item</th>
+                  <th className="py-3 px-3 bs-eyebrow">Category</th>
+                  <th className="py-3 px-3 bs-eyebrow text-right whitespace-nowrap">Amount</th>
+                  <th className="py-3 px-3 bs-eyebrow whitespace-nowrap">Warranty</th>
+                  <th className="py-3 pl-3 pr-5 bs-eyebrow text-right whitespace-nowrap">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {filtered.map(({ asset, ws, readiness }) => (
+                  <tr
+                    key={asset.id}
+                    className="group hover:bg-surface-subtle transition-colors"
+                  >
+                    <td className="py-4 pl-5 pr-3 font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap align-middle">
+                      {asset.purchase_date ? formatDisplayDate(asset.purchase_date) : '—'}
+                    </td>
+                    <td className="py-4 px-3 align-middle max-w-[280px]">
+                      <Link
+                        to={`/app/assets/${asset.id}`}
+                        className="flex items-center gap-3 group-hover:underline underline-offset-4"
+                      >
+                        <CategoryIcon category={asset.category} size="sm" />
+                        <div className="min-w-0">
+                          <div className="font-display text-[14px] font-semibold text-ink truncate">
+                            {asset.name}
+                          </div>
+                          <div className="text-[11.5px] text-ink-muted truncate">
+                            {asset.seller_name ?? 'Unknown seller'}
+                            {asset.invoice_number ? ` · #${asset.invoice_number}` : ''}
+                          </div>
+                        </div>
+                      </Link>
+                    </td>
+                    <td className="py-4 px-3 text-xs text-ink-muted whitespace-nowrap align-middle">
+                      {ASSET_BENCHMARKS[asset.category]?.label ?? asset.category}
+                    </td>
+                    <td className="py-4 px-3 text-right font-display text-[14px] font-semibold text-ink tabular-nums whitespace-nowrap align-middle">
+                      {formatInrFromPaise(asset.amount_paise)}
+                    </td>
+                    <td className="py-4 px-3 font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap align-middle">
+                      {asset.warranty_expires_on ? formatDisplayDate(asset.warranty_expires_on) : 'Not set'}
+                    </td>
+                    <td className="py-4 pl-3 pr-5 text-right whitespace-nowrap align-middle">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <WarrantyBadge status={ws.status} label={ws.label} />
+                        {readiness.status !== 'ready' && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-status-warn-text" title="Needs review" />
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Editorial List Rows */}
+          <div className="md:hidden bg-surface border border-line rounded-[6px] divide-y divide-line overflow-hidden">
+            {filtered.map(({ asset, ws, health, readiness }) => (
               <Link
+                key={asset.id}
                 to={`/app/assets/${asset.id}`}
-                className="group bento-card bento-interactive block p-5 h-full"
+                className="block p-4 hover:bg-surface-subtle transition-colors"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
-                    <CategoryIcon category={asset.category} size="md" />
+                    <CategoryIcon category={asset.category} size="sm" />
                     <div className="min-w-0">
-                      <div className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-ink-subtle truncate">
-                        {ASSET_BENCHMARKS[asset.category]?.label ?? asset.category} · {asset.ingest_source}
-                      </div>
-                      <h2 className="mt-0.5 font-display text-[15.5px] font-semibold text-ink truncate group-hover:underline underline-offset-4">
+                      <div className="font-display text-[14.5px] font-semibold text-ink truncate">
                         {asset.name}
-                      </h2>
+                      </div>
                       <p className="mt-0.5 text-xs text-ink-muted truncate">
                         {asset.seller_name ?? 'Unknown seller'}
-                        {asset.invoice_number ? ` · #${asset.invoice_number}` : ''}
+                        {asset.purchase_date ? ` · ${formatDisplayDate(asset.purchase_date)}` : ''}
                       </p>
                     </div>
                   </div>
+                  <span className="font-display text-sm font-semibold text-ink tabular-nums shrink-0">
+                    {formatInrFromPaise(asset.amount_paise)}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pl-12">
                   <WarrantyBadge status={ws.status} label={ws.label} />
-                </div>
-
-                <div className="mt-4">
-                  <ScaleBar
-                    percent={health.lifespanUsedPercent}
-                    heightClass="h-1"
-                    delay={Math.min(idx * 0.03, 0.15)}
-                    colorClass={
-                      health.healthBand === 'past_expected'
-                        ? 'bg-vermilion'
-                        : health.healthBand === 'aging'
-                          ? 'bg-status-warn-text'
-                          : 'bg-ink'
-                    }
-                    trackClass="bg-surface-muted"
-                  />
-                </div>
-
-                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line">
-                  <div className="flex items-center gap-4 text-xs tabular-nums">
-                    <span>
-                      <span className="text-ink-subtle">Paid </span>
-                      <strong className="font-semibold text-ink">{formatInrFromPaise(asset.amount_paise)}</strong>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                      {formatInrFromPaise(health.costPerDayPaise)}/d
                     </span>
-                    <span>
-                      <span className="text-ink-subtle">Cost </span>
-                      <strong className="font-semibold text-ink">
-                        {formatInrFromPaise(health.costPerDayPaise)}/d
-                      </strong>
-                    </span>
+                    <ReadinessBadge status={readiness.status} score={readiness.score} />
                   </div>
-                  <ReadinessBadge status={readiness.status} score={readiness.score} />
                 </div>
               </Link>
-            </StaggerItem>
-          ))}
-        </div>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

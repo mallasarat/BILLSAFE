@@ -3,6 +3,7 @@ package `in`.billsafe.app.ui.screens
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
-import `in`.billsafe.app.ui.theme.BillSafeRadius
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Description
@@ -36,18 +35,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import `in`.billsafe.app.ui.components.EmptyReceiptIllustration
+import `in`.billsafe.app.ui.components.BillSafeMark
 import `in`.billsafe.app.ui.components.PopButton
 import `in`.billsafe.app.ui.theme.BillSafeColors
 import `in`.billsafe.app.ui.theme.BillSafeMotion
+import `in`.billsafe.app.ui.theme.BillSafeRadius
 import `in`.billsafe.app.ui.theme.BillSafeSpacing
 import `in`.billsafe.app.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.launch
@@ -55,14 +56,18 @@ import kotlinx.coroutines.launch
 private data class OnboardingPageData(
     val icon: ImageVector,
     val title: String,
-    val body: String
+    val highlight: String? = null,
+    val body: String,
+    val dark: Boolean = false
 )
 
 private val ONBOARDING_PAGES = listOf(
     OnboardingPageData(
         icon = Icons.AutoMirrored.Rounded.ReceiptLong,
-        title = "Keep every bill in one calm place",
-        body = "Save photos and PDFs privately on this phone. Works completely offline, with no account needed."
+        title = "Your home has a story. ",
+        highlight = "Keep it safe.",
+        body = "Save photos and PDFs privately on this phone. Works completely offline, with no account needed.",
+        dark = true
     ),
     OnboardingPageData(
         icon = Icons.Rounded.Description,
@@ -78,7 +83,7 @@ private val ONBOARDING_PAGES = listOf(
 
 /**
  * At most 3 skippable first-run onboarding screens.
- * Soft gradient + thin-line illustration only here & empty states.
+ * Slide 1 uses the dark editorial moodboard welcome aesthetic (Deep Charcoal + Vermilion "B").
  * Never requests OS notification permission during onboarding.
  */
 @Composable
@@ -89,11 +94,18 @@ fun OnboardingScreen(
     val scope = rememberCoroutineScope()
     val reducedMotion = rememberReducedMotion()
     val isLast = pagerState.currentPage == ONBOARDING_PAGES.lastIndex
+    val isDarkPage = ONBOARDING_PAGES[pagerState.currentPage].dark
+
+    val bgColor by animateColorAsState(
+        targetValue = if (isDarkPage) BillSafeColors.Dark else BillSafeColors.Canvas,
+        animationSpec = tween(if (reducedMotion) 0 else BillSafeMotion.SCREEN_MS),
+        label = "onboardBg"
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(BillSafeColors.Canvas)
+            .background(bgColor)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -104,7 +116,11 @@ fun OnboardingScreen(
                 .padding(horizontal = BillSafeSpacing.md, vertical = BillSafeSpacing.sm)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         ) {
-            Text("Skip", style = MaterialTheme.typography.labelLarge, color = BillSafeColors.InkMuted)
+            Text(
+                "Skip",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isDarkPage) BillSafeColors.MutedOnDark else BillSafeColors.InkMuted
+            )
         }
 
         HorizontalPager(
@@ -119,10 +135,30 @@ fun OnboardingScreen(
                     .fillMaxSize()
                     .padding(horizontal = BillSafeSpacing.lg),
                 verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = if (page.dark) Alignment.Start else Alignment.CenterHorizontally
             ) {
-                if (index == 0) {
-                    EmptyReceiptIllustration(size = 116.dp)
+                if (page.dark) {
+                    BillSafeMark(size = 64.dp)
+                    Spacer(Modifier.height(BillSafeSpacing.lg))
+                    Text(
+                        text = buildAnnotatedString {
+                            append(page.title)
+                            page.highlight?.let {
+                                withStyle(SpanStyle(color = BillSafeColors.Vermilion)) {
+                                    append(it)
+                                }
+                            }
+                        },
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = BillSafeColors.InkOnDark,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Spacer(Modifier.height(BillSafeSpacing.md))
+                    Text(
+                        text = page.body,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = BillSafeColors.MutedOnDark
+                    )
                 } else {
                     Box(
                         modifier = Modifier
@@ -138,22 +174,22 @@ fun OnboardingScreen(
                             modifier = Modifier.size(40.dp)
                         )
                     }
+                    Spacer(Modifier.height(BillSafeSpacing.lg))
+                    Text(
+                        text = page.title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = BillSafeColors.Ink,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Spacer(Modifier.height(BillSafeSpacing.md))
+                    Text(
+                        text = page.body,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = BillSafeColors.InkMuted,
+                        textAlign = TextAlign.Center
+                    )
                 }
-                Spacer(Modifier.height(BillSafeSpacing.lg))
-                Text(
-                    text = page.title,
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = BillSafeColors.Ink,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Spacer(Modifier.height(BillSafeSpacing.md))
-                Text(
-                    text = page.body,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = BillSafeColors.InkMuted,
-                    textAlign = TextAlign.Center
-                )
             }
         }
 
@@ -168,7 +204,12 @@ fun OnboardingScreen(
                 repeat(ONBOARDING_PAGES.size) { i ->
                     val active = pagerState.currentPage == i
                     val color by animateColorAsState(
-                        targetValue = if (active) BillSafeColors.Ink else BillSafeColors.LineSoft,
+                        targetValue = when {
+                            active && isDarkPage -> BillSafeColors.Vermilion
+                            active -> BillSafeColors.Ink
+                            isDarkPage -> BillSafeColors.DarkBorder
+                            else -> BillSafeColors.LineSoft
+                        },
                         animationSpec = tween(if (reducedMotion) 0 else BillSafeMotion.PRESS_MS),
                         label = "dotColor"
                     )
@@ -192,14 +233,15 @@ fun OnboardingScreen(
                         }
                     }
                 },
-                containerColor = BillSafeColors.Ink,
+                containerColor = if (isDarkPage) BillSafeColors.Vermilion else BillSafeColors.Ink,
                 contentColor = Color.White,
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 15.dp)
             ) {
                 Text(
                     text = if (isLast) "Get started" else "Next",
-                    style = MaterialTheme.typography.labelLarge
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White
                 )
             }
         }

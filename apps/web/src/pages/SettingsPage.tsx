@@ -654,7 +654,7 @@ export function SettingsPage() {
               showToast({ message: 'Signed out', tone: 'info' });
               navigate('/');
             }}
-            className="bs-btn-secondary !text-xs sm:!text-sm text-ink-muted"
+            className="bs-btn-secondary !text-xs sm:!text-sm !border-vermilion-border !text-vermilion-text hover:!bg-vermilion-soft"
           >
             <LogOut className="h-4 w-4" /> Sign Out
           </button>

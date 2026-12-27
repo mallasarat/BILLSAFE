@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { BrandMark } from '../BrandMark';
 
 /**
- * Quiet, fast launch splash screen matching the Light Glass palette.
- * Auto-dismisses immediately on hydration (max ~650ms).
+ * Editorial Deep Charcoal launch splash inspired by the BillSafe moodboard.
+ * Auto-dismisses immediately on hydration (<= 460ms; instant on reduced motion).
  */
 export function SplashScreen({ ready = true }: { ready?: boolean }) {
   const [phase, setPhase] = useState<'in' | 'out' | 'done'>('in');
@@ -15,9 +15,10 @@ export function SplashScreen({ ready = true }: { ready?: boolean }) {
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduced) {
       setMinElapsed(true);
+      setPhase('done');
       return;
     }
-    const t = window.setTimeout(() => setMinElapsed(true), 220);
+    const t = window.setTimeout(() => setMinElapsed(true), 240);
     return () => window.clearTimeout(t);
   }, []);
 
@@ -34,16 +35,17 @@ export function SplashScreen({ ready = true }: { ready?: boolean }) {
     <div
       role="status"
       aria-label="Loading BillSafe"
-      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-canvas text-ink transition-opacity duration-200 ${
+      className={`fixed inset-0 z-[100] flex flex-col items-center justify-center bg-dark text-ink-on-dark transition-opacity duration-200 ${
         phase === 'out' ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      <BrandMark className="h-14 w-14" />
-      <div className="mt-4 font-display text-xl font-bold tracking-tight text-ink">
+      <BrandMark variant="bare" className="h-16 w-16" />
+      <div className="mt-4 font-display text-2xl font-bold tracking-[-0.03em] text-ink-on-dark">
         BillSafe
       </div>
-      <div className="mt-1 text-xs font-medium text-ink-muted">
-        Household Warranty &amp; Bill File
+      <div className="mt-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.14em] text-[#B7B2A8]">
+        <span className="h-1.5 w-1.5 rounded-full bg-vermilion" aria-hidden="true" />
+        Own it · Track it · Protect it
       </div>
     </div>
   );

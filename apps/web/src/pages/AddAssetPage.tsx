@@ -262,36 +262,43 @@ export function AddAssetPage() {
         </ol>
       </section>
 
-      {/* Step 1: Scan */}
+      {/* Step 1: Scan — Framed Dropzone (Moodboard Screen 2) */}
       {step === 1 && (
-        <section className="bento-card p-6 space-y-5">
+        <section className="bento-card p-6 sm:p-8 space-y-6">
           <div>
-            <h2 className="font-display text-lg font-bold text-ink">
-              Choose a bill PDF or take a photo
+            <h2 className="font-display text-xl font-bold text-ink">
+              Add your invoice or receipt
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
               Digital PDFs are read on your device. Photos are compressed before saving.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-3">
-            <label className="cursor-pointer bs-btn-primary">
+          <label className="group block cursor-pointer rounded-[6px] border border-dashed border-control-border bg-canvas p-8 sm:p-12 text-center transition-colors hover:border-vermilion hover:bg-surface-subtle">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[4px] border border-line bg-surface text-ink group-hover:border-vermilion group-hover:text-vermilion transition-colors">
               {extracting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-5 w-5 animate-spin" />
               ) : (
-                <FileUp className="h-4 w-4" />
+                <FileUp className="h-5 w-5" strokeWidth={1.75} />
               )}
-              {extracting ? 'Reading PDF…' : 'Upload PDF or file'}
-              <input
-                type="file"
-                accept="application/pdf,image/*"
-                className="hidden"
-                onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
-              />
-            </label>
+            </div>
+            <p className="mt-4 font-display text-base font-semibold text-ink">
+              {extracting ? 'Reading PDF locally…' : 'Tap to upload PDF or invoice image'}
+            </p>
+            <p className="mt-1 text-xs text-ink-muted">
+              PDF, JPG, PNG, or WebP · Read privately on your device
+            </p>
+            <input
+              type="file"
+              accept="application/pdf,image/*"
+              className="hidden"
+              onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
+            />
+          </label>
 
-            <label className="cursor-pointer bs-btn-secondary">
-              <Camera className="h-4 w-4" /> Take photo
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+            <label className="cursor-pointer bs-btn-secondary w-full sm:w-auto">
+              <Camera className="h-4 w-4" /> Take photo with camera
               <input
                 type="file"
                 accept="image/*"
@@ -300,16 +307,14 @@ export function AddAssetPage() {
                 onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
               />
             </label>
-          </div>
 
-          <div className="pt-4 border-t border-line">
             <button
               type="button"
               onClick={() => {
                 setUncertainFields(['name', 'amount']);
                 setStep(2);
               }}
-              className="text-sm font-semibold text-secondary-text hover:underline"
+              className="text-sm font-semibold text-ink underline underline-offset-4 hover:text-vermilion-text transition-colors"
             >
               Skip scan and enter details manually →
             </button>

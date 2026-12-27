@@ -1,6 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect x="1" y="1" width="62" height="62" rx="14" fill="#CDEB8B" stroke="#233029" stroke-width="2.5"/>
-  <path d="M21.5 13H36L47 24V32C47 42.5 40 48.2 32 51.5C24 48.2 17 42.5 17 32V17.5C17 15 19 13 21.5 13Z" fill="#233029"/>
-  <path d="M36 13V20C36 22.2 37.8 24 40 24H47L36 13Z" fill="#FFF3B8"/>
-  <path d="M24.2 33.4L29.6 38.8L40.4 27.8" stroke="#CDEB8B" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="64" height="64" rx="14" fill="#171614"/>
+  <!-- Folded vermilion ribbon B mark -->
+  <path d="M21 13H35.5C41.8 13 46 16.5 46 21.8C46 25.4 43.9 28.4 40.6 29.8L21 37.5V13Z" fill="#F4512A"/>
+  <path d="M21 29.5L40.6 29.8C44.9 31.1 47.5 34.4 47.5 39.2C47.5 46.2 42.4 51 34.6 51H21V29.5Z" fill="#D9411D"/>
+  <!-- Architectural folded facet -->
+  <path d="M21 34.5L36.5 29.2L21 24.5V34.5Z" fill="#171614" opacity="0.26"/>
+  <!-- Inner paper-light ribbon cut -->
+  <path d="M21 13L30 22V51H21V13Z" fill="#F4512A"/>
+  <path d="M30 22L40.5 29.8L30 37.5V22Z" fill="#FF8C6E" opacity="0.38"/>
 </svg>

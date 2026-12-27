@@ -81,19 +81,48 @@ export function AuthPage() {
   };
 
   return (
-    <div className="bg-canvas py-12 sm:py-20 px-4">
-      <div className="mx-auto max-w-md">
-        <div className="rounded-[6px] border border-line bg-surface p-7 sm:p-9">
-          <div className="border-b border-line pb-6">
-            <BrandMark className="h-10 w-10" />
-            <h1 className="mt-5 font-display text-2xl font-bold tracking-tight text-ink">
+    <div className="bg-canvas py-10 sm:py-16 px-4">
+      <div className="mx-auto max-w-4xl grid lg:grid-cols-12 rounded-[6px] border border-dark overflow-hidden bg-surface">
+        {/* Dark Editorial Brand Column (moodboard Welcome screen) */}
+        <div className="lg:col-span-5 bg-dark text-ink-on-dark p-7 sm:p-9 flex flex-col justify-between gap-10">
+          <div>
+            <BrandMark variant="bare" className="h-12 w-12" />
+            <h1 className="mt-7 font-display text-3xl sm:text-[34px] font-bold tracking-[-0.035em] leading-[1.06]">
+              Your home has a story.{' '}
+              <span className="text-vermilion">Keep it safe.</span>
+            </h1>
+            <p className="mt-4 text-sm text-[#B7B2A8] leading-relaxed">
+              Every invoice, warranty date, serial number, and service contact — organized calmly in one private file.
+            </p>
+          </div>
+          <div className="space-y-3 border-t border-dark-border pt-5 text-xs text-[#D9D6CE]">
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-vermilion shrink-0" aria-hidden="true" />
+              <span>Offline-first Android companion</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-vermilion shrink-0" aria-hidden="true" />
+              <span>Full ZIP export with real invoice files</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-vermilion shrink-0" aria-hidden="true" />
+              <span>Zero ads, zero tracking SDKs</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Clean Soft White Auth Form */}
+        <div className="lg:col-span-7 p-7 sm:p-10">
+          <div className="border-b border-line pb-5">
+            <p className="bs-eyebrow">Web Vault Access</p>
+            <h2 className="mt-1.5 font-display text-2xl font-bold tracking-[-0.025em] text-ink">
               {mode === 'signup'
                 ? 'Create account'
                 : mode === 'reset'
                   ? 'Reset password'
                   : 'Sign in to BillSafe'}
-            </h1>
-            <p className="mt-1.5 text-sm text-ink-muted leading-relaxed">
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">
               Access your synced household bills, warranty dates, and claim documents.
             </p>
           </div>
@@ -108,7 +137,7 @@ export function AuthPage() {
                 }}
                 className={`pb-2.5 text-xs font-semibold uppercase tracking-[0.08em] border-b-2 transition-colors ${
                   mode === 'signin'
-                    ? 'border-ink text-ink'
+                    ? 'border-vermilion text-ink'
                     : 'border-transparent text-ink-muted hover:text-ink'
                 }`}
               >
@@ -122,7 +151,7 @@ export function AuthPage() {
                 }}
                 className={`pb-2.5 text-xs font-semibold uppercase tracking-[0.08em] border-b-2 transition-colors ${
                   mode === 'signup'
-                    ? 'border-ink text-ink'
+                    ? 'border-vermilion text-ink'
                     : 'border-transparent text-ink-muted hover:text-ink'
                 }`}
               >
@@ -211,7 +240,7 @@ export function AuthPage() {
                 </p>
               )}
 
-              <button type="submit" disabled={submitting} className="bs-btn-primary w-full">
+              <button type="submit" disabled={submitting} className="bs-btn-accent w-full">
                 {submitting
                   ? 'Please wait…'
                   : mode === 'signup'

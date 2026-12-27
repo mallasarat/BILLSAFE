@@ -723,10 +723,10 @@ private fun FloatingBottomDock(
                     .padding(horizontal = 4.dp)
                     .size(48.dp)
                     .clip(RoundedCornerShape(BillSafeRadius.Control))
-                    .background(if (addSelected) BillSafeColors.SurfaceMuted else BillSafeColors.Ink)
+                    .background(if (addSelected) BillSafeColors.SurfaceMuted else BillSafeColors.Vermilion)
                     .border(
                         1.dp,
-                        if (addSelected) BillSafeColors.Ink else BillSafeColors.Ink,
+                        if (addSelected) BillSafeColors.Ink else BillSafeColors.Vermilion,
                         RoundedCornerShape(BillSafeRadius.Control)
                     )
                     .clickable { onNavigate(BillSafeRoutes.ADD) },
@@ -764,8 +764,8 @@ private fun DockTab(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .width(28.dp)
-                    .height(2.dp)
-                    .background(BillSafeColors.Ink)
+                    .height(2.5.dp)
+                    .background(BillSafeColors.Vermilion)
             )
         }
         Column(

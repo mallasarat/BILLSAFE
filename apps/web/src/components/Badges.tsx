@@ -22,7 +22,7 @@ export function WarrantyBadge({ status, label }: { status: WarrantyStatus; label
   const s = styles[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] whitespace-nowrap tabular-nums ${s.wrap}`}
+      className={`inline-flex items-center gap-1.5 rounded-[3px] border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.07em] whitespace-nowrap tabular-nums ${s.wrap}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${s.dot}`} aria-hidden="true" />
       {label}
@@ -45,7 +45,7 @@ export function ReadinessBadge({
   const label = status === 'ready' ? 'Complete' : status === 'review' ? 'Review' : 'Incomplete';
   return (
     <span
-      className={`inline-flex items-center rounded-[2px] border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] tabular-nums whitespace-nowrap ${styles[status]}`}
+      className={`inline-flex items-center rounded-[3px] border px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.07em] tabular-nums whitespace-nowrap ${styles[status]}`}
     >
       {label} · {score}%
     </span>

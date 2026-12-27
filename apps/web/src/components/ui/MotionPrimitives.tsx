@@ -1,20 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { m } from 'framer-motion';
+import { m, useInView, useReducedMotion } from 'framer-motion';
 import { Check, Loader2 } from 'lucide-react';
 
-export const BS_EASE = [0.22, 1, 0.36, 1] as const;
+/** Editorial Japanese-Swiss deceleration curve */
+export const BS_EASE = [0.16, 1, 0.3, 1] as const;
 
 export const BS_TRANSITION = {
-  duration: 0.2,
+  duration: 0.26,
   ease: BS_EASE,
 };
 
 export const BS_FAST = {
-  duration: 0.14,
+  duration: 0.16,
   ease: BS_EASE,
 };
 
-/** Subtle opacity fade for route changes (200ms). */
+/** Subtle fade for route transitions (220ms). */
 export function PageTransition({
   children,
   className = '',
@@ -27,11 +28,159 @@ export function PageTransition({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.18, ease: BS_EASE }}
+      transition={{ duration: 0.2, ease: BS_EASE }}
       className={className}
     >
       {children}
     </m.div>
+  );
+}
+
+/** Clipping mask text reveal for editorial hero wordmarks & display lines. */
+export function MaskRevealText({
+  children,
+  delay = 0,
+  duration = 0.62,
+  className = '',
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  duration?: number;
+  className?: string;
+}) {
+  const reduced = useReducedMotion();
+  if (reduced) {
+    return <span className={`inline-block ${className}`}>{children}</span>;
+  }
+  return (
+    <span className={`inline-block overflow-hidden align-bottom ${className}`}>
+      <m.span
+        className="inline-block"
+        initial={{ y: '105%', opacity: 0.9 }}
+        animate={{ y: '0%', opacity: 1 }}
+        transition={{ duration, delay, ease: BS_EASE }}
+      >
+        {children}
+      </m.span>
+    </span>
+  );
+}
+
+/** Scroll-triggered editorial entrance (triggers once, GPU transform/opacity only). */
+export function ScrollReveal({
+  children,
+  delay = 0,
+  y = 18,
+  className = '',
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  y?: number;
+  className?: string;
+}) {
+  const reduced = useReducedMotion();
+  if (reduced) {
+    return <div className={className}>{children}</div>;
+  }
+  return (
+    <m.div
+      initial={{ opacity: 0, y }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.16 }}
+      transition={{ duration: 0.56, delay, ease: BS_EASE }}
+      className={className}
+    >
+      {children}
+    </m.div>
+  );
+}
+
+/** Animated vertical odometer reel for the Day-300 editorial moment. */
+export function DayReelCounter({
+  digits = ['3', '0', '0'],
+  className = '',
+}: {
+  digits?: string[];
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { once: true, amount: 0.4 });
+  const reduced = useReducedMotion();
+
+  return (
+    <div
+      ref={ref}
+      aria-label={`Day ${digits.join('')}`}
+      className={`inline-flex items-baseline gap-1 font-display font-bold tabular-nums leading-none ${className}`}
+    >
+      {digits.map((target, idx) => {
+        const numeric = Math.max(0, Math.min(9, Number.parseInt(target, 10) || 0));
+        const strip = Array.from({ length: 10 }, (_, n) => n);
+        if (reduced) {
+          return (
+            <span key={idx} className="inline-block w-[0.64em] text-center">
+              {target}
+            </span>
+          );
+        }
+        return (
+          <span
+            key={idx}
+            className="relative inline-block h-[1em] w-[0.64em] overflow-hidden align-baseline"
+          >
+            <m.span
+              className="flex flex-col items-center"
+              initial={{ y: '0%' }}
+              animate={inView ? { y: `-${numeric * 10}%` } : { y: '0%' }}
+              transition={{
+                duration: 0.85 + idx * 0.16,
+                delay: idx * 0.08,
+                ease: BS_EASE,
+              }}
+            >
+              {strip.map((n) => (
+                <span key={n} className="block h-[1em] leading-none">
+                  {n}
+                </span>
+              ))}
+            </m.span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Infinite editorial ticker strip (respects prefers-reduced-motion in CSS). */
+export function MarqueeStrip({
+  items,
+  reverse = false,
+  className = '',
+  itemClassName = '',
+  separator,
+}: {
+  items: string[];
+  reverse?: boolean;
+  className?: string;
+  itemClassName?: string;
+  separator?: React.ReactNode;
+}) {
+  const repeated = [...items, ...items];
+  return (
+    <div className={`bs-marquee-wrap overflow-hidden select-none ${className}`}>
+      <div className={reverse ? 'bs-marquee-track-reverse' : 'bs-marquee-track'}>
+        {repeated.map((item, idx) => (
+          <span
+            key={`${item}-${idx}`}
+            aria-hidden={idx >= items.length}
+            className={`inline-flex items-center shrink-0 ${itemClassName}`}
+          >
+            <span>{item}</span>
+            {separator}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -45,12 +194,12 @@ export function StaggerItem({
   index?: number;
   className?: string;
 }) {
-  const delay = Math.min(index * 0.025, 0.15);
+  const delay = Math.min(index * 0.03, 0.16);
   return (
     <m.div
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, delay, ease: BS_EASE }}
+      transition={{ duration: 0.22, delay, ease: BS_EASE }}
       className={className}
     >
       {children}
@@ -67,8 +216,8 @@ export function Pressable({
 }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
     <m.button
-      whileTap={disabled ? undefined : { scale: 0.985 }}
-      transition={{ duration: 0.1, ease: BS_EASE }}
+      whileTap={disabled ? undefined : { scale: 0.982 }}
+      transition={{ duration: 0.12, ease: BS_EASE }}
       disabled={disabled}
       className={className}
       {...(props as Omit<React.ComponentProps<typeof m.button>, 'children' | 'className' | 'disabled'>)}
@@ -106,8 +255,8 @@ export function MorphButton({
     <m.button
       type={type}
       disabled={disabled || status === 'loading'}
-      whileTap={disabled || status === 'loading' ? undefined : { scale: 0.985 }}
-      transition={{ duration: 0.1, ease: BS_EASE }}
+      whileTap={disabled || status === 'loading' ? undefined : { scale: 0.982 }}
+      transition={{ duration: 0.12, ease: BS_EASE }}
       onClick={onClick}
       className={`inline-grid place-items-center ${className}`}
     >
@@ -149,20 +298,24 @@ export function ScaleBar({
   trackClass = 'bg-surface-muted',
   heightClass = 'h-1.5',
   delay = 0.05,
+  inView = false,
 }: {
   percent: number;
   colorClass?: string;
   trackClass?: string;
   heightClass?: string;
   delay?: number;
+  inView?: boolean;
 }) {
   const clamped = Math.max(0, Math.min(100, percent)) / 100;
   return (
     <div className={`w-full overflow-hidden rounded-[1px] ${trackClass} ${heightClass}`}>
       <m.div
         initial={{ scaleX: 0 }}
-        animate={{ scaleX: clamped }}
-        transition={{ duration: 0.42, delay, ease: BS_EASE }}
+        animate={inView ? undefined : { scaleX: clamped }}
+        whileInView={inView ? { scaleX: clamped } : undefined}
+        viewport={inView ? { once: true, amount: 0.4 } : undefined}
+        transition={{ duration: 0.52, delay, ease: BS_EASE }}
         style={{ transformOrigin: '0% 50%' }}
         className={`h-full w-full ${colorClass}`}
       />
@@ -171,7 +324,7 @@ export function ScaleBar({
 }
 
 /**
- * Swiss segmented tab bar with crisp 4px corners and a smooth charcoal underline/block indicator.
+ * Swiss segmented tab bar with crisp 4px corners and a smooth charcoal block indicator.
  */
 export function SlidingPillGroup<T extends string>({
   items,
@@ -239,7 +392,7 @@ export function SlidingPillGroup<T extends string>({
             clipPath: `inset(2px ${indicator.right}px 2px ${indicator.left}px round 2px)`,
             opacity: indicator.ready ? 1 : 0,
             transition: indicator.ready
-              ? 'clip-path 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease'
+              ? 'clip-path 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease'
               : 'none',
           }}
           className={`pointer-events-none absolute inset-0 ${pillClassName}`}
