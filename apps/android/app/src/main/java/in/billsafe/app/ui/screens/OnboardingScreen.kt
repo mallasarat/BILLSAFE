@@ -22,9 +22,9 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,7 +58,7 @@ private data class OnboardingPageData(
 
 private val ONBOARDING_PAGES = listOf(
     OnboardingPageData(
-        icon = Icons.Rounded.ReceiptLong,
+        icon = Icons.AutoMirrored.Rounded.ReceiptLong,
         title = "Keep every bill in one calm place",
         body = "Save photos and PDFs privately on this phone. Works completely offline, with no account needed."
     ),

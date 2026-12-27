@@ -61,9 +61,9 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 
           <Link
             to={isAuthenticated ? '/app' : '/auth'}
-            className="bs-btn-primary !min-h-[38px] !px-4 !py-1.5 !text-xs sm:!text-sm"
+            className="bs-btn-primary !min-h-[44px] !px-4 !py-1.5 !text-xs sm:!text-sm"
           >
-            {isAuthenticated ? 'Open File' : 'Start Free'}
+            {isAuthenticated ? 'Open Vault' : 'Open Web App'}
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         </div>
