@@ -60,17 +60,27 @@ import `in`.billsafe.app.core.WarrantyStatus
 import `in`.billsafe.app.core.WarrantySummary
 import `in`.billsafe.app.notifications.DeadlineReminderWorker
 import `in`.billsafe.app.notifications.DeadlineGuardLogic
+import `in`.billsafe.app.ui.components.BillSafeMark
 import `in`.billsafe.app.ui.components.BillThumbnail
-import `in`.billsafe.app.ui.components.DarkHeroCard
-import `in`.billsafe.app.ui.components.EmptyReceiptIllustration
+import `in`.billsafe.app.ui.components.CategoryIconTile
+import `in`.billsafe.app.ui.components.EditorialBarcodeStrip
+import `in`.billsafe.app.ui.components.EditorialDarkBanner
+import `in`.billsafe.app.ui.components.EditorialEyebrow
+import `in`.billsafe.app.ui.components.EditorialMetric
+import `in`.billsafe.app.ui.components.EditorialMetricStrip
+import `in`.billsafe.app.ui.components.EditorialSectionRule
 import `in`.billsafe.app.ui.components.PopButton
 import `in`.billsafe.app.ui.components.SectionCard
 import `in`.billsafe.app.ui.components.SwissSectionHeader
 import `in`.billsafe.app.ui.components.WarrantyBadge
-import `in`.billsafe.app.ui.components.softCardShadow
 import `in`.billsafe.app.ui.theme.BillSafeColors
 import `in`.billsafe.app.ui.theme.BillSafeRadius
 import `in`.billsafe.app.ui.theme.BillSafeSpacing
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
 
 /**
  * Calm, proof-first Home screen.
@@ -131,56 +141,188 @@ fun HomeScreen(
         state.attachments.groupBy { it.assetId }
     }
 
-    // Empty / New-user state: ONE calm action.
+    // Empty / New-user state: Flagship Japanese-Swiss Editorial Welcome
     if (state.assets.isEmpty()) {
-        Box(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .background(BillSafeColors.Canvas)
-                .navigationBarsPadding()
-                .padding(horizontal = BillSafeSpacing.lg, vertical = BillSafeSpacing.lg),
-            contentAlignment = Alignment.Center
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                start = BillSafeSpacing.md,
+                end = BillSafeSpacing.md,
+                top = BillSafeSpacing.md,
+                bottom = 108.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(BillSafeSpacing.md)
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                EmptyReceiptIllustration(size = 112.dp)
-                Spacer(Modifier.height(BillSafeSpacing.lg))
-                Text(
-                    text = stringResource(R.string.home_empty_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = BillSafeColors.Ink,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Spacer(Modifier.height(BillSafeSpacing.sm))
-                Text(
-                    text = stringResource(R.string.home_empty_body),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = BillSafeColors.InkMuted,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(BillSafeSpacing.lg))
-                PopButton(
-                    onClick = onAddClick,
-                    containerColor = BillSafeColors.Vermilion,
-                    contentColor = Color.White,
-                    cornerRadius = BillSafeRadius.Control,
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(BillSafeSpacing.sm))
+            item(key = "welcome_hero") {
+                EditorialDarkBanner(contentPadding = 24.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BillSafeMark(size = 44.dp)
+                        EditorialEyebrow(
+                            text = "Offline · India",
+                            color = BillSafeColors.MutedOnDark,
+                            dotColor = BillSafeColors.Vermilion
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
                     Text(
-                        text = stringResource(R.string.home_empty_cta),
-                        style = MaterialTheme.typography.labelLarge
+                        text = buildAnnotatedString {
+                            append("Every bill ready\nwhen something ")
+                            withStyle(SpanStyle(color = BillSafeColors.Vermilion)) {
+                                append("breaks.")
+                            }
+                        },
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = BillSafeColors.InkOnDark,
+                        modifier = Modifier.semantics { heading() }
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "Store invoices privately on this phone, verify warranty dates in seconds, and show clean proof even in airplane mode.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BillSafeColors.MutedOnDark
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    PopButton(
+                        onClick = onAddClick,
+                        containerColor = BillSafeColors.Vermilion,
+                        contentColor = Color.White,
+                        cornerRadius = BillSafeRadius.Control,
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 15.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(BillSafeSpacing.sm))
+                        Text(
+                            text = stringResource(R.string.home_empty_cta),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "EN · हि · తె OCR",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = BillSafeColors.MutedOnDark
+                        )
+                        Text(
+                            text = "NO ACCOUNT · ZERO ADS",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            color = BillSafeColors.MutedOnDark
+                        )
+                    }
+                }
+            }
+
+            // Crisp 3-step Swiss workflow guide
+            item(key = "workflow_steps") {
+                SectionCard(contentPadding = 0.dp) {
+                    EditorialEyebrow(
+                        text = "How BillSafe works",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
+                    )
+                    HorizontalDivider(color = BillSafeColors.Ink)
+                    listOf(
+                        Triple("01", "Capture the invoice", "Photo, PDF, or share straight from Gmail & shopping apps."),
+                        Triple("02", "Confirm only the facts", "Missing warranty dates stay unknown — never guessed."),
+                        Triple("03", "Show proof in two taps", "Zoom at the counter or share a redacted PDF offline.")
+                    ).forEachIndexed { idx, (num, title, desc) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text(
+                                text = num,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = BillSafeColors.SignalRed
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(title, style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                                Spacer(Modifier.height(2.dp))
+                                Text(desc, style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
+                            }
+                        }
+                        if (idx < 2) {
+                            HorizontalDivider(color = BillSafeColors.LineSoft)
+                        }
+                    }
+                }
+            }
+
+            // Authentic receipt preview motif (clearly marked SAMPLE)
+            item(key = "sample_motif") {
+                SectionCard(contentPadding = 18.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        EditorialEyebrow(text = "Sample proof card")
+                        Box(
+                            modifier = Modifier
+                                .background(BillSafeColors.SignalRedSoft, RoundedCornerShape(3.dp))
+                                .border(1.dp, BillSafeColors.SignalRedBorder, RoundedCornerShape(3.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "DAY 300 ALERT",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = BillSafeColors.SignalRed
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = BillSafeColors.LineSoft)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "Flags extended warranty cutoffs 65 days early — before standard 1-year cover runs out.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BillSafeColors.InkMuted
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    EditorialBarcodeStrip(height = 24.dp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "PRIVATE DEVICE STORAGE",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.5.sp,
+                            color = BillSafeColors.InkMuted
+                        )
+                        Text(
+                            text = "16 BRAND GUIDES",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 9.5.sp,
+                            color = BillSafeColors.InkMuted
+                        )
+                    }
                 }
             }
         }
@@ -347,6 +489,25 @@ fun HomeScreen(
             }
         }
 
+        // 1b. Inline 3-column Swiss summary metrics
+        item(key = "home_metrics") {
+            val activeCount = summaries.count {
+                it.second.status == WarrantyStatus.COVERED || it.second.status == WarrantyStatus.EXPIRING_SOON
+            }
+            val expiredCount = summaries.count { it.second.status == WarrantyStatus.EXPIRED }
+            EditorialMetricStrip(
+                metrics = listOf(
+                    EditorialMetric("Total", "${state.assets.size}"),
+                    EditorialMetric("Active", "$activeCount"),
+                    EditorialMetric(
+                        "Ended",
+                        "$expiredCount",
+                        valueColor = if (expiredCount > 0) BillSafeColors.SignalRed else BillSafeColors.Ink
+                    )
+                )
+            )
+        }
+
         // 2. Coming up (urgency-sorted reminders with ≥48dp Done & Snooze)
         item(key = "coming_up") {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -400,7 +561,6 @@ fun HomeScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .softCardShadow(cornerRadius = BillSafeRadius.Card, elevation = 5.dp)
                             .clip(RoundedCornerShape(BillSafeRadius.Card))
                             .background(BillSafeColors.Surface)
                             .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(BillSafeRadius.Card))
@@ -563,7 +723,6 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .softCardShadow(cornerRadius = BillSafeRadius.Card, elevation = 5.dp)
                         .clip(RoundedCornerShape(BillSafeRadius.Card))
                         .background(BillSafeColors.Surface)
                         .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(BillSafeRadius.Card))
@@ -583,11 +742,15 @@ fun HomeScreen(
                                 .padding(horizontal = BillSafeSpacing.md, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            BillThumbnail(
-                                localPath = firstAtt?.localPath,
-                                mimeType = firstAtt?.mimeType,
-                                size = 48.dp
-                            )
+                            if (firstAtt?.localPath != null && firstAtt.mimeType.startsWith("image/")) {
+                                BillThumbnail(
+                                    localPath = firstAtt.localPath,
+                                    mimeType = firstAtt.mimeType,
+                                    size = 46.dp
+                                )
+                            } else {
+                                CategoryIconTile(category = asset.category, size = 46.dp)
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(

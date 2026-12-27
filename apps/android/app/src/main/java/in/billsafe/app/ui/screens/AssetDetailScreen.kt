@@ -487,10 +487,32 @@ fun AssetDetailScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(BillSafeSpacing.md)
         ) {
-            // 1. STATUS + PROOF + ONE MAIN ACTION
+            // 1. STATUS + COST PER DAY + PROOF + ONE MAIN ACTION
             item(key = "hero_proof") {
                 DarkHeroCard(cornerRadius = BillSafeRadius.Card, contentPadding = 20.dp) {
-                    WarrantyBadge(status = ws.status, label = badgeLabel)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        WarrantyBadge(status = ws.status, label = badgeLabel)
+                        if (asset.amountPaise > 0L) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "COST / DAY",
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                    fontSize = androidx.compose.ui.unit.TextUnit(9.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = BillSafeColors.InkMuted
+                                )
+                                Text(
+                                    text = MoneyFormat.formatInrFromPaise(health.costPerDayPaise),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                    color = BillSafeColors.Ink
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(BillSafeSpacing.sm))
                     Text(
                         text = heroHeadline,
@@ -568,14 +590,19 @@ fun AssetDetailScreen(
                     // One clear primary action
                     PopButton(
                         onClick = { onShowProof(asset.id) },
-                        containerColor = BillSafeColors.Primary,
-                        contentColor = BillSafeColors.Ink,
+                        containerColor = BillSafeColors.Vermilion,
+                        contentColor = Color.White,
                         cornerRadius = BillSafeRadius.Control,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.Description,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(BillSafeSpacing.sm))
-                        Text("Show proof", style = MaterialTheme.typography.labelLarge)
+                        Text("Show proof", style = MaterialTheme.typography.labelLarge, color = Color.White)
                     }
 
                     Spacer(Modifier.height(BillSafeSpacing.sm))

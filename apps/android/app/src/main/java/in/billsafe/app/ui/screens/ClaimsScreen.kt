@@ -48,6 +48,9 @@ import `in`.billsafe.app.core.ClaimStage
 import `in`.billsafe.app.core.DateUtilsIst
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.ui.components.BillThumbnail
+import `in`.billsafe.app.ui.components.EditorialDarkBanner
+import `in`.billsafe.app.ui.components.EditorialEyebrow
+import `in`.billsafe.app.ui.components.EditorialSectionRule
 import `in`.billsafe.app.ui.components.EmptyReceiptIllustration
 import `in`.billsafe.app.ui.components.PillBadge
 import `in`.billsafe.app.ui.components.PopButton
@@ -55,6 +58,9 @@ import `in`.billsafe.app.ui.components.SectionCard
 import `in`.billsafe.app.ui.theme.BillSafeColors
 import `in`.billsafe.app.ui.theme.BillSafeRadius
 import `in`.billsafe.app.ui.theme.BillSafeSpacing
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
 /**
  * Calm Claims screen: shows real logged complaint events in chronological order
@@ -108,35 +114,32 @@ fun ClaimsScreen(
 
         if (claims.isEmpty()) {
             item(key = "empty_claims") {
-                SectionCard(contentPadding = 24.dp) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                EditorialDarkBanner(contentPadding = 22.dp) {
+                    EditorialEyebrow(
+                        text = "Escalation & consumer rights",
+                        color = BillSafeColors.MutedOnDark,
+                        dotColor = BillSafeColors.Vermilion
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "No active claims",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = BillSafeColors.InkOnDark
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "When an appliance stops working, pull up the stored proof, log your ticket number, and escalate calmly.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BillSafeColors.MutedOnDark
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    PopButton(
+                        onClick = { onStartClaim(null) },
+                        containerColor = BillSafeColors.Vermilion,
+                        contentColor = Color.White,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        EmptyReceiptIllustration(size = 88.dp)
-                        Spacer(Modifier.height(BillSafeSpacing.md))
-                        Text(
-                            text = "No claims yet",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = BillSafeColors.Ink,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(BillSafeSpacing.xs))
-                        Text(
-                            text = "If something stops working, open the bill proof, contact the seller or brand, and track your ticket here.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = BillSafeColors.InkMuted,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(BillSafeSpacing.lg))
-                        PopButton(
-                            onClick = { onStartClaim(null) },
-                            containerColor = BillSafeColors.Primary,
-                            contentColor = BillSafeColors.Ink,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Something broke?", style = MaterialTheme.typography.labelLarge)
-                        }
+                        Text("Something broke?", style = MaterialTheme.typography.labelLarge, color = Color.White)
                     }
                 }
             }
@@ -287,15 +290,48 @@ fun ClaimsScreen(
             }
         }
 
+        // 4-Step Consumer Escalation Ladder (CPA 2019 · India)
+        item(key = "escalation_ladder") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                EditorialSectionRule(title = "Escalation ladder · CPA 2019")
+                SectionCard(contentPadding = 0.dp) {
+                    listOf(
+                        Triple("01", "Seller / Marketplace", "Order support chat & return window"),
+                        Triple("02", "Brand Grievance Officer", "Written email + service job sheet"),
+                        Triple("03", "National Consumer Helpline", "Call 1915 or consumerhelpline.gov.in"),
+                        Triple("04", "Consumer Commission", "File online via e-jagriti.gov.in")
+                    ).forEachIndexed { idx, (num, title, channel) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Text(
+                                text = num,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = BillSafeColors.SignalRed
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(title, style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                                Text(channel, style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
+                            }
+                        }
+                        if (idx < 3) {
+                            HorizontalDivider(color = BillSafeColors.LineSoft)
+                        }
+                    }
+                }
+            }
+        }
+
         // Support & help links
         item(key = "help_links") {
             Column(verticalArrangement = Arrangement.spacedBy(BillSafeSpacing.sm)) {
-                Text(
-                    text = "Help & contacts",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = BillSafeColors.Ink,
-                    modifier = Modifier.semantics { heading() }
-                )
+                EditorialSectionRule(title = "Help & contacts")
                 SectionCard(
                     modifier = Modifier.clickable(onClick = onOpenGuides),
                     contentPadding = 16.dp

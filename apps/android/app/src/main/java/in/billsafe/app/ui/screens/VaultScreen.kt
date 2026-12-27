@@ -27,8 +27,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,19 +48,26 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import `in`.billsafe.app.core.DateUtilsIst
 import `in`.billsafe.app.core.MoneyFormat
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.core.WarrantyStatus
 import `in`.billsafe.app.ui.components.BillThumbnail
+import `in`.billsafe.app.ui.components.CategoryIconTile
+import `in`.billsafe.app.ui.components.EditorialEyebrow
+import `in`.billsafe.app.ui.components.EditorialMetric
+import `in`.billsafe.app.ui.components.EditorialMetricStrip
+import `in`.billsafe.app.ui.components.EditorialSectionRule
 import `in`.billsafe.app.ui.components.EmptyReceiptIllustration
 import `in`.billsafe.app.ui.components.PopButton
 import `in`.billsafe.app.ui.components.SectionCard
 import `in`.billsafe.app.ui.components.WarrantyBadge
-import `in`.billsafe.app.ui.components.softCardShadow
 import `in`.billsafe.app.ui.theme.BillSafeColors
 import `in`.billsafe.app.ui.theme.BillSafeRadius
 import `in`.billsafe.app.ui.theme.BillSafeSpacing
@@ -71,9 +80,16 @@ private enum class VaultFilter(val label: String) {
     NEEDS_DATES("Missing")
 }
 
+private enum class VaultSort(val label: String) {
+    NEWEST("Newest"),
+    AMOUNT("Amount"),
+    NAME("Name A–Z")
+}
+
 /**
- * Calm Vault screen: search, clear status filters, and 20dp white product cards
- * with real bill thumbnails and 48dp Show proof targets.
+ * Japanese-Swiss Editorial Vault screen:
+ * summary metric strip, search + sort toggle, crisp status filter chips,
+ * and structured bill cards with real thumbnails or CategoryIconTile fallbacks.
  */
 @Composable
 fun VaultScreen(
@@ -84,6 +100,7 @@ fun VaultScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(VaultFilter.ALL) }
+    var sort by remember { mutableStateOf(VaultSort.NEWEST) }
     val today = remember(state.profile.timezone) { DateUtilsIst.todayIso(state.profile.timezone) }
     val attachmentsByAsset = remember(state.attachments) { state.attachments.groupBy { it.assetId } }
 
@@ -102,9 +119,9 @@ fun VaultScreen(
             }
     }
 
-    val filtered = remember(enriched, query, filter) {
+    val filtered = remember(enriched, query, filter, sort) {
         val q = query.trim().lowercase()
-        enriched.filter { (asset, ws) ->
+        val matches = enriched.filter { (asset, ws) ->
             val matchesFilter = when (filter) {
                 VaultFilter.ALL -> true
                 VaultFilter.COVERED -> ws.status == WarrantyStatus.COVERED
@@ -116,6 +133,11 @@ fun VaultScreen(
             if (q.isEmpty()) true
             else listOfNotNull(asset.name, asset.brand, asset.sellerName, asset.invoiceNumber, asset.serialNumber)
                 .any { it.lowercase().contains(q) }
+        }
+        when (sort) {
+            VaultSort.NEWEST -> matches.sortedByDescending { it.first.purchaseDate ?: it.first.createdAtIso }
+            VaultSort.AMOUNT -> matches.sortedByDescending { it.first.amountPaise }
+            VaultSort.NAME -> matches.sortedBy { it.first.name.lowercase() }
         }
     }
 
@@ -133,25 +155,72 @@ fun VaultScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Bottom
             ) {
-                Text(
-                    text = "Vault",
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = BillSafeColors.Ink,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Text(
-                    text = "${enriched.size} saved",
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = BillSafeColors.InkMuted
+                Column {
+                    EditorialEyebrow(text = "${enriched.size} archived")
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Bill vault",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = BillSafeColors.Ink,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                }
+                if (enriched.isNotEmpty()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 40.dp)
+                            .clip(RoundedCornerShape(BillSafeRadius.Control))
+                            .background(BillSafeColors.Surface)
+                            .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(BillSafeRadius.Control))
+                            .clickable {
+                                val all = VaultSort.entries
+                                sort = all[(all.indexOf(sort) + 1) % all.size]
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SwapVert,
+                            contentDescription = "Sort bills",
+                            tint = BillSafeColors.Ink,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = sort.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = BillSafeColors.Ink
+                        )
+                    }
+                }
+            }
+
+            if (enriched.isNotEmpty()) {
+                Spacer(Modifier.height(14.dp))
+                val activeCount = enriched.count {
+                    it.second.status == WarrantyStatus.COVERED || it.second.status == WarrantyStatus.EXPIRING_SOON
+                }
+                val expiredCount = enriched.count { it.second.status == WarrantyStatus.EXPIRED }
+                EditorialMetricStrip(
+                    metrics = listOf(
+                        EditorialMetric("Total", "${enriched.size}"),
+                        EditorialMetric("Active", "$activeCount"),
+                        EditorialMetric(
+                            "Ended",
+                            "$expiredCount",
+                            valueColor = if (expiredCount > 0) BillSafeColors.SignalRed else BillSafeColors.Ink
+                        )
+                    )
                 )
             }
-            Spacer(Modifier.height(BillSafeSpacing.md))
+
+            Spacer(Modifier.height(14.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search item, brand or store") },
+                placeholder = { Text("Search item, brand, seller or serial…") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = BillSafeColors.InkMuted) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -163,20 +232,20 @@ fun VaultScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(BillSafeRadius.Control),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
+                    focusedContainerColor = BillSafeColors.Surface,
+                    unfocusedContainerColor = BillSafeColors.Surface,
                     focusedBorderColor = BillSafeColors.Ink,
                     unfocusedBorderColor = BillSafeColors.LineSoft,
                     cursorColor = BillSafeColors.Ink
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(BillSafeSpacing.sm))
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(BillSafeSpacing.sm)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 VaultFilter.entries.forEach { chip ->
                     val selected = filter == chip
@@ -191,8 +260,8 @@ fun VaultScreen(
                         },
                         shape = RoundedCornerShape(BillSafeRadius.Control),
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Color.White,
-                            selectedContainerColor = BillSafeColors.Primary,
+                            containerColor = BillSafeColors.Surface,
+                            selectedContainerColor = BillSafeColors.Dark,
                             labelColor = BillSafeColors.InkMuted,
                             selectedLabelColor = Color.White
                         ),
@@ -200,9 +269,9 @@ fun VaultScreen(
                             enabled = true,
                             selected = selected,
                             borderColor = BillSafeColors.LineSoft,
-                            selectedBorderColor = BillSafeColors.Ink
+                            selectedBorderColor = BillSafeColors.Dark
                         ),
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                     )
                 }
             }
@@ -212,25 +281,40 @@ fun VaultScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = BillSafeSpacing.lg, vertical = BillSafeSpacing.lg),
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = BillSafeSpacing.md, vertical = BillSafeSpacing.sm),
+                contentAlignment = Alignment.TopCenter
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    EmptyReceiptIllustration(size = 96.dp)
-                    Spacer(Modifier.height(BillSafeSpacing.md))
-                    Text("No bills saved yet", style = MaterialTheme.typography.headlineMedium, color = BillSafeColors.Ink)
-                    Spacer(Modifier.height(BillSafeSpacing.xs))
-                    Text(
-                        "Add a photo or PDF to keep your warranties ready.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = BillSafeColors.InkMuted,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(BillSafeSpacing.lg))
-                    PopButton(onClick = onAddClick, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(BillSafeSpacing.sm))
-                        Text("Add your first bill", style = MaterialTheme.typography.labelLarge)
+                SectionCard(contentPadding = 24.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        EmptyReceiptIllustration(size = 88.dp)
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            "Your vault is empty",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = BillSafeColors.Ink,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Save a receipt photo or invoice PDF to track warranties, serials, and service dates offline.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = BillSafeColors.InkMuted,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        PopButton(
+                            onClick = onAddClick,
+                            containerColor = BillSafeColors.Vermilion,
+                            contentColor = Color.White,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Add your first bill", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                        }
                     }
                 }
             }
@@ -259,8 +343,14 @@ fun VaultScreen(
                     top = 4.dp,
                     bottom = 104.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                item(key = "vault_rule") {
+                    EditorialSectionRule(
+                        title = "${filter.label} bills",
+                        trailing = "${filtered.size} shown"
+                    )
+                }
                 items(filtered, key = { it.first.id }) { (asset, ws) ->
                     val firstAtt = attachmentsByAsset[asset.id]?.firstOrNull()
                     val badgeLabel = when (ws.status) {
@@ -274,33 +364,37 @@ fun VaultScreen(
                             when (d) {
                                 0L -> "Ends today"
                                 1L -> "Ends tomorrow"
-                                else -> "Ends in $d days"
+                                else -> "Ends in ${d}d"
                             }
                         } ?: asset.warrantyExpiresOn?.let { "Ends ${DateUtilsIst.formatDisplayDate(it)}" } ?: "Ending soon"
                         WarrantyStatus.COVERED -> asset.warrantyExpiresOn?.let { "Ends ${DateUtilsIst.formatDisplayDate(it)}" } ?: "Active"
                         WarrantyStatus.EXPIRED -> asset.warrantyExpiresOn?.let { "Ended ${DateUtilsIst.formatDisplayDate(it)}" } ?: "Ended"
-                        WarrantyStatus.UNKNOWN -> "Warranty date not added"
+                        WarrantyStatus.UNKNOWN -> "No end date"
                     }
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .softCardShadow(cornerRadius = BillSafeRadius.Card, elevation = 4.dp)
                             .clip(RoundedCornerShape(BillSafeRadius.Card))
                             .background(BillSafeColors.Surface)
                             .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(BillSafeRadius.Card))
                             .clickable { onOpenAsset(asset.id) }
-                            .padding(BillSafeSpacing.md)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            BillThumbnail(
-                                localPath = firstAtt?.localPath,
-                                mimeType = firstAtt?.mimeType,
-                                size = 56.dp
-                            )
+                            if (firstAtt?.localPath != null && firstAtt.mimeType.startsWith("image/")) {
+                                BillThumbnail(
+                                    localPath = firstAtt.localPath,
+                                    mimeType = firstAtt.mimeType,
+                                    size = 50.dp
+                                )
+                            } else {
+                                CategoryIconTile(category = asset.category, size = 50.dp)
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
@@ -325,9 +419,13 @@ fun VaultScreen(
                                         )
                                     }
                                 }
-                                Spacer(Modifier.height(4.dp))
+                                Spacer(Modifier.height(3.dp))
                                 Text(
-                                    text = listOfNotNull(asset.brand, asset.sellerName).joinToString(" · ").ifBlank { "Saved bill" },
+                                    text = listOfNotNull(
+                                        asset.brand,
+                                        asset.sellerName,
+                                        asset.purchaseDate?.let { DateUtilsIst.formatDisplayDate(it) }
+                                    ).joinToString(" · ").ifBlank { "Saved bill" },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = BillSafeColors.InkMuted,
                                     maxLines = 1,
@@ -335,48 +433,51 @@ fun VaultScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
+                        HorizontalDivider(color = BillSafeColors.LineSoft)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(BillSafeColors.Canvas.copy(alpha = 0.4f))
+                                .padding(start = 14.dp, end = 6.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).padding(vertical = 8.dp)
                             ) {
                                 WarrantyBadge(status = ws.status, label = badgeLabel)
                                 Text(
                                     text = dateText,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
                                     color = BillSafeColors.InkMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Box(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
+                                    .defaultMinSize(minHeight = 44.dp)
                                     .clip(RoundedCornerShape(BillSafeRadius.Control))
                                     .clickable { onShowProof(asset.id) }
-                                    .padding(horizontal = 10.dp),
-                                contentAlignment = Alignment.Center
+                                    .padding(horizontal = 10.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Description,
-                                        contentDescription = null,
-                                        tint = BillSafeColors.Ink,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = "Proof",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = BillSafeColors.Ink
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Description,
+                                    contentDescription = null,
+                                    tint = BillSafeColors.Ink,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = "Proof",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = BillSafeColors.Ink
+                                )
                             }
                         }
                     }

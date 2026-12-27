@@ -4,19 +4,20 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#000000"
-        android:fillAlpha="0.45"
-        android:pathData="M40,30 H68 A5,5 0 0 1 73,35 V42 H35 V35 A5,5 0 0 1 40,30 Z" />
-    <path
-        android:fillColor="#000000"
-        android:fillType="evenOdd"
-        android:pathData="M38,42 H70 A8,8 0 0 1 78,50 V66 A8,8 0 0 1 70,74 H38 A8,8 0 0 1 30,66 V50 A8,8 0 0 1 38,42 Z M54,48 A10,10 0 1 0 54,68 A10,10 0 1 0 54,48 Z" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M48.6,58.3 L52.3,62.0 L59.6,54.4"
-        android:strokeWidth="3.8"
-        android:strokeColor="#000000"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+    <group
+        android:scaleX="1.15"
+        android:scaleY="1.15"
+        android:translateX="17.2"
+        android:translateY="17.2">
+        <path
+            android:fillColor="#000000"
+            android:pathData="M20.5,13H35.5C41.8,13 45.8,16.4 45.8,21.8C45.8,25.5 43.7,28.4 40.3,29.8L20.5,38V13Z" />
+        <path
+            android:fillColor="#000000"
+            android:fillAlpha="0.78"
+            android:pathData="M20.5,29.5L40.3,29.8C44.7,31.1 47.4,34.6 47.4,39.4C47.4,46.3 42.3,51 34.4,51H20.5V29.5Z" />
+        <path
+            android:fillColor="#000000"
+            android:pathData="M20.5,13L29.8,22V51H20.5V13Z" />
+    </group>
 </vector>

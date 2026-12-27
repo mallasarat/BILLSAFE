@@ -103,6 +103,9 @@ import `in`.billsafe.app.data.BillOcrResult
 import `in`.billsafe.app.data.BillScanProgress
 import `in`.billsafe.app.notifications.DeadlineReminderWorker
 import `in`.billsafe.app.ui.IncomingSharePayload
+import `in`.billsafe.app.ui.components.EditorialDashedDropzone
+import `in`.billsafe.app.ui.components.EditorialEyebrow
+import `in`.billsafe.app.ui.components.EditorialStepRail
 import `in`.billsafe.app.ui.components.EmptyReceiptIllustration
 import `in`.billsafe.app.ui.components.PillBadge
 import `in`.billsafe.app.ui.components.PopButton
@@ -498,61 +501,66 @@ fun AddAssetScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = BillSafeSpacing.lg,
-                            end = BillSafeSpacing.lg,
-                            top = BillSafeSpacing.lg,
+                            start = BillSafeSpacing.md,
+                            end = BillSafeSpacing.md,
+                            top = BillSafeSpacing.md,
                             bottom = 112.dp
                         ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(BillSafeSpacing.md)
                     ) {
-                        item {
-                            Spacer(Modifier.height(BillSafeSpacing.sm))
-                            EmptyReceiptIllustration(size = 104.dp)
-                            Spacer(Modifier.height(BillSafeSpacing.lg))
-                            Text(
-                                text = "What do you want to save?",
-                                style = MaterialTheme.typography.headlineLarge,
-                                color = BillSafeColors.Ink,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.semantics { heading() }
-                            )
-                            Spacer(Modifier.height(BillSafeSpacing.xs))
-                            Text(
-                                text = "Reads English, Hindi and Telugu bills privately on this phone.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = BillSafeColors.InkMuted,
-                                textAlign = TextAlign.Center
+                        item(key = "capture_rail") {
+                            EditorialStepRail(
+                                steps = listOf("Capture", "Confirm", "Save"),
+                                activeIndex = 0
                             )
                         }
 
-                        item {
+                        item(key = "capture_header") {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                EditorialEyebrow(
+                                    text = "New invoice entry",
+                                    dotColor = BillSafeColors.Vermilion
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = "Add your invoice\nor receipt",
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    color = BillSafeColors.Ink,
+                                    modifier = Modifier.semantics { heading() }
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "Reads English, Hindi and Telugu bills privately on this phone.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = BillSafeColors.InkMuted
+                                )
+                            }
+                        }
+
+                        item(key = "capture_dropzone") {
+                            EditorialDashedDropzone(
+                                title = "Tap to upload PDF or photo",
+                                subtitle = "PDF, JPG, PNG · Stored privately offline",
+                                icon = Icons.Rounded.FileUpload,
+                                onClick = { picker.launch(arrayOf("application/pdf", "image/*")) }
+                            )
+                        }
+
+                        item(key = "capture_actions") {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 PopButton(
                                     onClick = onOpenCameraScan,
-                                    containerColor = BillSafeColors.Primary,
-                                    contentColor = BillSafeColors.Ink,
+                                    containerColor = BillSafeColors.Dark,
+                                    contentColor = Color.White,
                                     modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(vertical = 16.dp)
+                                    contentPadding = PaddingValues(vertical = 15.dp)
                                 ) {
-                                    Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                                     Spacer(Modifier.width(BillSafeSpacing.sm))
-                                    Text("Take a photo", style = MaterialTheme.typography.labelLarge)
-                                }
-
-                                PopButton(
-                                    onClick = { picker.launch(arrayOf("application/pdf", "image/*")) },
-                                    containerColor = BillSafeColors.Secondary,
-                                    contentColor = BillSafeColors.Ink,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    contentPadding = PaddingValues(vertical = 16.dp)
-                                ) {
-                                    Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(20.dp))
-                                    Spacer(Modifier.width(BillSafeSpacing.sm))
-                                    Text("Choose PDF or photo", style = MaterialTheme.typography.labelLarge)
+                                    Text("Scan with camera", style = MaterialTheme.typography.labelLarge, color = Color.White)
                                 }
 
                                 Row(
@@ -569,7 +577,7 @@ fun AddAssetScreen(
                                         onClick = { step = AddStep.CONFIRM },
                                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                                     ) {
-                                        Text("Type manually", style = MaterialTheme.typography.labelLarge, color = BillSafeColors.InkMuted)
+                                        Text("Type manually →", style = MaterialTheme.typography.labelLarge, color = BillSafeColors.InkMuted)
                                     }
                                 }
                             }
@@ -623,6 +631,15 @@ fun AddAssetScreen(
                     ),
                     verticalArrangement = Arrangement.spacedBy(BillSafeSpacing.md)
                 ) {
+                    if (!isEdit) {
+                        item(key = "confirm_rail") {
+                            EditorialStepRail(
+                                steps = listOf("Capture", "Confirm", "Save"),
+                                activeIndex = 1
+                            )
+                        }
+                    }
+
                     // Compact preview / scanning status
                     if (isScanning || pickedUri != null) {
                         item(key = "file_preview") {

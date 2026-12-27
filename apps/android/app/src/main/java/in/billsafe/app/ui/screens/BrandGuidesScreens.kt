@@ -43,9 +43,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import `in`.billsafe.app.core.BrandGuides
-import `in`.billsafe.app.ui.components.DarkHeroCard
+import `in`.billsafe.app.ui.components.EditorialDarkBanner
+import `in`.billsafe.app.ui.components.EditorialEyebrow
 import `in`.billsafe.app.ui.components.SectionCard
 import `in`.billsafe.app.ui.theme.BillSafeColors
+import `in`.billsafe.app.ui.theme.BillSafeRadius
 
 @Composable
 fun BrandGuideListScreen(
@@ -74,12 +76,12 @@ fun BrandGuideListScreen(
                 placeholder = { Text("Search LG, Apple, AC, laptop…", color = BillSafeColors.InkSubtle) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = BillSafeColors.InkSubtle) },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(BillSafeRadius.Control),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Color.White,
-                    unfocusedContainerColor = Color.White,
+                    focusedContainerColor = BillSafeColors.Surface,
+                    unfocusedContainerColor = BillSafeColors.Surface,
                     focusedBorderColor = BillSafeColors.Ink,
-                    unfocusedBorderColor = BillSafeColors.Line
+                    unfocusedBorderColor = BillSafeColors.LineSoft
                 ),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
             )
@@ -146,11 +148,19 @@ fun BrandGuideDetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                DarkHeroCard(contentPadding = 20.dp) {
-                    Text(guide.brand, style = MaterialTheme.typography.headlineMedium, color = BillSafeColors.Ink)
-                    Spacer(Modifier.height(2.dp))
-                    Text(guide.categories.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = BillSafeColors.EmeraldDeep)
-                    Spacer(Modifier.height(12.dp))
+                EditorialDarkBanner(contentPadding = 20.dp) {
+                    EditorialEyebrow(
+                        text = guide.categories.joinToString(" · "),
+                        color = BillSafeColors.MutedOnDark,
+                        dotColor = BillSafeColors.Vermilion
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        guide.brand,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = BillSafeColors.InkOnDark
+                    )
+                    Spacer(Modifier.height(14.dp))
                     GuideFieldDark("Usual warranty", guide.standardWarranty)
                     GuideFieldDark("Extended warranty deadline", guide.extendedCutoff)
                 }
@@ -290,7 +300,7 @@ private fun ActionContactRow(
 
 @Composable
 private fun GuideFieldDark(label: String, value: String) {
-    Text(label, style = MaterialTheme.typography.labelSmall, color = BillSafeColors.InkMuted)
-    Text(value, style = MaterialTheme.typography.bodySmall, color = BillSafeColors.Ink)
+    Text(label, style = MaterialTheme.typography.labelSmall, color = BillSafeColors.MutedOnDark)
+    Text(value, style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkOnDark)
     Spacer(Modifier.height(6.dp))
 }

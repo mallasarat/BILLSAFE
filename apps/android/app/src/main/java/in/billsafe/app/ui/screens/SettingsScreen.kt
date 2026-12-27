@@ -670,6 +670,7 @@ fun SettingsScreen(
                     OutlinedButton(
                         onClick = { showDeleteAccountDialog = true },
                         shape = RoundedCornerShape(BillSafeRadius.Control),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BillSafeColors.SignalRedBorder),
                         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
                     ) {
                         Icon(Icons.Rounded.DeleteForever, contentDescription = null, tint = BillSafeColors.SignalRed, modifier = Modifier.size(18.dp))
