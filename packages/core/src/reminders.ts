@@ -146,15 +146,21 @@ function buildReminderCopy(
   }
 
   if (lc.kind === 'extended_warranty_cutoff') {
-    if (daysLeft <= 0) {
+    if (daysLeft < 0) {
       return {
-        title: `Day-300 extended warranty cutoff today`,
-        body: `${lc.title}. Many Indian brands close extended cover after ${dueLabel}.`,
+        title: `Extended warranty cutoff passed (${dueLabel})`,
+        body: `${lc.title}. The estimated cutoff window passed ${-daysLeft} day(s) ago — check your brand or seller portal to confirm eligibility.`,
+      };
+    }
+    if (daysLeft === 0) {
+      return {
+        title: `Extended warranty cutoff today (${dueLabel})`,
+        body: `${lc.title}. Verify your brand or seller portal today if you plan to add extended cover.`,
       };
     }
     return {
-      title: `Day-300 cutoff in ${daysLeft}d (${dueLabel})`,
-      body: `${lc.title}. Decide whether to buy an extended warranty before the window closes.`,
+      title: `Extended warranty cutoff in ${daysLeft}d (${dueLabel})`,
+      body: `${lc.title}. Verify seller terms and decide whether to buy extended cover before the window closes.`,
     };
   }
 

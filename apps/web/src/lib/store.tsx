@@ -485,12 +485,21 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
-      await updateVault((prev) => ({
-        ...prev,
-        assets: [asset, ...prev.assets],
-        attachments: [...newAtts, ...prev.attachments],
-        lifecycles: [...newLcs, ...prev.lifecycles],
-      }));
+      try {
+        await updateVault((prev) => ({
+          ...prev,
+          assets: [asset, ...prev.assets],
+          attachments: [...newAtts, ...prev.attachments],
+          lifecycles: [...newLcs, ...prev.lifecycles],
+        }));
+      } catch (err) {
+        if (usingSupabase && sbUser && storagePath) {
+          await deleteBillFromSupabase(sbUser, storagePath).catch(() => {
+            // Best-effort cleanup if database persistence fails after file upload.
+          });
+        }
+        throw err;
+      }
 
       return { asset, duplicateWarning };
     },

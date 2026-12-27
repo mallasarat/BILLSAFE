@@ -60,8 +60,30 @@ describe('planIstReminders', () => {
     expect(first.filter((r) => r.lifecycleId === 'lc-done')).toHaveLength(0);
     expect(first.filter((r) => r.lifecycleId === 'lc-maint')).toHaveLength(2);
     expect(first).toHaveLength(8);
-    expect(first.some((r) => r.title.includes('Day-300'))).toBe(true);
+    expect(first.some((r) => r.title.includes('Extended warranty cutoff today'))).toBe(true);
     expect(first.some((r) => r.title.includes('Warranty ends'))).toBe(true);
+
+    // Overdue extended-warranty cutoff must NOT claim "today"
+    const overdue = planIstReminders({
+      uid: 'u1',
+      lifecycles: [
+        {
+          id: 'lc-300-overdue',
+          assetId: 'a-1',
+          kind: 'extended_warranty_cutoff',
+          title: 'Voltas AC cutoff',
+          dueDate: '2026-12-23', // 2 days before 2026-12-25 IST
+          remindDays: [30, 7, 1],
+          doneAtIso: null,
+          lastNotifiedDate: null,
+        },
+      ],
+      preferences: { emailReminders: false, pushReminders: false, localPushReminders: true },
+      now: nowUtc,
+    });
+    expect(overdue).toHaveLength(1);
+    expect(overdue[0]!.title).toContain('passed');
+    expect(overdue[0]!.title).not.toContain('today');
 
     // Re-running with all dedupe keys recorded yields zero duplicates
     const sent = new Set(first.map((r) => r.dedupeKey));

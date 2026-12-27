@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, CheckCircle2, Copy, Plus } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Plus } from 'lucide-react';
 import {
   assessClaimReadiness,
   diffDays,
@@ -10,18 +10,15 @@ import {
   getWarrantySummary,
 } from '@billsafe/core';
 import { useBillSafe } from '../lib/store';
-import { INBOUND_EMAIL_DOMAIN } from '../lib/config';
 import { useToast } from '../components/ui/Toast';
 
 export function HomePage() {
   const { profile, assets, attachments, lifecycles, claims, toggleLifecycleDone, mode } =
     useBillSafe();
   const { showToast } = useToast();
-  const [copied, setCopied] = useState(false);
   const [showAllDeadlines, setShowAllDeadlines] = useState(false);
 
   const today = getTodayIso(new Date(), profile?.timezone);
-  const inboundAddress = `${profile?.inbound_email_token ?? 'bs-demo'}@${INBOUND_EMAIL_DOMAIN}`;
 
   const coveredCount = assets.filter((a) => {
     const status = getWarrantySummary(a.purchase_date, a.warranty_expires_on, today).status;
@@ -58,17 +55,6 @@ export function HomePage() {
     .filter(({ report }) => report.status !== 'ready');
 
   const openClaimsCount = claims.filter((c) => c.stage !== 'resolved').length;
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(inboundAddress);
-      setCopied(true);
-      showToast('Forwarding address copied');
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      showToast({ message: 'Could not copy automatically', tone: 'error' });
-    }
-  };
 
   const handleToggle = async (id: string, title: string) => {
     try {
@@ -412,7 +398,7 @@ export function HomePage() {
         </section>
       )}
 
-      {/* Quiet Sync & Forwarding Bar */}
+      {/* Quiet Sync & Backup Status Bar */}
       <section className="rounded-[6px] border border-line bg-surface-subtle p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs font-semibold text-ink">
@@ -427,16 +413,16 @@ export function HomePage() {
               {assets.length === 1 ? '' : 's'}
             </span>
           </div>
-          <p className="mt-1 font-mono text-[11.5px] text-ink-muted truncate">{inboundAddress}</p>
+          <p className="mt-1 text-xs text-ink-muted">
+            Export a full ZIP backup with your invoice files anytime from Settings.
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="bs-btn-row !min-h-[38px] !px-3 shrink-0"
+        <Link
+          to="/app/settings"
+          className="bs-btn-row !min-h-[38px] !px-3.5 shrink-0"
         >
-          {copied ? <Check className="h-3.5 w-3.5 mr-1.5" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
-          {copied ? 'Copied' : 'Copy forwarding address'}
-        </button>
+          Backup &amp; settings →
+        </Link>
       </section>
     </div>
   );

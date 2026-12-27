@@ -284,7 +284,7 @@ export function SettingsPage() {
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-header border border-line text-ink">
               <Mail className="h-4 w-4" />
             </span>
-            Auto-Forward Invoice Inbox
+            Forwarding Address (Preview — not active yet)
           </div>
           <div className="flex gap-2">
             <MorphButton
@@ -311,16 +311,12 @@ export function SettingsPage() {
 
         {profile?.last_verification_code && (
           <div className="rounded-xl bg-status-ok-bg border border-status-ok-border px-4 py-3 text-xs text-status-ok-text">
-            <strong>Gmail Forwarding Verification Detected:</strong> {profile.last_verification_code}
+            <strong>Last recorded verification code:</strong> {profile.last_verification_code}
           </div>
         )}
 
         <p className="text-xs text-ink-muted leading-relaxed">
-          <strong className="text-ink">30-second Gmail filter tip:</strong> Search{' '}
-          <code className="rounded bg-white border border-line px-1.5 py-0.5 font-mono text-ink">
-            subject:(invoice OR receipt) has:attachment
-          </code>{' '}
-          → Create filter → Forward to the address above. Confirmation codes appear here automatically.
+          <strong className="text-ink">Status:</strong> Live inbound email receiving is not enabled in this build yet. Add bills manually, upload PDFs, or use Share to BillSafe on Android.
         </p>
       </section>
 

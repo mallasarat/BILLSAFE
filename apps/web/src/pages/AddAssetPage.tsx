@@ -311,7 +311,7 @@ export function AddAssetPage() {
             <button
               type="button"
               onClick={() => {
-                setUncertainFields(['name', 'amount']);
+                setUncertainFields(['name', 'amount', 'purchaseDate', 'warrantyMonths']);
                 setStep(2);
               }}
               className="text-sm font-semibold text-ink underline underline-offset-4 hover:text-vermilion-text transition-colors"
@@ -422,12 +422,17 @@ export function AddAssetPage() {
             </FieldRow>
 
             <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line">
-              <FieldRow label="Purchase date">
+              <FieldRow
+                label="Purchase date"
+                uncertain={uncertainFields.includes('purchaseDate')}
+                uncertainNote="Confirm exact bill date"
+              >
                 <input
                   type="date"
                   value={purchaseDate}
                   onChange={(e) => {
                     setPurchaseDate(e.target.value);
+                    markFieldChecked('purchaseDate');
                     setFormError(null);
                   }}
                   aria-invalid={purchaseDateInvalid}
@@ -439,7 +444,11 @@ export function AddAssetPage() {
                   </p>
                 )}
               </FieldRow>
-              <FieldRow label="Warranty (months)">
+              <FieldRow
+                label="Warranty (months)"
+                uncertain={uncertainFields.includes('warrantyMonths')}
+                uncertainNote="Confirm duration on bill"
+              >
                 <input
                   type="number"
                   min={0}
@@ -448,6 +457,7 @@ export function AddAssetPage() {
                   value={warrantyMonths}
                   onChange={(e) => {
                     setWarrantyMonths(e.target.value);
+                    markFieldChecked('warrantyMonths');
                     setFormError(null);
                   }}
                   aria-invalid={warrantyInvalid}

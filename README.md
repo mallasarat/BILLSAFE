@@ -2,7 +2,9 @@
 
 **Household Ownership & Warranty OS for India** (Clean-Slate PRD v1.0).
 
-Auto-forward bills to `@in.billsafe.in`, track warranties & Day-300 extended-cover cutoffs, measure true **Cost-Per-Day (₹/day)** and **Repair vs. Replace** scores, check GSTINs, browse **16 Indian Brand Warranty & Escalation Guides**, and generate **Escalation Notice PDFs**.
+Save invoices offline-first, track verified warranties & brand-specific extended-cover cutoffs, measure **Cost-Per-Day (₹/day)** and **Repair vs. Replace** scores, check GSTIN checksums, browse **16 Indian Brand Warranty & Escalation Guides**, export **complete ZIP backups with invoice files**, and generate **Escalation Notice PDFs**.
+
+*(Note: Automatic inbound email forwarding `@in.billsafe.in` and scheduled email reminders are planned and not active in this build. Web photo OCR is not enabled on web; photo details are confirmed manually.)*
 
 ---
 
