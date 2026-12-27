@@ -69,7 +69,7 @@ fun ClaimsScreen(
     onOpenGuides: () -> Unit,
     onOpenComplaintTool: () -> Unit
 ) {
-    val today = remember { DateUtilsIst.todayIso() }
+    val today = remember(state.profile.timezone) { DateUtilsIst.todayIso(state.profile.timezone) }
     val assetsById = remember(state.assets) { state.assets.associateBy { it.id } }
     val attachmentsByAsset = remember(state.attachments) { state.attachments.groupBy { it.assetId } }
     val claims = remember(state.claims) {

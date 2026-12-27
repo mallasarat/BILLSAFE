@@ -1,4 +1,4 @@
-import { diffDays, formatDisplayDate, getTodayIstIso } from './dates.js';
+import { IST_TIMEZONE, diffDays, formatDisplayDate, getTodayIso, isValidIsoDate } from './dates.js';
 
 export type ReminderChannel = 'email' | 'push' | 'local_push';
 export type ReminderLifecycleKind =
@@ -54,6 +54,7 @@ export function planIstReminders(params: {
   now?: Date;
   channels?: readonly ReminderChannel[];
   overdueGraceDays?: number;
+  timeZone?: string | null;
 }): PlannedReminder[] {
   const {
     uid,
@@ -62,9 +63,10 @@ export function planIstReminders(params: {
     sentDedupeKeys = new Set<string>(),
     now = new Date(),
     overdueGraceDays = 7,
+    timeZone = IST_TIMEZONE,
   } = params;
 
-  const todayIst = getTodayIstIso(now);
+  const todayIst = getTodayIso(now, timeZone);
   const enabledChannels: ReminderChannel[] = (params.channels ?? ['email', 'push', 'local_push']).filter(
     (ch) => {
       if (ch === 'email') return preferences.emailReminders;
@@ -78,7 +80,7 @@ export function planIstReminders(params: {
 
   for (const lc of lifecycles) {
     if (lc.doneAtIso) continue;
-    if (!lc.dueDate || lc.dueDate.length < 10) continue;
+    if (!isValidIsoDate(lc.dueDate)) continue;
 
     const daysLeft = diffDays(todayIst, lc.dueDate);
     const remindDays =

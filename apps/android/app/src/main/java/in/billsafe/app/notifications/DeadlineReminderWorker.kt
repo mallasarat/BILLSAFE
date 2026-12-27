@@ -13,6 +13,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -23,8 +25,6 @@ import `in`.billsafe.app.core.DateUtilsIst
 import `in`.billsafe.app.core.LifecycleKind
 import `in`.billsafe.app.core.LifecycleRecord
 import `in`.billsafe.app.core.LifespanEngine
-import java.time.LocalDate
-import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
@@ -106,8 +106,8 @@ class DeadlineReminderWorker(
         if (!areNotificationsEnabled(applicationContext)) return Result.success()
 
         ensureChannel(applicationContext)
-        // Use device local timezone so travelling / timezone changes fire accurately on the user's day.
-        val today = LocalDate.now(ZoneId.systemDefault()).toString()
+        // Use the synced profile timezone (default Asia/Kolkata) so Android & web agree on today.
+        val today = DateUtilsIst.todayIso(state.profile.timezone)
         val pi = openAppIntent(applicationContext)
         val manager = NotificationManagerCompat.from(applicationContext)
 
@@ -282,6 +282,7 @@ class DeadlineReminderWorker(
     companion object {
         const val CHANNEL_ID = "billsafe_deadlines"
         private const val WORK_NAME = "billsafe_daily_deadlines"
+        private const val IMMEDIATE_WORK_NAME = "billsafe_deadlines_now"
         private const val GROUP_PREFIX = "billsafe_due_"
 
         fun hasNotificationPermission(context: Context): Boolean =
@@ -338,17 +339,30 @@ class DeadlineReminderWorker(
             }
         }
 
-        fun schedule(context: Context) {
+        fun runNow(context: Context) {
+            val immediate = OneTimeWorkRequestBuilder<DeadlineReminderWorker>().build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                IMMEDIATE_WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                immediate
+            )
+        }
+
+        fun schedule(context: Context, checkImmediately: Boolean = false) {
             val work = PeriodicWorkRequestBuilder<DeadlineReminderWorker>(12, TimeUnit.HOURS).build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
                 ExistingPeriodicWorkPolicy.UPDATE,
                 work
             )
+            if (checkImmediately) {
+                runNow(context)
+            }
         }
 
         fun cancel(context: Context) {
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            WorkManager.getInstance(context).cancelUniqueWork(IMMEDIATE_WORK_NAME)
         }
     }
 }

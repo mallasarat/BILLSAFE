@@ -5,11 +5,10 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
 import `in`.billsafe.app.BillSafeApp
+import `in`.billsafe.app.core.DateUtilsIst
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** Handles Done & Snooze taps directly from BillSafe deadline notifications. */
 class DeadlineActionReceiver : BroadcastReceiver() {
@@ -25,8 +24,8 @@ class DeadlineActionReceiver : BroadcastReceiver() {
                 when (action) {
                     ACTION_DONE -> repo.toggleLifecycleDone(lifecycleId)
                     ACTION_SNOOZE -> {
-                        val todayLocal = LocalDate.now(ZoneId.systemDefault()).toString()
-                        repo.snoozeLifecycle(lifecycleId, days = 1L, baseDateIso = todayLocal)
+                        val todayInTz = DateUtilsIst.todayIso(repo.getCurrentState().profile.timezone)
+                        repo.snoozeLifecycle(lifecycleId, days = 1L, baseDateIso = todayInTz)
                     }
                 }
                 NotificationManagerCompat.from(context).cancel(notifId)
@@ -53,7 +52,7 @@ class RescheduleReceiver : BroadcastReceiver() {
             action == Intent.ACTION_TIMEZONE_CHANGED ||
             action == Intent.ACTION_TIME_CHANGED
         ) {
-            DeadlineReminderWorker.schedule(context)
+            DeadlineReminderWorker.schedule(context, checkImmediately = true)
         }
     }
 }

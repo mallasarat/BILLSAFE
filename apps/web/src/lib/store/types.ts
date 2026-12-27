@@ -1,4 +1,5 @@
 import type { VaultJsonBackup } from '../vaultBackup';
+import type { BundledAttachmentFile, VaultZipExportResult } from '../zipExport';
 import type {
   AssetRecord,
   AttachmentRecord,
@@ -52,6 +53,17 @@ export interface AddAssetInput {
   }>;
 }
 
+export interface RestoreBackupResult {
+  addedAssets: number;
+  addedAttachments: number;
+  restoredFiles: number;
+  missingFiles: number;
+  failedFiles: number;
+  skippedDuplicates: number;
+  addedLifecycles: number;
+  addedClaims: number;
+}
+
 export interface BillSafeContextValue {
   mode: 'supabase' | 'demo';
   syncProtocol: 'v2' | 'demo';
@@ -77,9 +89,16 @@ export interface BillSafeContextValue {
   addLifecycle: (input: Omit<LifecycleRecord, 'id' | 'done_at' | 'last_completed_at'>) => Promise<void>;
   createClaim: (input: Omit<ClaimRecord, 'id' | 'created_at' | 'timeline_json' | 'tier'>) => Promise<ClaimRecord>;
   updateClaimStage: (id: string, stage: ClaimRecord['stage'], note?: string) => Promise<void>;
-  updateProfile: (patch: Partial<Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days'>>) => Promise<void>;
+  updateProfile: (
+    patch: Partial<Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days' | 'timezone'>>
+  ) => Promise<void>;
   rotateInboundToken: () => Promise<{ serverEnforced: boolean }>;
-  restoreBackup: (backup: VaultJsonBackup) => Promise<{ addedAssets: number; addedLifecycles: number; addedClaims: number }>;
+  exportVaultZip: () => Promise<VaultZipExportResult>;
+  restoreBackup: (
+    backup: VaultJsonBackup,
+    bundledFiles?: readonly BundledAttachmentFile[],
+    missingFromArchive?: readonly string[]
+  ) => Promise<RestoreBackupResult>;
   submitFeedback: (entry: FeedbackEntry) => Promise<void>;
   resetAndDeleteDemo: () => void;
 }

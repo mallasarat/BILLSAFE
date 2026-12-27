@@ -84,7 +84,7 @@ fun VaultScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(VaultFilter.ALL) }
-    val today = remember { DateUtilsIst.todayIso() }
+    val today = remember(state.profile.timezone) { DateUtilsIst.todayIso(state.profile.timezone) }
     val attachmentsByAsset = remember(state.attachments) { state.attachments.groupBy { it.assetId } }
 
     val enriched = remember(state.assets, today) {

@@ -167,8 +167,16 @@ export function ClaimsPage() {
                       className="bg-canvas w-full sm:w-auto"
                       ariaLabel="Claim escalation stage"
                       onChange={(stage) => {
-                        updateClaimStage(claim.id, stage);
-                        showToast(`Stage updated → ${stage === 'ejagriti' ? 'e-Jagriti' : stage}`);
+                        void updateClaimStage(claim.id, stage)
+                          .then(() => {
+                            showToast(`Stage updated → ${stage === 'ejagriti' ? 'e-Jagriti' : stage}`);
+                          })
+                          .catch((err) => {
+                            showToast({
+                              message: err instanceof Error ? err.message : 'Could not update claim stage.',
+                              tone: 'error',
+                            });
+                          });
                       }}
                     />
                   </div>

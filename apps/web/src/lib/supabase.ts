@@ -116,6 +116,31 @@ export async function deleteBillFromSupabase(
   }
 }
 
+export async function downloadBillBytesFromSupabase(
+  user: SupabaseUser,
+  storagePath: string
+): Promise<{ bytes: Uint8Array; mimeType: string }> {
+  const clean = storagePath.trim();
+  if (!clean || !clean.startsWith(`${user.id}/`) || clean.includes('..')) {
+    throw new Error('Invalid storage path for this account.');
+  }
+  const supabase = getSupabaseClient();
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  const { data, error } = await supabase.storage
+    .from(SUPABASE_STORAGE_BUCKET)
+    .download(clean);
+  if (error || !data) {
+    throw new Error(error?.message || 'Could not download bill file.');
+  }
+  const buf = await data.arrayBuffer();
+  return {
+    bytes: new Uint8Array(buf),
+    mimeType: data.type || 'application/octet-stream',
+  };
+}
+
 export async function getSignedBillUrl(
   storagePath: string,
   expiresInSec = 3600

@@ -229,7 +229,7 @@ fun ShowProofScreen(
             return@Scaffold
         }
 
-        val today = remember { DateUtilsIst.todayIso() }
+        val today = remember(state.profile.timezone) { DateUtilsIst.todayIso(state.profile.timezone) }
         val cutoffDays = remember(asset.category, asset.brand, asset.warrantyMonths) {
             DateUtilsIst.extendedWarrantyCutoffDays(asset.category, asset.brand, asset.warrantyMonths)
         }

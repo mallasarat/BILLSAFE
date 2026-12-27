@@ -6,7 +6,7 @@ import {
   diffDays,
   formatDisplayDate,
   formatInrFromPaise,
-  getTodayIstIso,
+  getTodayIso,
   getWarrantySummary,
 } from '@billsafe/core';
 import { useBillSafe } from '../lib/store';
@@ -20,7 +20,7 @@ export function HomePage() {
   const [copied, setCopied] = useState(false);
   const [showAllDeadlines, setShowAllDeadlines] = useState(false);
 
-  const today = getTodayIstIso();
+  const today = getTodayIso(new Date(), profile?.timezone);
   const inboundAddress = `${profile?.inbound_email_token ?? 'bs-demo'}@${INBOUND_EMAIL_DOMAIN}`;
 
   const coveredCount = assets.filter((a) => {
@@ -61,13 +61,27 @@ export function HomePage() {
     }
   };
 
-  const handleToggle = (id: string, title: string) => {
-    toggleLifecycleDone(id);
-    showToast({
-      message: `Marked done: ${title}`,
-      actionLabel: 'Undo',
-      onAction: () => toggleLifecycleDone(id),
-    });
+  const handleToggle = async (id: string, title: string) => {
+    try {
+      await toggleLifecycleDone(id);
+      showToast({
+        message: `Marked done: ${title}`,
+        actionLabel: 'Undo',
+        onAction: () => {
+          void toggleLifecycleDone(id).catch((err) => {
+            showToast({
+              message: err instanceof Error ? err.message : 'Could not undo reminder update.',
+              tone: 'error',
+            });
+          });
+        },
+      });
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'Could not update reminder.',
+        tone: 'error',
+      });
+    }
   };
 
   return (

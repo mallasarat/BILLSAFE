@@ -132,6 +132,12 @@ class CoreEnginesTest {
         assertEquals("2026-08-14", DateUtilsIst.normalizeDateInput("14/08/2026"))
         assertNull(DateUtilsIst.normalizeDateInput("31-02-2026"))
         assertNull(DateUtilsIst.normalizeDateInput("not-a-date"))
+        assertNull(DateUtilsIst.parseIsoOrNull("2026-02-01garbage"))
+        assertNull(DateUtilsIst.parseIsoOrNull("2026-04-31"))
+        assertEquals("2024-02-29", DateUtilsIst.normalizeDateInput("29-02-2024"))
+        assertEquals("Asia/Kolkata", DateUtilsIst.resolveZoneId("Invalid/Zone").id)
+        assertEquals("Asia/Kolkata", DateUtilsIst.resolveZoneId("").id)
+        assertEquals("UTC", DateUtilsIst.resolveZoneId("UTC").id)
 
         assertEquals(60, DateUtilsIst.extendedWarrantyCutoffDays(AssetCategory.LAPTOP, "Apple", 12))
         assertEquals(30, DateUtilsIst.extendedWarrantyCutoffDays(AssetCategory.SMARTPHONE, "Samsung", 12))

@@ -406,6 +406,11 @@ fun AddAssetScreen(
             errorMessage = "Use a valid date (DD-MM-YYYY or pick from calendar)."
             return
         }
+        val parsedWarranty = warrantyMonths.trim().toIntOrNull()
+        if (warrantyMonths.isNotBlank() && (parsedWarranty == null || parsedWarranty < 0 || parsedWarranty > 600)) {
+            errorMessage = "Enter warranty length between 0 and 600 months."
+            return
+        }
         val paise = MoneyFormat.rupeesToPaise(amountRs)
         if (amountRs.isNotBlank() && paise <= 0L) {
             errorMessage = "Enter a valid price in ₹."
@@ -429,7 +434,7 @@ fun AddAssetScreen(
             gstin,
             normalizedDate,
             paise,
-            (warrantyMonths.toIntOrNull() ?: 0).coerceAtLeast(0),
+            (parsedWarranty ?: 0).coerceAtLeast(0),
             serialNumber,
             notes,
             ingestSource,
@@ -438,9 +443,13 @@ fun AddAssetScreen(
             selectedPresetIds.toList()
         ) { id ->
             isSaving = false
-            savedAssetId = id
-            if (!isEdit) {
-                step = AddStep.SAVED
+            if (id.isNotBlank()) {
+                savedAssetId = id
+                if (!isEdit) {
+                    step = AddStep.SAVED
+                }
+            } else {
+                errorMessage = "Could not save this bill to your phone's storage. Check free space and try again."
             }
         }
     }

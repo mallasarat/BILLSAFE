@@ -23,7 +23,7 @@ object ZipExporter {
     /** Exports the entire vault state (JSON + CSV) AND every attached bill photo/PDF under files/. */
     fun export(context: Context, state: VaultState): File {
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val file = File(exportsDir, "BillSafe_Backup_${DateUtilsIst.todayIso()}.zip")
+        val file = File(exportsDir, "BillSafe_Backup_${DateUtilsIst.todayIso(state.profile.timezone)}.zip")
 
         val csvHeader = "Name,Brand,Category,Seller,Invoice No,GSTIN,Purchase Date,Amount (INR),Warranty Expiry,Serial"
         val csvRows = state.assets.map { a ->

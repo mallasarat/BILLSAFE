@@ -74,4 +74,40 @@ describe('planIstReminders', () => {
     });
     expect(second).toHaveLength(0);
   });
+
+  it('respects explicit timeZone and ignores invalid due dates', () => {
+    const nowUtc = new Date('2026-12-24T20:00:00Z');
+    const planned = planIstReminders({
+      uid: 'u2',
+      timeZone: 'UTC',
+      now: nowUtc,
+      preferences: { emailReminders: false, pushReminders: true, localPushReminders: false },
+      lifecycles: [
+        {
+          id: 'lc-utc',
+          assetId: 'a-1',
+          kind: 'warranty',
+          title: 'Laptop',
+          dueDate: '2026-12-24',
+          remindDays: [7, 1],
+          doneAtIso: null,
+          lastNotifiedDate: null,
+        },
+        {
+          id: 'lc-bad-date',
+          assetId: 'a-1',
+          kind: 'warranty',
+          title: 'Bad Date Item',
+          dueDate: '2026-02-31',
+          remindDays: [7, 1],
+          doneAtIso: null,
+          lastNotifiedDate: null,
+        },
+      ],
+    });
+
+    expect(planned).toHaveLength(1);
+    expect(planned[0]!.dateIst).toBe('2026-12-24');
+    expect(planned[0]!.daysLeft).toBe(0);
+  });
 });

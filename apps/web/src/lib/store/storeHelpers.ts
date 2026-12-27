@@ -18,11 +18,18 @@ export function loadDemoState(): DemoState {
   return { ...buildDemoSeed(), signedIn: false };
 }
 
-export function saveDemoState(state: DemoState) {
+export function saveDemoState(state: DemoState): void {
   try {
     localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // quota overflow fallback
+  } catch (err) {
+    const isQuota =
+      err instanceof DOMException &&
+      (err.name === 'QuotaExceededError' || err.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+    throw new Error(
+      isQuota
+        ? 'Browser storage is full. Export a ZIP backup or remove large files before saving.'
+        : 'Could not save data to browser storage.'
+    );
   }
 }
 

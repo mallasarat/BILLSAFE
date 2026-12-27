@@ -1,6 +1,8 @@
 package `in`.billsafe.app.ui.screens
 
+import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -54,14 +56,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import `in`.billsafe.app.core.DateUtilsIst
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.data.CloudConfigUiState
+import `in`.billsafe.app.notifications.DeadlineReminderWorker
+import java.time.ZoneId
 import `in`.billsafe.app.ui.components.PillBadge
 import `in`.billsafe.app.ui.components.PopButton
 import `in`.billsafe.app.ui.components.SectionCard
@@ -77,6 +83,7 @@ fun SettingsScreen(
     onSaveGeminiKey: (String) -> Unit,
     onSignOut: () -> Unit,
     onToggleLocalPushReminders: (Boolean) -> Unit,
+    onUpdateTimezone: (String) -> Unit = {},
     onSendTestAlert: () -> Unit,
     onExportZip: () -> Unit,
     onRestoreZip: (Uri) -> Unit,
@@ -311,6 +318,10 @@ fun SettingsScreen(
 
         // Reminders
         item {
+            val context = LocalContext.current
+            val osNotifEnabled = DeadlineReminderWorker.areNotificationsEnabled(context)
+            val activeZone = DateUtilsIst.resolveZoneId(state.profile.timezone).id
+            val deviceZone = ZoneId.systemDefault().id
             SectionCard(contentPadding = 20.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -336,6 +347,27 @@ fun SettingsScreen(
                         )
                     )
                 }
+                if (state.profile.localPushReminders && !osNotifEnabled) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Notifications are turned off in Android settings, so alerts cannot appear.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BillSafeColors.SignalRed
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            }
+                            runCatching { context.startActivity(intent) }
+                        },
+                        shape = RoundedCornerShape(BillSafeRadius.Control),
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text("Open notification settings", color = BillSafeColors.Ink)
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(
                     onClick = onSendTestAlert,
@@ -346,6 +378,51 @@ fun SettingsScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("Send test notification", color = BillSafeColors.Ink)
                 }
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = BillSafeColors.LineSoft)
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Date & reminder timezone: $activeZone",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = BillSafeColors.Ink
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(BillSafeSpacing.sm)
+                ) {
+                    val tzOptions = buildList {
+                        add(DateUtilsIst.IST_ZONE.id to "India (IST)")
+                        if (deviceZone != DateUtilsIst.IST_ZONE.id) add(deviceZone to deviceZone)
+                    }
+                    tzOptions.forEach { (tzId, label) ->
+                        val selected = activeZone == tzId
+                        if (selected) {
+                            PopButton(
+                                onClick = { onUpdateTimezone(tzId) },
+                                containerColor = BillSafeColors.Primary,
+                                contentColor = BillSafeColors.Ink,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onUpdateTimezone(tzId) },
+                                shape = RoundedCornerShape(BillSafeRadius.Control),
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(label, color = BillSafeColors.Ink, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Limitations: alerts run locally via Android's background scheduler (no cloud push or email server). Battery saver rules or force-closing the app can delay delivery.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BillSafeColors.InkMuted
+                )
             }
         }
 

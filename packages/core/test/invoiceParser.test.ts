@@ -30,4 +30,12 @@ describe('Indian invoice text parser', () => {
     expect(parsed.serialNumber).toBe('408KPNT019284');
     expect(parsed.confidence).toBeGreaterThanOrEqual(90);
   });
+
+  it('rejects impossible calendar dates and far-future invoice dates', () => {
+    expect(parseIndianInvoiceText('Invoice Date: 31-02-2026\nTotal: Rs. 1,000').purchaseDate).toBeNull();
+    expect(parseIndianInvoiceText('Invoice Date: 29-02-2025\nTotal: Rs. 1,000').purchaseDate).toBeNull();
+    expect(parseIndianInvoiceText('Invoice Date: 31-04-2026\nTotal: Rs. 1,000').purchaseDate).toBeNull();
+    expect(parseIndianInvoiceText('Invoice Date: 2099-01-01\nTotal: Rs. 1,000').purchaseDate).toBeNull();
+    expect(parseIndianInvoiceText('Invoice Date: 29 Feb 2024\nTotal: Rs. 1,000').purchaseDate).toBe('2024-02-29');
+  });
 });

@@ -1,13 +1,18 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Copy, Download, Globe, Lock, LogOut, Mail, RefreshCw, Send, Trash2, Upload, Users } from 'lucide-react';
+import { Bell, Copy, Download, Globe, Lock, LogOut, Mail, RefreshCw, Send, Trash2, Upload, Users } from 'lucide-react';
+import { IST_TIMEZONE, getTodayIso, resolveTimezone } from '@billsafe/core';
 import { REAUTH_REQUIRED_CODE, useBillSafe } from '../lib/store';
 import { INBOUND_EMAIL_DOMAIN } from '../lib/config';
-import { buildVaultExportZip } from '../lib/zipExport';
+import { parseVaultBackupZip } from '../lib/zipExport';
 import { buildVaultJsonBackup, parseVaultJsonBackup } from '../lib/vaultBackup';
 import { disableAppLock, enableAppLock, isAppLockEnabled } from '../lib/appLock';
 import { LOCALE_LABELS, useI18n, type AppLocale } from '../lib/i18n';
-import { requestWebNotificationPermission } from '../lib/notifications';
+import {
+  getWebNotificationStatus,
+  requestWebNotificationPermission,
+  sendTestWebNotification,
+} from '../lib/notifications';
 import { downloadBlob } from '../components/Badges';
 import { Modal } from '../components/ui/Modal';
 import {
@@ -30,6 +35,7 @@ export function SettingsPage() {
   const { showToast } = useToast();
   const { locale, setLocale, t } = useI18n();
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
+  const restoreZipInputRef = useRef<HTMLInputElement | null>(null);
   const {
     profile,
     assets,
@@ -38,6 +44,7 @@ export function SettingsPage() {
     claims,
     updateProfile,
     rotateInboundToken,
+    exportVaultZip,
     restoreBackup,
     submitFeedback,
     signOut,
@@ -50,6 +57,13 @@ export function SettingsPage() {
   const [fbStatus, setFbStatus] = useState<MorphStatus>('idle');
   const [copyStatus, setCopyStatus] = useState<MorphStatus>('idle');
   const [exportStatus, setExportStatus] = useState<MorphStatus>('idle');
+  const [restoringZip, setRestoringZip] = useState(false);
+  const [notifStatus, setNotifStatus] = useState(() => getWebNotificationStatus());
+  const activeTimezone = resolveTimezone(profile?.timezone);
+  const deviceTimezone =
+    typeof Intl !== 'undefined'
+      ? resolveTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone)
+      : IST_TIMEZONE;
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -88,17 +102,54 @@ export function SettingsPage() {
     }
   };
 
-  const handleExportZip = () => {
+  const handleExportZip = async () => {
     setExportStatus('loading');
     try {
-      const zip = buildVaultExportZip({ profile, assets, attachments, lifecycles, claims });
-      downloadBlob(zip, `BillSafe_Vault_Export_${new Date().toISOString().slice(0, 10)}.zip`);
+      const result = await exportVaultZip();
+      const todayLabel = getTodayIso(new Date(), activeTimezone);
+      downloadBlob(result.blob, `BillSafe_Vault_Export_${todayLabel}.zip`);
       setExportStatus('success');
-      showToast('Vault ZIP backup exported!');
+      if (result.failedFiles.length > 0 || result.missingFiles.length > 0) {
+        const skipped = result.failedFiles.length + result.missingFiles.length;
+        showToast({
+          message: `ZIP exported with ${result.bundledFiles} document(s). ${skipped} file(s) could not be bundled.`,
+          tone: 'info',
+        });
+      } else {
+        showToast(`ZIP backup exported with ${result.bundledFiles} document(s)!`);
+      }
       window.setTimeout(() => setExportStatus('idle'), 1800);
-    } catch {
+    } catch (err) {
       setExportStatus('idle');
-      showToast({ message: 'Could not build ZIP backup', tone: 'error' });
+      showToast({
+        message: err instanceof Error ? err.message : 'Could not build ZIP backup',
+        tone: 'error',
+      });
+    }
+  };
+
+  const handleRestoreZip = async (file: File) => {
+    setRestoringZip(true);
+    try {
+      const parsed = await parseVaultBackupZip(file);
+      const res = await restoreBackup(parsed.backup, parsed.bundledFiles, parsed.missingFiles);
+      const notes: string[] = [
+        `Restored ${res.addedAssets} item(s), ${res.restoredFiles} document(s), ${res.addedLifecycles} reminder(s), ${res.addedClaims} claim(s)`,
+      ];
+      if (res.skippedDuplicates > 0) notes.push(`${res.skippedDuplicates} duplicate(s) skipped`);
+      if (res.missingFiles > 0) notes.push(`${res.missingFiles} missing file(s)`);
+      if (res.failedFiles > 0) notes.push(`${res.failedFiles} file upload(s) failed`);
+      showToast({
+        message: notes.join(' · '),
+        tone: res.failedFiles > 0 || res.missingFiles > 0 ? 'info' : 'success',
+      });
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'ZIP restore failed',
+        tone: 'error',
+      });
+    } finally {
+      setRestoringZip(false);
     }
   };
 
@@ -136,15 +187,23 @@ export function SettingsPage() {
     e.preventDefault();
     if (fbMessage.trim().length < 3) return;
     setFbStatus('loading');
-    await submitFeedback({
-      category: fbCategory,
-      page_path: '/app/settings',
-      message: fbMessage.trim(),
-    });
-    setFbMessage('');
-    setFbStatus('success');
-    showToast('Feedback sent — thank you!');
-    window.setTimeout(() => setFbStatus('idle'), 2000);
+    try {
+      await submitFeedback({
+        category: fbCategory,
+        page_path: '/app/settings',
+        message: fbMessage.trim(),
+      });
+      setFbMessage('');
+      setFbStatus('success');
+      showToast('Feedback sent — thank you!');
+      window.setTimeout(() => setFbStatus('idle'), 2000);
+    } catch (err) {
+      setFbStatus('idle');
+      showToast({
+        message: err instanceof Error ? err.message : 'Could not send feedback. Please try again.',
+        tone: 'error',
+      });
+    }
   };
 
   return (
@@ -266,29 +325,108 @@ export function SettingsPage() {
 
       {/* Alerts with Tactile Switches */}
       <section className="bento-card p-5 sm:p-6 space-y-4">
-        <h2 className="font-display text-base font-extrabold text-ink">Reminders</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-base font-extrabold text-ink">Reminders</h2>
+          <span className="rounded-full border border-line bg-canvas px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
+            {activeTimezone}
+          </span>
+        </div>
 
         <ToggleRow
-          title="Web Push alerts (IST)"
-          subtitle="Deduplicated browser alerts when the tab is open. Background delivery needs server push setup."
-          checked={profile?.push_reminders ?? false}
-          onChange={(val) => {
-            if (val) {
-              void requestWebNotificationPermission().then((perm) => {
-                if (perm === 'denied') {
-                  showToast({ message: 'Browser blocked notifications', tone: 'error' });
+          title={`Browser alerts (${activeTimezone})`}
+          subtitle={
+            notifStatus === 'unsupported'
+              ? 'This browser does not support desktop/web notifications.'
+              : notifStatus === 'denied'
+                ? 'Blocked in browser settings. Allow notifications for this site to turn alerts on.'
+                : 'Deduplicated alerts only while a BillSafe tab is open.'
+          }
+          checked={Boolean(profile?.push_reminders) && notifStatus === 'granted'}
+          onChange={async (val) => {
+            try {
+              if (val) {
+                const perm = await requestWebNotificationPermission();
+                setNotifStatus(perm);
+                if (perm !== 'granted') {
+                  showToast({
+                    message:
+                      perm === 'unsupported'
+                        ? 'This browser does not support web notifications.'
+                        : 'Notifications are blocked in your browser settings.',
+                    tone: 'error',
+                  });
+                  return;
                 }
+              }
+              await updateProfile({ push_reminders: val });
+              showToast(val ? 'Browser alerts enabled' : 'Browser alerts paused');
+            } catch (err) {
+              showToast({
+                message: err instanceof Error ? err.message : 'Could not update reminder setting.',
+                tone: 'error',
               });
             }
-            void updateProfile({ push_reminders: val });
-            showToast(val ? 'Push alerts enabled' : 'Push alerts paused');
           }}
         />
 
-        <p className="border-t border-line pt-3 text-xs text-ink-muted">
-          Scheduled email reminders are not active in this build. Use browser alerts above or
-          on-device notifications in the Android app.
-        </p>
+        {notifStatus === 'granted' && (
+          <button
+            type="button"
+            onClick={() => {
+              const sent = sendTestWebNotification();
+              showToast(
+                sent
+                  ? 'Test alert sent'
+                  : { message: 'Could not display browser notification', tone: 'error' }
+              );
+            }}
+            className="bs-btn-secondary !text-xs !py-2"
+          >
+            <Bell className="h-3.5 w-3.5" /> Send test browser alert
+          </button>
+        )}
+
+        <div className="border-t border-line pt-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-ink">Date &amp; reminder timezone</p>
+              <p className="text-[11px] text-ink-muted">
+                Used across both web and Android so warranty days match everywhere.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[IST_TIMEZONE, ...(deviceTimezone !== IST_TIMEZONE ? [deviceTimezone] : [])].map((tz) => (
+                <button
+                  key={tz}
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await updateProfile({ timezone: tz });
+                      showToast(`Timezone updated to ${tz}`);
+                    } catch (err) {
+                      showToast({
+                        message: err instanceof Error ? err.message : 'Could not update timezone',
+                        tone: 'error',
+                      });
+                    }
+                  }}
+                  className={
+                    activeTimezone === tz
+                      ? 'bs-btn-primary !min-h-[34px] !px-3 !py-1 !text-[11px]'
+                      : 'bs-btn-secondary !min-h-[34px] !px-3 !py-1 !text-[11px]'
+                  }
+                >
+                  {tz === IST_TIMEZONE ? 'India (IST)' : tz}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="text-xs text-ink-muted leading-relaxed">
+            <strong>Limitations:</strong> Web alerts only appear while a BillSafe tab is open (no
+            background push server or scheduled email reminders are active in this build). For
+            offline background reminders, use the Android app.
+          </p>
+        </div>
       </section>
 
       {/* Language, App Lock & Household Sharing */}
@@ -441,18 +579,38 @@ export function SettingsPage() {
           <MorphButton
             status={exportStatus}
             idleLabel="Export Vault ZIP"
-            loadingLabel="Packing…"
+            loadingLabel="Packing bills…"
             successLabel="Exported!"
             idleIcon={<Download className="h-4 w-4" />}
-            onClick={handleExportZip}
-            className="bs-btn-secondary !text-xs sm:!text-sm"
+            onClick={() => void handleExportZip()}
+            className="bs-btn-primary !text-xs sm:!text-sm"
           />
+          <input
+            ref={restoreZipInputRef}
+            type="file"
+            accept="application/zip,.zip"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              void handleRestoreZip(file);
+            }}
+          />
+          <button
+            type="button"
+            disabled={restoringZip}
+            onClick={() => restoreZipInputRef.current?.click()}
+            className="bs-btn-secondary !text-xs sm:!text-sm disabled:opacity-60"
+          >
+            <Upload className="h-4 w-4" /> {restoringZip ? 'Restoring ZIP…' : 'Restore ZIP'}
+          </button>
           <button
             type="button"
             onClick={() => {
               const jsonBlob = buildVaultJsonBackup({ profile, assets, attachments, lifecycles, claims });
-              downloadBlob(jsonBlob, `BillSafe_Backup_${new Date().toISOString().slice(0, 10)}.json`);
-              showToast('JSON backup downloaded');
+              downloadBlob(jsonBlob, `BillSafe_Backup_${getTodayIso(new Date(), activeTimezone)}.json`);
+              showToast('JSON backup downloaded (metadata only for cloud files)');
             }}
             className="bs-btn-secondary !text-xs sm:!text-sm"
           >
@@ -471,7 +629,10 @@ export function SettingsPage() {
                 try {
                   const backup = parseVaultJsonBackup(text);
                   const res = await restoreBackup(backup);
-                  showToast(`Restored ${res.addedAssets} item(s), ${res.addedLifecycles} reminder(s), ${res.addedClaims} claim(s)`);
+                  showToast(
+                    `Restored ${res.addedAssets} item(s), ${res.addedLifecycles} reminder(s), ${res.addedClaims} claim(s)` +
+                      (res.skippedDuplicates > 0 ? ` (${res.skippedDuplicates} duplicate(s) skipped)` : '')
+                  );
                 } catch (err) {
                   showToast({ message: err instanceof Error ? err.message : 'Restore failed', tone: 'error' });
                 }

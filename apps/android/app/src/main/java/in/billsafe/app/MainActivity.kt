@@ -523,6 +523,7 @@ private fun BillSafeRootApp(
                                 if (enabled) onRequestNotificationPermission()
                                 viewModel.toggleLocalPushReminders(enabled)
                             },
+                            onUpdateTimezone = viewModel::updateTimezone,
                             onSendTestAlert = {
                                 onRequestNotificationPermission()
                                 viewModel.sendTestAlert()

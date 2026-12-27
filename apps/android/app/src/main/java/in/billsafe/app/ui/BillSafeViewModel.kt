@@ -146,7 +146,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 repo.importUriToVault(it, rotationDegrees)
             }
             val attachmentCopyFailed = attachmentUri != null && draft == null
-            val asset = repo.addAsset(
+            val addRes = repo.addAsset(
                 name = name,
                 brand = brand,
                 category = category,
@@ -162,7 +162,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 attachmentDraft = draft,
                 selectedPresets = selectedPresets
             )
-            if (repo.getCurrentState().assets.any { it.id == asset.id }) {
+            addRes.onSuccess { asset ->
                 showMessage(
                     if (attachmentCopyFailed) {
                         "Bill details saved, but the file couldn't be copied. Check access and attach again."
@@ -170,10 +170,14 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                         "Bill saved"
                     }
                 )
+                if (repo.getCurrentState().profile.localPushReminders) {
+                    DeadlineReminderWorker.runNow(getApplication())
+                }
                 autoSyncIfSignedIn()
                 onSaved(asset.id)
-            } else {
-                showMessage(repo.storageIssue.value ?: "Could not save bill to device storage.")
+            }.onFailure { err ->
+                showMessage(err.message ?: repo.storageIssue.value ?: "Could not save bill to device storage.")
+                onSaved("")
             }
         }
     }
@@ -199,7 +203,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
             val draft: SavedAttachmentDraft? = newAttachmentUri?.let {
                 repo.importUriToVault(it, rotationDegrees)
             }
-            repo.updateAsset(
+            val updRes = repo.updateAsset(
                 assetId = assetId,
                 name = name,
                 brand = brand,
@@ -214,9 +218,21 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 notes = notes,
                 newAttachmentDraft = draft
             )
-            showMessage("Bill updated")
-            autoSyncIfSignedIn()
-            onSaved()
+            updRes.onSuccess { updated ->
+                if (updated == null) {
+                    showMessage("Could not find that bill to update.")
+                    onSaved()
+                    return@onSuccess
+                }
+                showMessage("Bill updated")
+                if (repo.getCurrentState().profile.localPushReminders) {
+                    DeadlineReminderWorker.runNow(getApplication())
+                }
+                autoSyncIfSignedIn()
+                onSaved()
+            }.onFailure { err ->
+                showMessage(err.message ?: repo.storageIssue.value ?: "Could not update bill on device storage.")
+            }
         }
     }
 
@@ -256,43 +272,58 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
 
     fun toggleLifecycleDone(lifecycleId: String) {
         viewModelScope.launch {
-            val outcome = repo.toggleLifecycleDone(lifecycleId) ?: return@launch
-            val prev: LifecycleRecord = outcome.previous
-            _toastEvent.value = ToastEvent(
-                message = outcome.message,
-                actionLabel = "Undo",
-                onAction = {
-                    viewModelScope.launch {
-                        repo.restoreLifecycle(prev)
+            val res = repo.toggleLifecycleDone(lifecycleId)
+            res.onSuccess { outcome ->
+                if (outcome == null) return@onSuccess
+                val prev: LifecycleRecord = outcome.previous
+                _toastEvent.value = ToastEvent(
+                    message = outcome.message,
+                    actionLabel = "Undo",
+                    onAction = {
+                        viewModelScope.launch {
+                            repo.restoreLifecycle(prev).onFailure { err ->
+                                showMessage(err.message ?: "Could not undo reminder update.")
+                            }
+                        }
                     }
-                }
-            )
-            autoSyncIfSignedIn()
+                )
+                autoSyncIfSignedIn()
+            }.onFailure { err ->
+                showMessage(err.message ?: repo.storageIssue.value ?: "Could not update reminder.")
+            }
         }
     }
 
     fun snoozeLifecycle(lifecycleId: String, days: Long = 1L) {
         viewModelScope.launch {
-            val updated = repo.snoozeLifecycle(lifecycleId, days) ?: return@launch
-            showMessage("Snoozed until ${`in`.billsafe.app.core.DateUtilsIst.formatDisplayDate(updated.snoozedUntilDate)}")
-            autoSyncIfSignedIn()
+            repo.snoozeLifecycle(lifecycleId, days)
+                .onSuccess { updated ->
+                    if (updated == null) return@onSuccess
+                    showMessage("Snoozed until ${`in`.billsafe.app.core.DateUtilsIst.formatDisplayDate(updated.snoozedUntilDate)}")
+                    autoSyncIfSignedIn()
+                }
+                .onFailure { err ->
+                    showMessage(err.message ?: repo.storageIssue.value ?: "Could not snooze reminder.")
+                }
         }
     }
 
     fun addReturnWindow(assetId: String, assetName: String, returnByDate: String) {
         viewModelScope.launch {
-            val created = repo.addDeadline(
+            repo.addDeadline(
                 assetId = assetId,
                 kind = `in`.billsafe.app.core.LifecycleKind.RETURN_WINDOW,
                 title = "Return window closes — $assetName",
                 dueDate = returnByDate,
                 remindDays = listOf(7, 3, 1)
-            )
-            if (created != null) {
+            ).onSuccess { created ->
                 showMessage("Return window saved: ${`in`.billsafe.app.core.DateUtilsIst.formatDisplayDate(created.dueDate)}")
+                if (repo.getCurrentState().profile.localPushReminders) {
+                    DeadlineReminderWorker.runNow(getApplication())
+                }
                 autoSyncIfSignedIn()
-            } else {
-                showMessage("Please enter a valid date (YYYY-MM-DD or DD-MM-YYYY).")
+            }.onFailure { err ->
+                showMessage(err.message ?: "Please enter a valid date (YYYY-MM-DD or DD-MM-YYYY).")
             }
         }
     }
@@ -313,12 +344,18 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                 replyDueDate = replyDueDate,
                 notes = notes,
                 defectSummary = defectSummary
-            )
-            showMessage(
-                if (replyDueDate.isNotBlank()) "Complaint saved & reply deadline added to Coming up"
-                else "Complaint saved"
-            )
-            autoSyncIfSignedIn()
+            ).onSuccess {
+                showMessage(
+                    if (replyDueDate.isNotBlank()) "Complaint saved & reply deadline added to Coming up"
+                    else "Complaint saved"
+                )
+                if (replyDueDate.isNotBlank() && repo.getCurrentState().profile.localPushReminders) {
+                    DeadlineReminderWorker.runNow(getApplication())
+                }
+                autoSyncIfSignedIn()
+            }.onFailure { err ->
+                showMessage(err.message ?: repo.storageIssue.value ?: "Could not save complaint.")
+            }
         }
     }
 
@@ -603,29 +640,61 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                     phone = phone.trim(),
                     email = email.trim()
                 )
+            }.onSuccess {
+                showMessage("Profile saved")
+                autoSyncIfSignedIn()
+            }.onFailure { err ->
+                showMessage(err.message ?: repo.storageIssue.value ?: "Could not save profile.")
             }
-            showMessage("Profile saved")
-            autoSyncIfSignedIn()
+        }
+    }
+
+    fun updateTimezone(timezone: String) {
+        val resolved = `in`.billsafe.app.core.DateUtilsIst.resolveZoneId(timezone).id
+        viewModelScope.launch {
+            repo.updateProfile { it.copy(timezone = resolved) }
+                .onSuccess {
+                    showMessage("Timezone set to $resolved")
+                    if (repo.getCurrentState().profile.localPushReminders) {
+                        DeadlineReminderWorker.runNow(getApplication())
+                    }
+                    autoSyncIfSignedIn()
+                }
+                .onFailure { err ->
+                    showMessage(err.message ?: repo.storageIssue.value ?: "Could not save timezone.")
+                }
         }
     }
 
     fun toggleLocalPushReminders(enabled: Boolean) {
         viewModelScope.launch {
             repo.updateProfile { it.copy(localPushReminders = enabled) }
-            if (enabled) {
-                DeadlineReminderWorker.schedule(getApplication())
-                showMessage("Smart alerts turned on")
-            } else {
-                DeadlineReminderWorker.cancel(getApplication())
-                showMessage("Smart alerts turned off")
-            }
+                .onSuccess {
+                    if (enabled) {
+                        DeadlineReminderWorker.schedule(getApplication(), checkImmediately = true)
+                        showMessage(
+                            if (DeadlineReminderWorker.areNotificationsEnabled(getApplication())) {
+                                "On-device reminders turned on"
+                            } else {
+                                "Reminder preference saved — allow notifications in Android settings to receive alerts."
+                            }
+                        )
+                    } else {
+                        DeadlineReminderWorker.cancel(getApplication())
+                        showMessage("On-device reminders turned off")
+                    }
+                }
+                .onFailure { err ->
+                    showMessage(err.message ?: repo.storageIssue.value ?: "Could not update reminder setting.")
+                }
         }
     }
 
     fun wipeAllData() {
         viewModelScope.launch {
             repo.wipeAllData()
-            showMessage("Everything deleted from this phone")
+                .onSuccess { showMessage("Everything deleted from this phone") }
+                .onFailure { err -> showMessage(err.message ?: repo.storageIssue.value ?: "Could not clear local data.") }
         }
     }
 
@@ -654,8 +723,13 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
             }
             result.onSuccess { restored ->
                 repo.replaceAllState(restored)
-                showMessage("Restored ${restored.assets.size} bills from backup")
-                autoSyncIfSignedIn()
+                    .onSuccess {
+                        showMessage("Restored ${restored.assets.size} bills from backup")
+                        autoSyncIfSignedIn()
+                    }
+                    .onFailure { err ->
+                        showMessage(err.message ?: repo.storageIssue.value ?: "Backup read, but could not save to phone storage.")
+                    }
             }.onFailure { err ->
                 showMessage("Restore failed: ${err.message ?: "Invalid ZIP"}")
             }

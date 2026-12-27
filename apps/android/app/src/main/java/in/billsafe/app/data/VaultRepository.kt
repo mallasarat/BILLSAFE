@@ -233,7 +233,7 @@ class VaultRepository(private val context: Context) {
 
     fun getVaultFilesDir(): File = filesDir
 
-    suspend fun updateAttachmentStoragePath(attachmentId: String, storagePath: String) = withContext(Dispatchers.IO) {
+    suspend fun updateAttachmentStoragePath(attachmentId: String, storagePath: String): Result<Unit> = withContext(Dispatchers.IO) {
         val current = _state.value
         val nowMs = System.currentTimeMillis()
         persist(
@@ -251,7 +251,7 @@ class VaultRepository(private val context: Context) {
         )
     }
 
-    suspend fun updateAttachmentLocalPath(attachmentId: String, localPath: String) = withContext(Dispatchers.IO) {
+    suspend fun updateAttachmentLocalPath(attachmentId: String, localPath: String): Result<Unit> = withContext(Dispatchers.IO) {
         val current = _state.value
         persist(
             current.copy(
@@ -302,7 +302,7 @@ class VaultRepository(private val context: Context) {
         ingestSource: IngestSource,
         attachmentDraft: SavedAttachmentDraft?,
         selectedPresets: List<MaintenancePreset>
-    ): AssetRecord = withContext(Dispatchers.IO) {
+    ): Result<AssetRecord> = withContext(Dispatchers.IO) {
         val current = _state.value
         val bm = LifespanEngine.benchmark(category)
         val normDate = DateUtilsIst.normalizeDateInput(purchaseDate)
@@ -351,7 +351,7 @@ class VaultRepository(private val context: Context) {
             )
         }
 
-        val today = DateUtilsIst.todayIso()
+        val today = DateUtilsIst.todayIso(current.profile.timezone)
         val newLifecycles = current.lifecycles.toMutableList()
         if (warrantyExpiry != null) {
             newLifecycles.add(
@@ -395,14 +395,14 @@ class VaultRepository(private val context: Context) {
             )
         }
 
-        persist(
+        val saved = persist(
             current.copy(
                 assets = listOf(asset) + current.assets,
                 attachments = newAttachments,
                 lifecycles = newLifecycles
             )
         )
-        asset
+        saved.map { asset }
     }
 
     suspend fun updateAsset(
@@ -419,9 +419,9 @@ class VaultRepository(private val context: Context) {
         serialNumber: String?,
         notes: String?,
         newAttachmentDraft: SavedAttachmentDraft?
-    ): AssetRecord? = withContext(Dispatchers.IO) {
+    ): Result<AssetRecord?> = withContext(Dispatchers.IO) {
         val current = _state.value
-        val existing = current.assets.firstOrNull { it.id == assetId } ?: return@withContext null
+        val existing = current.assets.firstOrNull { it.id == assetId } ?: return@withContext Result.success(null)
         val bm = LifespanEngine.benchmark(category)
         val normDate = DateUtilsIst.normalizeDateInput(purchaseDate)
         val normGstin = gstin?.trim()?.takeIf { it.isNotEmpty() }?.let { GstinEngine.normalize(it) }
@@ -467,7 +467,7 @@ class VaultRepository(private val context: Context) {
         }
 
         // Sync warranty & extended cutoff reminders with edited dates/brand/category
-        val today = DateUtilsIst.todayIso()
+        val today = DateUtilsIst.todayIso(current.profile.timezone)
         val keptLifecycles = current.lifecycles.filterNot {
             it.assetId == assetId && (it.kind == LifecycleKind.WARRANTY || it.kind == LifecycleKind.EXTENDED_WARRANTY_CUTOFF)
         }.toMutableList()
@@ -507,8 +507,7 @@ class VaultRepository(private val context: Context) {
                 attachments = updatedAttachments,
                 lifecycles = keptLifecycles
             )
-        )
-        updated
+        ).map { updated }
     }
 
     suspend fun deleteAttachment(attachmentId: String) = withContext(Dispatchers.IO) {
@@ -575,10 +574,10 @@ class VaultRepository(private val context: Context) {
         )
     }
 
-    suspend fun toggleLifecycleDone(lifecycleId: String): LifecycleToggleOutcome? = withContext(Dispatchers.IO) {
+    suspend fun toggleLifecycleDone(lifecycleId: String): Result<LifecycleToggleOutcome?> = withContext(Dispatchers.IO) {
         val current = _state.value
-        val previous = current.lifecycles.firstOrNull { it.id == lifecycleId } ?: return@withContext null
-        val today = DateUtilsIst.todayIso()
+        val previous = current.lifecycles.firstOrNull { it.id == lifecycleId } ?: return@withContext Result.success(null)
+        val today = DateUtilsIst.todayIso(current.profile.timezone)
         val now = DateUtilsIst.nowIso()
 
         val message: String
@@ -602,16 +601,16 @@ class VaultRepository(private val context: Context) {
         }
 
         persist(current.copy(lifecycles = current.lifecycles.map { if (it.id == lifecycleId) updatedItem else it }))
-        LifecycleToggleOutcome(previous, message)
+            .map { LifecycleToggleOutcome(previous, message) }
     }
 
-    suspend fun restoreLifecycle(snapshot: LifecycleRecord) = withContext(Dispatchers.IO) {
+    suspend fun restoreLifecycle(snapshot: LifecycleRecord): Result<Unit> = withContext(Dispatchers.IO) {
         val current = _state.value
         persist(current.copy(lifecycles = current.lifecycles.map { if (it.id == snapshot.id) snapshot else it }))
     }
 
-    suspend fun markLifecyclesNotified(ids: List<String>, dateIso: String) = withContext(Dispatchers.IO) {
-        if (ids.isEmpty()) return@withContext
+    suspend fun markLifecyclesNotified(ids: List<String>, dateIso: String): Result<Unit> = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) return@withContext Result.success(Unit)
         val idSet = ids.toSet()
         val current = _state.value
         persist(
@@ -630,8 +629,9 @@ class VaultRepository(private val context: Context) {
         title: String,
         dueDate: String,
         remindDays: List<Int> = listOf(14, 7, 3, 1)
-    ): LifecycleRecord? = withContext(Dispatchers.IO) {
-        val normDate = DateUtilsIst.normalizeDateInput(dueDate) ?: return@withContext null
+    ): Result<LifecycleRecord> = withContext(Dispatchers.IO) {
+        val normDate = DateUtilsIst.normalizeDateInput(dueDate)
+            ?: return@withContext Result.failure(IllegalArgumentException("Please enter a valid date (YYYY-MM-DD or DD-MM-YYYY)."))
         val current = _state.value
         val nowMs = System.currentTimeMillis()
         val created = LifecycleRecord(
@@ -644,15 +644,18 @@ class VaultRepository(private val context: Context) {
             updatedAtMs = nowMs,
             version = 1L
         )
-        persist(current.copy(lifecycles = listOf(created) + current.lifecycles))
-        created
+        persist(current.copy(lifecycles = listOf(created) + current.lifecycles)).map { created }
     }
 
     /** Snoozes an open deadline until `baseDate + days` without losing it. */
-    suspend fun snoozeLifecycle(lifecycleId: String, days: Long = 1L, baseDateIso: String = DateUtilsIst.todayIso()): LifecycleRecord? =
+    suspend fun snoozeLifecycle(
+        lifecycleId: String,
+        days: Long = 1L,
+        baseDateIso: String = DateUtilsIst.todayIso(_state.value.profile.timezone)
+    ): Result<LifecycleRecord?> =
         withContext(Dispatchers.IO) {
             val current = _state.value
-            val target = current.lifecycles.firstOrNull { it.id == lifecycleId } ?: return@withContext null
+            val target = current.lifecycles.firstOrNull { it.id == lifecycleId } ?: return@withContext Result.success(null)
             val snoozeUntil = DateUtilsIst.addDays(baseDateIso, days.coerceAtLeast(1L))
             val nowMs = maxOf(System.currentTimeMillis(), target.updatedAtMs + 1L)
             val updated = target.copy(
@@ -662,7 +665,7 @@ class VaultRepository(private val context: Context) {
                 version = target.version + 1L
             )
             persist(current.copy(lifecycles = current.lifecycles.map { if (it.id == lifecycleId) updated else it }))
-            updated
+                .map { updated }
         }
 
     /**
@@ -676,13 +679,17 @@ class VaultRepository(private val context: Context) {
         replyDueDate: String?,
         notes: String,
         defectSummary: String
-    ): `in`.billsafe.app.core.ClaimRecord = withContext(Dispatchers.IO) {
+    ): Result<`in`.billsafe.app.core.ClaimRecord> = withContext(Dispatchers.IO) {
         val current = _state.value
         val asset = current.assets.firstOrNull { it.id == assetId }
         val nowIso = DateUtilsIst.nowIso()
         val nowMs = System.currentTimeMillis()
-        val normContact = DateUtilsIst.normalizeDateInput(contactDate)
-        val normReply = DateUtilsIst.normalizeDateInput(replyDueDate)
+        val trimmedContact = contactDate?.trim().orEmpty()
+        val trimmedReply = replyDueDate?.trim().orEmpty()
+        val normContact = if (trimmedContact.isEmpty()) null else DateUtilsIst.normalizeDateInput(trimmedContact)
+            ?: return@withContext Result.failure(IllegalArgumentException("Enter a valid contact date (DD-MM-YYYY or YYYY-MM-DD)."))
+        val normReply = if (trimmedReply.isEmpty()) null else DateUtilsIst.normalizeDateInput(trimmedReply)
+            ?: return@withContext Result.failure(IllegalArgumentException("Enter a valid promised reply date (DD-MM-YYYY or YYYY-MM-DD)."))
         val cleanTicket = ticketNumber?.trim()?.takeIf { it.isNotEmpty() }
         val cleanNotes = notes.trim()
         val cleanDefect = defectSummary.trim()
@@ -692,7 +699,7 @@ class VaultRepository(private val context: Context) {
         } ?: current.claims.firstOrNull { it.assetId == assetId && it.stage != `in`.billsafe.app.core.ClaimStage.RESOLVED }
 
         val timelineEntry = `in`.billsafe.app.core.ClaimTimelineEntry(
-            date = normContact ?: DateUtilsIst.todayIso(),
+            date = normContact ?: DateUtilsIst.todayIso(current.profile.timezone),
             note = buildString {
                 append(if (existing == null) "Complaint logged" else "Complaint updated")
                 cleanTicket?.let { append(" · Ticket #$it") }
@@ -774,11 +781,10 @@ class VaultRepository(private val context: Context) {
             }
         } else current.lifecycles
 
-        persist(current.copy(claims = nextClaims, lifecycles = nextLifecycles))
-        claim
+        persist(current.copy(claims = nextClaims, lifecycles = nextLifecycles)).map { claim }
     }
 
-    suspend fun markAssetLifecycleAlert(assetId: String, milestonePercent: Int) = withContext(Dispatchers.IO) {
+    suspend fun markAssetLifecycleAlert(assetId: String, milestonePercent: Int): Result<Unit> = withContext(Dispatchers.IO) {
         val current = _state.value
         persist(
             current.copy(
@@ -791,12 +797,12 @@ class VaultRepository(private val context: Context) {
         )
     }
 
-    suspend fun updateProfile(transform: (UserProfile) -> UserProfile) = withContext(Dispatchers.IO) {
+    suspend fun updateProfile(transform: (UserProfile) -> UserProfile): Result<Unit> = withContext(Dispatchers.IO) {
         val current = _state.value
         persist(current.copy(profile = transform(current.profile)))
     }
 
-    suspend fun replaceAllState(next: VaultState) = withContext(Dispatchers.IO) {
+    suspend fun replaceAllState(next: VaultState): Result<Unit> = withContext(Dispatchers.IO) {
         persist(next)
     }
 
@@ -827,7 +833,7 @@ class VaultRepository(private val context: Context) {
         true
     }
 
-    suspend fun wipeAllData() = withContext(Dispatchers.IO) {
+    suspend fun wipeAllData(): Result<Unit> = withContext(Dispatchers.IO) {
         filesDir.listFiles()?.forEach { it.delete() }
         backupFile.delete()
         _hasUnrecoveredCorruption.value = false

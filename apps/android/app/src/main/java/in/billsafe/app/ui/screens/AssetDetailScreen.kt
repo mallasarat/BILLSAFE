@@ -156,11 +156,16 @@ fun AssetDetailScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = BillSafeColors.InkMuted
                     )
+                    val returnValid = returnDateInput.isBlank() || DateUtilsIst.normalizeDateInput(returnDateInput) != null
                     OutlinedTextField(
                         value = returnDateInput,
                         onValueChange = { returnDateInput = it },
                         label = { Text("Return-by date") },
                         placeholder = { Text("DD-MM-YYYY") },
+                        isError = !returnValid,
+                        supportingText = if (!returnValid) {
+                            { Text("Enter a real date (DD-MM-YYYY or YYYY-MM-DD)", color = BillSafeColors.SignalRed) }
+                        } else null,
                         singleLine = true,
                         shape = RoundedCornerShape(BillSafeRadius.Control),
                         modifier = Modifier.fillMaxWidth()
@@ -168,8 +173,9 @@ fun AssetDetailScreen(
                 }
             },
             confirmButton = {
+                val returnValid = DateUtilsIst.normalizeDateInput(returnDateInput) != null
                 TextButton(
-                    enabled = DateUtilsIst.normalizeDateInput(returnDateInput) != null,
+                    enabled = returnValid,
                     onClick = {
                         onAddReturnWindow(asset.id, asset.name, returnDateInput)
                         returnDateInput = ""
@@ -203,11 +209,17 @@ fun AssetDetailScreen(
                         shape = RoundedCornerShape(BillSafeRadius.Control),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    val contactDateValid = contactDateInput.isBlank() || DateUtilsIst.normalizeDateInput(contactDateInput) != null
+                    val replyDueValid = replyDueInput.isBlank() || DateUtilsIst.normalizeDateInput(replyDueInput) != null
                     OutlinedTextField(
                         value = contactDateInput,
                         onValueChange = { contactDateInput = it },
                         label = { Text("Date you contacted them") },
                         placeholder = { Text("DD-MM-YYYY") },
+                        isError = !contactDateValid,
+                        supportingText = if (!contactDateValid) {
+                            { Text("Enter a real date (DD-MM-YYYY or YYYY-MM-DD)", color = BillSafeColors.SignalRed) }
+                        } else null,
                         singleLine = true,
                         shape = RoundedCornerShape(BillSafeRadius.Control),
                         modifier = Modifier.fillMaxWidth()
@@ -217,6 +229,10 @@ fun AssetDetailScreen(
                         onValueChange = { replyDueInput = it },
                         label = { Text("Promised reply date") },
                         placeholder = { Text("Leave blank if none given") },
+                        isError = !replyDueValid,
+                        supportingText = if (!replyDueValid) {
+                            { Text("Enter a real date (DD-MM-YYYY or YYYY-MM-DD)", color = BillSafeColors.SignalRed) }
+                        } else null,
                         singleLine = true,
                         shape = RoundedCornerShape(BillSafeRadius.Control),
                         modifier = Modifier.fillMaxWidth()
@@ -240,7 +256,10 @@ fun AssetDetailScreen(
                 }
             },
             confirmButton = {
+                val datesValid = (contactDateInput.isBlank() || DateUtilsIst.normalizeDateInput(contactDateInput) != null) &&
+                    (replyDueInput.isBlank() || DateUtilsIst.normalizeDateInput(replyDueInput) != null)
                 TextButton(
+                    enabled = datesValid,
                     onClick = {
                         onSaveComplaint(asset.id, ticketInput, contactDateInput, replyDueInput, complaintNotesInput, defectInput)
                         showComplaintDialog = false
@@ -407,7 +426,7 @@ fun AssetDetailScreen(
             return@Scaffold
         }
 
-        val today = remember { DateUtilsIst.todayIso() }
+        val today = remember(state.profile.timezone) { DateUtilsIst.todayIso(state.profile.timezone) }
         val cutoffDays = remember(asset.category, asset.brand, asset.warrantyMonths) {
             DateUtilsIst.extendedWarrantyCutoffDays(asset.category, asset.brand, asset.warrantyMonths)
         }

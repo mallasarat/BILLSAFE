@@ -1,3 +1,4 @@
+import { addDays, getTodayIstIso, parseIsoDateOrNull } from './dates.js';
 import { normalizeGstin, validateGstin } from './gstin.js';
 import type { AssetCategory } from './lifespan.js';
 import { rupeesToPaise } from './money.js';
@@ -89,36 +90,44 @@ function inferCategoryFromText(text: string, fallback: AssetCategory): AssetCate
   return fallback;
 }
 
+function safeIsoInvoiceDate(year: number, month: number, day: number): string | null {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+  if (year < 2000 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const candidate = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  if (!parseIsoDateOrNull(candidate)) return null;
+  const maxFuture = addDays(getTodayIstIso(), 2);
+  if (candidate > maxFuture) return null;
+  return candidate;
+}
+
 function parseIndianDate(raw: string): string | null {
   // YYYY-MM-DD
-  let m = /\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/.exec(raw);
-  if (m) {
-    const [, y, mo, d] = m;
-    const moNum = Number(mo);
-    const dNum = Number(d);
-    if (moNum >= 1 && moNum <= 12 && dNum >= 1 && dNum <= 31) {
-      return `${y}-${String(moNum).padStart(2, '0')}-${String(dNum).padStart(2, '0')}`;
-    }
+  for (const m of raw.matchAll(/\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b/g)) {
+    const valid = safeIsoInvoiceDate(Number(m[1]), Number(m[2]), Number(m[3]));
+    if (valid) return valid;
   }
 
   // DD.MM.YYYY or DD/MM/YYYY or DD-MM-YYYY
-  m = /\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/.exec(raw);
-  if (m) {
-    const [, d, mo, y] = m;
-    const moNum = Number(mo);
-    const dNum = Number(d);
-    if (moNum >= 1 && moNum <= 12 && dNum >= 1 && dNum <= 31) {
-      return `${y}-${String(moNum).padStart(2, '0')}-${String(dNum).padStart(2, '0')}`;
-    }
+  for (const m of raw.matchAll(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/g)) {
+    const valid = safeIsoInvoiceDate(Number(m[3]), Number(m[2]), Number(m[1]));
+    if (valid) return valid;
   }
 
   // 14 Aug 2025 or 14-August-2025
-  m = /\b(\d{1,2})[\s,-]+([A-Za-z]{3,9})[\s,-]+(20\d{2})\b/.exec(raw);
-  if (m) {
-    const [, d, mon, y] = m;
-    const mo = mon ? MONTH_MAP[mon.toLowerCase()] : undefined;
-    if (mo && d) {
-      return `${y}-${mo}-${String(Number(d)).padStart(2, '0')}`;
+  for (const m of raw.matchAll(/\b(\d{1,2})[\s,-]+([A-Za-z]{3,9})[\s,-]+(20\d{2})\b/g)) {
+    const mo = m[2] ? MONTH_MAP[m[2].toLowerCase()] : undefined;
+    if (mo) {
+      const valid = safeIsoInvoiceDate(Number(m[3]), Number(mo), Number(m[1]));
+      if (valid) return valid;
+    }
+  }
+
+  // Aug 14, 2025
+  for (const m of raw.matchAll(/\b([A-Za-z]{3,9})[\s,-]+(\d{1,2})[\s,-]+(20\d{2})\b/g)) {
+    const mo = m[1] ? MONTH_MAP[m[1].toLowerCase()] : undefined;
+    if (mo) {
+      const valid = safeIsoInvoiceDate(Number(m[3]), Number(mo), Number(m[2]));
+      if (valid) return valid;
     }
   }
 

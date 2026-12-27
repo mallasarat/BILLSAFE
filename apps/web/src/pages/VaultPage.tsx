@@ -6,7 +6,7 @@ import {
   assessClaimReadiness,
   calculateAssetHealth,
   formatInrFromPaise,
-  getTodayIstIso,
+  getTodayIso,
   getWarrantySummary,
 } from '@billsafe/core';
 import { useBillSafe } from '../lib/store';
@@ -17,10 +17,10 @@ import { ScaleBar, SlidingPillGroup, StaggerItem } from '../components/ui/Motion
 type FilterChip = 'all' | 'covered' | 'expiring' | 'expired' | 'needs_review';
 
 export function VaultPage() {
-  const { assets, attachments } = useBillSafe();
+  const { assets, attachments, profile } = useBillSafe();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterChip>('all');
-  const today = getTodayIstIso();
+  const today = getTodayIso(new Date(), profile?.timezone);
 
   const enriched = useMemo(
     () =>

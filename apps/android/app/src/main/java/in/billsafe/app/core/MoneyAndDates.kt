@@ -61,24 +61,34 @@ data class WarrantySummary(
 
 object DateUtilsIst {
     val IST_ZONE: ZoneId = ZoneId.of("Asia/Kolkata")
+    private val ISO_DATE_PREFIX = Regex("^(\\d{4}-\\d{2}-\\d{2})(?:$|[T\\s])")
+    private val DMY_DATE = Regex("^(\\d{1,2})[-/.](\\d{1,2})[-/.]((?:19|20)\\d{2})$")
     private val DISPLAY_FORMAT: DateTimeFormatter =
         DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("en-IN"))
 
-    fun todayIso(): String = LocalDate.now(IST_ZONE).toString()
+    /** Resolves an IANA timezone ID (falling back to Asia/Kolkata if blank or invalid). */
+    fun resolveZoneId(timezone: String?): ZoneId {
+        val candidate = timezone?.trim().orEmpty()
+        if (candidate.isEmpty()) return IST_ZONE
+        return runCatching { ZoneId.of(candidate) }.getOrDefault(IST_ZONE)
+    }
+
+    fun todayIso(timezone: String? = null): String = LocalDate.now(resolveZoneId(timezone)).toString()
 
     fun nowIso(): String = Instant.now().toString()
 
     fun parseIsoOrNull(iso: String?): LocalDate? {
         if (iso.isNullOrBlank()) return null
-        return runCatching { LocalDate.parse(iso.trim().take(10)) }.getOrNull()
+        val match = ISO_DATE_PREFIX.find(iso.trim()) ?: return null
+        return runCatching { LocalDate.parse(match.groupValues[1]) }.getOrNull()
     }
 
-    /** Accepts either YYYY-MM-DD or Indian DD-MM-YYYY / DD/MM/YYYY and normalizes to YYYY-MM-DD. */
+    /** Accepts either YYYY-MM-DD or Indian DD-MM-YYYY / DD/MM/YYYY / DD.MM.YYYY and normalizes to YYYY-MM-DD. */
     fun normalizeDateInput(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         val t = raw.trim()
         parseIsoOrNull(t)?.let { return it.toString() }
-        Regex("^(\\d{1,2})[-/.](\\d{1,2})[-/.](20\\d{2})$").find(t)?.let { m ->
+        DMY_DATE.find(t)?.let { m ->
             val d = m.groupValues[1].toIntOrNull() ?: return null
             val mo = m.groupValues[2].toIntOrNull() ?: return null
             val y = m.groupValues[3].toIntOrNull() ?: return null

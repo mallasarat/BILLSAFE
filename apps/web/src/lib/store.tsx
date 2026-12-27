@@ -1,16 +1,17 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 import {
   addDays,
   buildDuplicateInvoiceKey,
   createDefaultProfileDoc,
-  getTodayIstIso,
+  getTodayIso,
   validateGstin,
   type VaultV2Snapshot,
 } from '@billsafe/core';
 import { buildDemoSeed } from './demoData';
 import {
   deleteBillFromSupabase,
+  downloadBillBytesFromSupabase,
   getSupabaseClient,
   uploadBillToSupabase,
 } from './supabase';
@@ -25,6 +26,12 @@ import {
   writeV2Mutations,
 } from './vaultV2Sync';
 import type { VaultJsonBackup } from './vaultBackup';
+import {
+  buildVaultExportZipAsync,
+  bytesToDataUrl,
+  type BundledAttachmentFile,
+  type VaultZipExportResult,
+} from './zipExport';
 import { dispatchDueWebNotifications } from './notifications';
 import type {
   AssetRecord,
@@ -51,6 +58,7 @@ import type {
   AddAssetInput,
   BillSafeContextValue,
   DemoState,
+  RestoreBackupResult,
   VaultData,
 } from './store/types';
 
@@ -64,6 +72,10 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const [vaultLoaded, setVaultLoaded] = useState(false);
   const [vaultLoadError, setVaultLoadError] = useState<string | null>(null);
   const [demoState, setDemoState] = useState<DemoState>(() => loadDemoState());
+  const demoStateRef = useRef<DemoState>(demoState);
+  useEffect(() => {
+    demoStateRef.current = demoState;
+  }, [demoState]);
   const [sbUser, setSbUser] = useState<SupabaseUser | null>(null);
   const [sbVault, setSbVault] = useState<VaultData | null>(null);
   const [sbV2Snapshot, setSbV2Snapshot] = useState<VaultV2Snapshot | null>(null);
@@ -317,17 +329,18 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         setSbVault(v2ToWebView(nextWithMeta));
         return next;
       }
-      let nextVault: VaultData = demoState;
-      setDemoState((prev) => {
-        const updated = updater(prev);
-        nextVault = updated;
-        const next: DemoState = { ...updated, signedIn: prev.signedIn };
-        saveDemoState(next);
-        return next;
-      });
+      let nextVault: VaultData;
+      const prevDemo = demoStateRef.current;
+      const updated = updater(prevDemo);
+      nextVault = updated;
+      const next: DemoState = { ...updated, signedIn: prevDemo.signedIn };
+      // Persist synchronously BEFORE mutating React state so failures never show fake success.
+      saveDemoState(next);
+      demoStateRef.current = next;
+      setDemoState(next);
       return nextVault;
     },
-    [usingSupabase, sbUser, sbVault, sbV2Snapshot, vaultLoaded, vaultLoadError, demoState]
+    [usingSupabase, sbUser, sbVault, sbV2Snapshot, vaultLoaded, vaultLoadError]
   );
 
   const activeVault: VaultData =
@@ -436,7 +449,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       }
       if (asset.purchase_date) {
         const d300 = addDays(asset.purchase_date, 300);
-        if (d300 > getTodayIstIso()) {
+        if (d300 > getTodayIso(new Date(), activeVault.profile.timezone)) {
           newLcs.push({
             id: `lc-${crypto.randomUUID()}`,
             asset_id: asset.id,
@@ -511,6 +524,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const toggleLifecycleDone = useCallback(
     async (id: string) => {
       const nowIso = new Date().toISOString();
+      const today = getTodayIso(new Date(), activeVault.profile.timezone);
       await updateVault((prev) => ({
         ...prev,
         lifecycles: prev.lifecycles.map((l) => {
@@ -518,7 +532,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           if (l.repeat_interval_days && !l.done_at) {
             return {
               ...l,
-              due_date: addDays(getTodayIstIso(), l.repeat_interval_days),
+              due_date: addDays(today, l.repeat_interval_days),
               last_completed_at: nowIso,
             };
           }
@@ -526,7 +540,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         }),
       }));
     },
-    [updateVault]
+    [activeVault.profile.timezone, updateVault]
   );
 
   const addLifecycle = useCallback(
@@ -546,8 +560,9 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     async (
       input: Omit<ClaimRecord, 'id' | 'created_at' | 'timeline_json' | 'tier'>
     ): Promise<ClaimRecord> => {
+      const today = getTodayIso(new Date(), activeVault.profile.timezone);
       const timeline = [
-        { date: getTodayIstIso(), note: `Claim opened at ${input.stage.toUpperCase()} stage.` },
+        { date: today, note: `Claim opened at ${input.stage.toUpperCase()} stage.` },
       ];
       const claim: ClaimRecord = {
         ...input,
@@ -559,17 +574,18 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       await updateVault((prev) => ({ ...prev, claims: [claim, ...prev.claims] }));
       return claim;
     },
-    [updateVault]
+    [activeVault.profile.timezone, updateVault]
   );
 
   const updateClaimStage = useCallback(
     async (id: string, stage: ClaimRecord['stage'], note?: string) => {
+      const today = getTodayIso(new Date(), activeVault.profile.timezone);
       await updateVault((prev) => {
         const current = prev.claims.find((c) => c.id === id);
         if (!current) return prev;
         const timeline = [
           ...current.timeline_json,
-          { date: getTodayIstIso(), note: note || `Moved to ${stage.toUpperCase()} stage.` },
+          { date: today, note: note || `Moved to ${stage.toUpperCase()} stage.` },
         ];
         return {
           ...prev,
@@ -577,12 +593,14 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         };
       });
     },
-    [updateVault]
+    [activeVault.profile.timezone, updateVault]
   );
 
   const updateProfile = useCallback(
     async (
-      patch: Partial<Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days'>>
+      patch: Partial<
+        Pick<UserProfile, 'email_reminders' | 'push_reminders' | 'default_remind_days' | 'timezone'>
+      >
     ) => {
       await updateVault((prev) => ({ ...prev, profile: { ...prev.profile, ...patch } }));
     },
@@ -604,42 +622,132 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     return { serverEnforced };
   }, [usingSupabase, sbUser, updateVault]);
 
+  const exportVaultZip = useCallback(async (): Promise<VaultZipExportResult> => {
+    const data = {
+      profile: activeVault.profile,
+      assets: activeVault.assets,
+      attachments: activeVault.attachments,
+      lifecycles: activeVault.lifecycles,
+      claims: activeVault.claims,
+    };
+    return buildVaultExportZipAsync(data, async (att) => {
+      if (usingSupabase && sbUser && att.storage_path) {
+        return downloadBillBytesFromSupabase(sbUser, att.storage_path);
+      }
+      return null;
+    });
+  }, [activeVault, usingSupabase, sbUser]);
+
   const restoreBackup = useCallback(
-    async (backup: VaultJsonBackup) => {
-      let addedAssets = 0;
-      let addedLifecycles = 0;
-      let addedClaims = 0;
-      await updateVault((prev) => {
-        const assetIds = new Set(prev.assets.map((a) => a.id));
-        const attIds = new Set(prev.attachments.map((a) => a.id));
-        const lcIds = new Set(prev.lifecycles.map((l) => l.id));
-        const claimIds = new Set(prev.claims.map((c) => c.id));
+    async (
+      backup: VaultJsonBackup,
+      bundledFiles: readonly BundledAttachmentFile[] = [],
+      missingFromArchive: readonly string[] = []
+    ): Promise<RestoreBackupResult> => {
+      const currentSnap = usingSupabase && sbVault ? sbVault : demoStateRef.current;
+      const assetIds = new Set(currentSnap.assets.map((a) => a.id));
+      const attIds = new Set(currentSnap.attachments.map((a) => a.id));
+      const lcIds = new Set(currentSnap.lifecycles.map((l) => l.id));
+      const claimIds = new Set(currentSnap.claims.map((c) => c.id));
 
-        const newAssets = backup.assets.filter((a) => !assetIds.has(a.id));
-        const newAtts = backup.attachments.filter((a) => !attIds.has(a.id));
-        const newLcs = backup.lifecycles.filter((l) => !lcIds.has(l.id));
-        const newClaims = backup.claims.filter((c) => !claimIds.has(c.id));
+      const newAssets = backup.assets.filter((a) => !assetIds.has(a.id));
+      const rawNewAtts = backup.attachments.filter((a) => !attIds.has(a.id));
+      const newLcs = backup.lifecycles.filter((l) => !lcIds.has(l.id));
+      const newClaims = backup.claims.filter((c) => !claimIds.has(c.id));
 
-        addedAssets = newAssets.length;
-        addedLifecycles = newLcs.length;
-        addedClaims = newClaims.length;
+      const skippedDuplicates =
+        backup.assets.length -
+        newAssets.length +
+        (backup.attachments.length - rawNewAtts.length) +
+        (backup.lifecycles.length - newLcs.length) +
+        (backup.claims.length - newClaims.length);
 
-        return {
-          ...prev,
-          assets: [...prev.assets, ...newAssets],
-          attachments: [...prev.attachments, ...newAtts],
-          lifecycles: [...prev.lifecycles, ...newLcs],
-          claims: [...prev.claims, ...newClaims],
-        };
-      });
-      return { addedAssets, addedLifecycles, addedClaims };
+      const fileByAttId = new Map<string, BundledAttachmentFile>();
+      for (const f of bundledFiles) {
+        if (f.attachmentId) fileByAttId.set(f.attachmentId, f);
+      }
+
+      let restoredFiles = 0;
+      let failedFiles = 0;
+      const preparedAttachments: AttachmentRecord[] = [];
+
+      for (const att of rawNewAtts) {
+        const bundled = fileByAttId.get(att.id);
+        if (bundled) {
+          if (usingSupabase && sbUser) {
+            try {
+              const blob = new Blob([bundled.bytes.slice()], {
+                type: bundled.mimeType || att.mime_type,
+              });
+              const storagePath = await uploadBillToSupabase(sbUser, {
+                assetId: att.asset_id,
+                attachmentId: att.id,
+                fileName: bundled.fileName || att.file_name,
+                mimeType: bundled.mimeType || att.mime_type,
+                file: blob,
+                sizeBytes: bundled.bytes.byteLength,
+              });
+              preparedAttachments.push({
+                ...att,
+                size_bytes: bundled.bytes.byteLength,
+                storage_path: storagePath,
+                data_url: undefined,
+              });
+              restoredFiles += 1;
+            } catch {
+              failedFiles += 1;
+              preparedAttachments.push({ ...att, storage_path: undefined, data_url: undefined });
+            }
+          } else {
+            preparedAttachments.push({
+              ...att,
+              size_bytes: bundled.bytes.byteLength,
+              data_url: bytesToDataUrl(bundled.bytes, bundled.mimeType || att.mime_type),
+              storage_path: undefined,
+            });
+            restoredFiles += 1;
+          }
+        } else {
+          // Never keep another user's foreign storage_path pointer.
+          preparedAttachments.push({
+            ...att,
+            storage_path: undefined,
+          });
+        }
+      }
+
+      await updateVault((prev) => ({
+        ...prev,
+        assets: [...prev.assets, ...newAssets],
+        attachments: [...prev.attachments, ...preparedAttachments],
+        lifecycles: [...prev.lifecycles, ...newLcs],
+        claims: [...prev.claims, ...newClaims],
+      }));
+
+      return {
+        addedAssets: newAssets.length,
+        addedAttachments: preparedAttachments.length,
+        restoredFiles,
+        missingFiles: missingFromArchive.length,
+        failedFiles,
+        skippedDuplicates,
+        addedLifecycles: newLcs.length,
+        addedClaims: newClaims.length,
+      };
     },
-    [updateVault]
+    [usingSupabase, sbUser, sbVault, updateVault]
   );
 
   useEffect(() => {
     if (!vaultLoaded || !activeVault.profile.push_reminders) return;
     dispatchDueWebNotifications(activeVault.profile, activeVault.lifecycles);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        dispatchDueWebNotifications(activeVault.profile, activeVault.lifecycles);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, [vaultLoaded, activeVault.profile, activeVault.lifecycles]);
 
   const submitFeedback = useCallback(
@@ -698,6 +806,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       updateClaimStage,
       updateProfile,
       rotateInboundToken,
+      exportVaultZip,
       restoreBackup,
       submitFeedback,
       resetAndDeleteDemo,
@@ -724,6 +833,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       updateClaimStage,
       updateProfile,
       rotateInboundToken,
+      exportVaultZip,
       restoreBackup,
       submitFeedback,
       resetAndDeleteDemo,

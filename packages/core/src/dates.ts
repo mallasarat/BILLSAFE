@@ -1,13 +1,29 @@
 export const IST_TIMEZONE = 'Asia/Kolkata';
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const ISO_DATE_PREFIX_RE = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/;
+const DMY_DATE_RE = /^(\d{1,2})[-/.](\d{1,2})[-/.]((?:19|20)\d{2})$/;
 
 /**
- * Returns today's date string (YYYY-MM-DD) in Asia/Kolkata (IST).
+ * Validates an IANA timezone string and falls back to `Asia/Kolkata` (IST) when blank or invalid.
  */
-export function getTodayIstIso(now: Date = new Date()): string {
+export function resolveTimezone(timeZone?: string | null): string {
+  const candidate = timeZone?.trim();
+  if (!candidate) return IST_TIMEZONE;
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: candidate }).format(new Date(0));
+    return candidate;
+  } catch {
+    return IST_TIMEZONE;
+  }
+}
+
+/**
+ * Returns today's date string (YYYY-MM-DD) in the given IANA timezone (default: Asia/Kolkata).
+ */
+export function getTodayIso(now: Date = new Date(), timeZone?: string | null): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: IST_TIMEZONE,
+    timeZone: resolveTimezone(timeZone),
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -19,15 +35,68 @@ export function getTodayIstIso(now: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-export function parseIsoDate(iso: string): Date {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
-  if (!match) {
-    throw new Error(`Invalid ISO date: "${iso}"`);
-  }
+/**
+ * Returns today's date string (YYYY-MM-DD) in Asia/Kolkata (IST).
+ */
+export function getTodayIstIso(now: Date = new Date()): string {
+  return getTodayIso(now, IST_TIMEZONE);
+}
+
+/**
+ * Strictly parses an ISO date (YYYY-MM-DD, or full ISO timestamp prefix) without calendar rollover.
+ * Returns null for invalid dates such as 2026-02-31, 2026-04-31, or 2025-02-29.
+ */
+export function parseIsoDateOrNull(iso: string | null | undefined): Date | null {
+  if (!iso) return null;
+  const match = ISO_DATE_PREFIX_RE.exec(iso.trim());
+  if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  return new Date(Date.UTC(year, month - 1, day));
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return parsed;
+}
+
+export function isValidIsoDate(iso: string | null | undefined): boolean {
+  return parseIsoDateOrNull(iso) !== null;
+}
+
+/**
+ * Accepts either YYYY-MM-DD or Indian DD-MM-YYYY / DD/MM/YYYY / DD.MM.YYYY
+ * and returns a strictly validated YYYY-MM-DD string, or null if invalid.
+ */
+export function normalizeDateInput(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const isoParsed = parseIsoDateOrNull(trimmed);
+  if (isoParsed) return toIsoDate(isoParsed);
+  const dmy = DMY_DATE_RE.exec(trimmed);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    const candidate = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const validated = parseIsoDateOrNull(candidate);
+    if (validated) return toIsoDate(validated);
+  }
+  return null;
+}
+
+export function parseIsoDate(iso: string): Date {
+  const parsed = parseIsoDateOrNull(iso);
+  if (!parsed) {
+    throw new Error(`Invalid ISO date: "${iso}"`);
+  }
+  return parsed;
 }
 
 export function toIsoDate(date: Date): string {
@@ -86,8 +155,9 @@ export interface WarrantySummary {
 }
 
 export function computeWarrantyExpiry(purchaseDate: string | null, warrantyMonths: number): string | null {
-  if (!purchaseDate || !Number.isFinite(warrantyMonths) || warrantyMonths <= 0) return null;
-  return addMonths(purchaseDate, warrantyMonths);
+  const normalized = normalizeDateInput(purchaseDate);
+  if (!normalized || !Number.isFinite(warrantyMonths) || warrantyMonths <= 0) return null;
+  return addMonths(normalized, warrantyMonths);
 }
 
 /**
@@ -99,10 +169,13 @@ export function getWarrantySummary(
   todayIso: string = getTodayIstIso(),
   expiringWindowDays = 30
 ): WarrantySummary {
-  const extendedCutoffDate = purchaseDate ? addDays(purchaseDate, 300) : null;
-  const extendedCutoffDaysRemaining = extendedCutoffDate ? diffDays(todayIso, extendedCutoffDate) : null;
+  const validPurchase = normalizeDateInput(purchaseDate);
+  const validExpiry = normalizeDateInput(warrantyExpiresOn);
+  const validToday = normalizeDateInput(todayIso) ?? getTodayIstIso();
+  const extendedCutoffDate = validPurchase ? addDays(validPurchase, 300) : null;
+  const extendedCutoffDaysRemaining = extendedCutoffDate ? diffDays(validToday, extendedCutoffDate) : null;
 
-  if (!warrantyExpiresOn) {
+  if (!validExpiry) {
     return {
       status: 'unknown',
       daysRemaining: null,
@@ -113,12 +186,12 @@ export function getWarrantySummary(
     };
   }
 
-  const daysRemaining = diffDays(todayIso, warrantyExpiresOn);
+  const daysRemaining = diffDays(validToday, validExpiry);
   if (daysRemaining < 0) {
     return {
       status: 'expired',
       daysRemaining,
-      expiresOn: warrantyExpiresOn,
+      expiresOn: validExpiry,
       extendedCutoffDate,
       extendedCutoffDaysRemaining,
       label: `Expired ${Math.abs(daysRemaining)}d ago`,
@@ -128,7 +201,7 @@ export function getWarrantySummary(
     return {
       status: 'expiring_soon',
       daysRemaining: 0,
-      expiresOn: warrantyExpiresOn,
+      expiresOn: validExpiry,
       extendedCutoffDate,
       extendedCutoffDaysRemaining,
       label: 'Expires today',
@@ -138,7 +211,7 @@ export function getWarrantySummary(
     return {
       status: 'expiring_soon',
       daysRemaining,
-      expiresOn: warrantyExpiresOn,
+      expiresOn: validExpiry,
       extendedCutoffDate,
       extendedCutoffDaysRemaining,
       label: `Expiring in ${daysRemaining}d`,
@@ -147,7 +220,7 @@ export function getWarrantySummary(
   return {
     status: 'covered',
     daysRemaining,
-    expiresOn: warrantyExpiresOn,
+    expiresOn: validExpiry,
     extendedCutoffDate,
     extendedCutoffDaysRemaining,
     label: `Covered · ${daysRemaining}d left`,

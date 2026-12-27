@@ -9,7 +9,7 @@ import {
   evaluateRepairVsReplace,
   formatDisplayDate,
   formatInrFromPaise,
-  getTodayIstIso,
+  getTodayIso,
   getWarrantySummary,
   rupeesToPaise,
 } from '@billsafe/core';
@@ -23,7 +23,7 @@ export function AssetDetailPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { assets, attachments, lifecycles, deleteAsset, toggleLifecycleDone, createClaim } =
+  const { assets, attachments, lifecycles, profile, deleteAsset, toggleLifecycleDone, createClaim } =
     useBillSafe();
 
   const asset = assets.find((a) => a.id === id);
@@ -31,7 +31,7 @@ export function AssetDetailPage() {
   const [repeatFailure, setRepeatFailure] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const today = getTodayIstIso();
+  const today = getTodayIso(new Date(), profile?.timezone);
 
   const assetAttachments = useMemo(
     () => attachments.filter((a) => a.asset_id === id),
@@ -85,22 +85,36 @@ export function AssetDetailPage() {
   );
 
   const handleStartClaim = async () => {
-    await createClaim({
-      asset_id: asset.id,
-      stage: 'seller',
-      defect_summary: `Issue raised for ${asset.name}. Preparing written notice.`,
-      prior_ticket_id: null,
-      requested_remedy: 'repair',
-    });
-    showToast('Claim tracker opened');
-    navigate('/app/claims');
+    try {
+      await createClaim({
+        asset_id: asset.id,
+        stage: 'seller',
+        defect_summary: `Issue raised for ${asset.name}. Preparing written notice.`,
+        prior_ticket_id: null,
+        requested_remedy: 'repair',
+      });
+      showToast('Claim tracker opened');
+      navigate('/app/claims');
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'Could not open claim tracker.',
+        tone: 'error',
+      });
+    }
   };
 
   const handleDeleteConfirmed = async () => {
     const removedName = asset.name;
-    await deleteAsset(asset.id);
-    showToast({ message: `Deleted "${removedName}"`, tone: 'info' });
-    navigate('/app/vault');
+    try {
+      await deleteAsset(asset.id);
+      showToast({ message: `Deleted "${removedName}"`, tone: 'info' });
+      navigate('/app/vault');
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'Could not delete bill.',
+        tone: 'error',
+      });
+    }
   };
 
   const statusText =
@@ -309,8 +323,16 @@ export function AssetDetailPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    toggleLifecycleDone(lc.id);
-                    showToast(lc.done_at ? 'Reminder reopened' : 'Reminder marked done');
+                    void toggleLifecycleDone(lc.id)
+                      .then(() => {
+                        showToast(lc.done_at ? 'Reminder reopened' : 'Reminder marked done');
+                      })
+                      .catch((err) => {
+                        showToast({
+                          message: err instanceof Error ? err.message : 'Could not update reminder.',
+                          tone: 'error',
+                        });
+                      });
                   }}
                   className="bs-btn-row shrink-0"
                 >

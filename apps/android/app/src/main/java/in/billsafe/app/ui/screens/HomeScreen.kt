@@ -71,8 +71,6 @@ import `in`.billsafe.app.ui.components.softCardShadow
 import `in`.billsafe.app.ui.theme.BillSafeColors
 import `in`.billsafe.app.ui.theme.BillSafeRadius
 import `in`.billsafe.app.ui.theme.BillSafeSpacing
-import java.time.LocalDate
-import java.time.ZoneId
 
 /**
  * Calm, proof-first Home screen.
@@ -94,7 +92,7 @@ fun HomeScreen(
     onSomethingBroke: (String?) -> Unit = { id -> if (id != null) onOpenAsset(id) }
 ) {
     val context = LocalContext.current
-    val today = remember { LocalDate.now(ZoneId.systemDefault()).toString() }
+    val today = remember(state.profile.timezone) { DateUtilsIst.todayIso(state.profile.timezone) }
     val notificationsOff = remember(state.profile.localPushReminders) {
         !state.profile.localPushReminders || !DeadlineReminderWorker.areNotificationsEnabled(context)
     }
