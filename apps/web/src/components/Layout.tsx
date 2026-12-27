@@ -14,11 +14,11 @@ import { BrandMark } from './BrandMark';
 import { PageTransition } from './ui/MotionPrimitives';
 import { useBillSafe } from '../lib/store';
 
+// Primary public navigation stays focused; GSTIN Check & Repair vs Replace remain
+// accessible contextually inside Add Bill / Asset Detail and via the footer.
 const PUBLIC_LINKS = [
-  { to: '/guides/warranties', label: 'Brand Guides', shortLabel: 'Guides' },
+  { to: '/guides/warranties', label: 'Brand Guides', shortLabel: 'Brand Guides' },
   { to: '/tools/complaint-letter', label: 'Complaint PDF', shortLabel: 'Complaint PDF' },
-  { to: '/tools/lifespan-analyzer', label: 'Repair vs Replace', shortLabel: 'Repair vs Replace' },
-  { to: '/tools/gstin-check', label: 'GSTIN Check', shortLabel: 'GSTIN' },
 ];
 
 export function PublicLayout({ children }: { children: React.ReactNode }) {
