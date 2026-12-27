@@ -1,13 +1,16 @@
 package `in`.billsafe.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,12 +19,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -33,62 +42,75 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import `in`.billsafe.app.core.DateUtilsIst
-import `in`.billsafe.app.core.LifespanEngine
 import `in`.billsafe.app.core.MoneyFormat
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.core.WarrantyStatus
-import `in`.billsafe.app.ui.components.AnimatedLifespanBar
-import `in`.billsafe.app.ui.components.SwissRule
+import `in`.billsafe.app.ui.components.BillThumbnail
+import `in`.billsafe.app.ui.components.EmptyReceiptIllustration
+import `in`.billsafe.app.ui.components.PopButton
+import `in`.billsafe.app.ui.components.SectionCard
+import `in`.billsafe.app.ui.components.WarrantyBadge
+import `in`.billsafe.app.ui.components.softCardShadow
 import `in`.billsafe.app.ui.theme.BillSafeColors
+import `in`.billsafe.app.ui.theme.BillSafeRadius
+import `in`.billsafe.app.ui.theme.BillSafeSpacing
 
 private enum class VaultFilter(val label: String) {
-    ALL("ALL"),
-    COVERED("ACTIVE"),
-    ENDING_SOON("SOON"),
-    EXPIRED("ENDED")
+    ALL("All"),
+    COVERED("Active"),
+    ENDING_SOON("Ending soon"),
+    EXPIRED("Ended"),
+    NEEDS_DATES("Needs details")
 }
 
+/**
+ * Calm Vault screen: search, clear status filters, and 20dp white product cards
+ * with real bill thumbnails and 48dp Show proof targets.
+ */
 @Composable
 fun VaultScreen(
     state: VaultState,
     onOpenAsset: (String) -> Unit,
-    onShowProof: (String) -> Unit = onOpenAsset
+    onShowProof: (String) -> Unit = onOpenAsset,
+    onAddClick: () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(VaultFilter.ALL) }
     val today = remember { DateUtilsIst.todayIso() }
+    val attachmentsByAsset = remember(state.attachments) { state.attachments.groupBy { it.assetId } }
 
-    val enriched = remember(state.assets, state.attachments, today) {
-        state.assets.map { asset ->
-            val cutoffDays = DateUtilsIst.extendedWarrantyCutoffDays(asset.category, asset.brand, asset.warrantyMonths)
-            val ws = DateUtilsIst.getWarrantySummary(
-                purchaseDate = asset.purchaseDate,
-                warrantyExpiresOn = asset.warrantyExpiresOn,
-                todayIso = today,
-                extendedCutoffDays = cutoffDays
-            )
-            val health = LifespanEngine.calculateAssetHealth(asset.amountPaise, asset.purchaseDate, asset.expectedLifespanMonths, today)
-            val hasAtt = state.attachments.any { it.assetId == asset.id }
-            Triple(asset, Pair(ws, health), hasAtt)
-        }
+    val enriched = remember(state.assets, today) {
+        state.assets
+            .sortedByDescending { it.createdAtIso }
+            .map { asset ->
+                val cutoffDays = DateUtilsIst.extendedWarrantyCutoffDays(asset.category, asset.brand, asset.warrantyMonths)
+                val ws = DateUtilsIst.getWarrantySummary(
+                    purchaseDate = asset.purchaseDate,
+                    warrantyExpiresOn = asset.warrantyExpiresOn,
+                    todayIso = today,
+                    extendedCutoffDays = cutoffDays
+                )
+                asset to ws
+            }
     }
 
     val filtered = remember(enriched, query, filter) {
         val q = query.trim().lowercase()
-        enriched.filter { (asset, wsAndHealth, _) ->
-            val ws = wsAndHealth.first
+        enriched.filter { (asset, ws) ->
             val matchesFilter = when (filter) {
                 VaultFilter.ALL -> true
                 VaultFilter.COVERED -> ws.status == WarrantyStatus.COVERED
                 VaultFilter.ENDING_SOON -> ws.status == WarrantyStatus.EXPIRING_SOON
                 VaultFilter.EXPIRED -> ws.status == WarrantyStatus.EXPIRED
+                VaultFilter.NEEDS_DATES -> ws.status == WarrantyStatus.UNKNOWN
             }
             if (!matchesFilter) return@filter false
             if (q.isEmpty()) true
@@ -106,58 +128,40 @@ fun VaultScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .padding(horizontal = BillSafeSpacing.md, vertical = BillSafeSpacing.md)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "01",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = BillSafeColors.SignalRed
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "My Bills",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = BillSafeColors.Ink
-                    )
-                }
                 Text(
-                    text = "${enriched.size} SAVED",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.8.sp,
+                    text = "Vault",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = BillSafeColors.Ink,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(
+                    text = "${enriched.size} saved",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = BillSafeColors.InkMuted
                 )
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(BillSafeSpacing.md))
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = {
-                    Text(
-                        "Search brand, store, or invoice…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = BillSafeColors.InkSubtle
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = BillSafeColors.InkSubtle,
-                        modifier = Modifier.size(18.dp)
-                    )
+                placeholder = { Text("Search item, brand or store") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = BillSafeColors.InkMuted) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }, modifier = Modifier.size(48.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = BillSafeColors.InkMuted)
+                        }
+                    }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(3.dp),
+                shape = RoundedCornerShape(BillSafeRadius.Control),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = Color.White,
                     unfocusedContainerColor = Color.White,
@@ -167,168 +171,214 @@ fun VaultScreen(
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
-        }
-
-        // Minimalist underline Swiss 4-column filter bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-        ) {
-            VaultFilter.entries.forEach { chip ->
-                val selected = filter == chip
-                val label = if (chip == VaultFilter.ALL) "ALL (${enriched.size})" else chip.label
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { filter = chip },
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = label,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        letterSpacing = 0.7.sp,
-                        color = if (selected) BillSafeColors.Ink else BillSafeColors.InkSubtle,
-                        modifier = Modifier.padding(vertical = 10.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(if (selected) BillSafeColors.Ink else Color.Transparent)
+            Spacer(Modifier.height(BillSafeSpacing.sm))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(BillSafeSpacing.sm)
+            ) {
+                VaultFilter.entries.forEach { chip ->
+                    val selected = filter == chip
+                    FilterChip(
+                        selected = selected,
+                        onClick = { filter = chip },
+                        label = {
+                            Text(
+                                text = if (chip == VaultFilter.ALL) "All (${enriched.size})" else chip.label,
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.White,
+                            selectedContainerColor = BillSafeColors.Primary,
+                            labelColor = BillSafeColors.InkMuted,
+                            selectedLabelColor = BillSafeColors.Ink
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selected,
+                            borderColor = BillSafeColors.LineSoft,
+                            selectedBorderColor = BillSafeColors.ControlBorder.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )
                 }
             }
         }
-        SwissRule(color = BillSafeColors.LineSoft, thickness = 1.dp)
 
-        if (filtered.isEmpty()) {
-            Box(modifier = Modifier.padding(horizontal = 20.dp, vertical = 28.dp)) {
-                Text(
-                    text = if (state.assets.isEmpty()) {
-                        "No bills saved yet. Tap + below to scan or add your first bill."
-                    } else {
-                        "No matching bills found."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = BillSafeColors.InkMuted
-                )
+        if (state.assets.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = BillSafeSpacing.lg, vertical = BillSafeSpacing.lg),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    EmptyReceiptIllustration(size = 96.dp)
+                    Spacer(Modifier.height(BillSafeSpacing.md))
+                    Text("No bills saved yet", style = MaterialTheme.typography.headlineMedium, color = BillSafeColors.Ink)
+                    Spacer(Modifier.height(BillSafeSpacing.xs))
+                    Text(
+                        "Add a photo or PDF to keep your warranties ready.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BillSafeColors.InkMuted,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(BillSafeSpacing.lg))
+                    PopButton(onClick = onAddClick, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(BillSafeSpacing.sm))
+                        Text("Add your first bill", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        } else if (filtered.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(BillSafeSpacing.md)
+            ) {
+                SectionCard(contentPadding = 20.dp) {
+                    Text("No bills match", style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Try clearing your search or choosing another filter.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BillSafeColors.InkMuted
+                    )
+                }
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 92.dp)
+                contentPadding = PaddingValues(
+                    start = BillSafeSpacing.md,
+                    end = BillSafeSpacing.md,
+                    top = 4.dp,
+                    bottom = 104.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                itemsIndexed(filtered, key = { _, item -> item.first.id }) { idx, (asset, wsAndHealth, hasAtt) ->
-                    val (ws, health) = wsAndHealth
-                    val statusColor = when (ws.status) {
-                        WarrantyStatus.EXPIRING_SOON -> BillSafeColors.SignalRed
-                        WarrantyStatus.EXPIRED -> BillSafeColors.InkSubtle
-                        else -> BillSafeColors.EmeraldDeep
+                items(filtered, key = { it.first.id }) { (asset, ws) ->
+                    val firstAtt = attachmentsByAsset[asset.id]?.firstOrNull()
+                    val badgeLabel = when (ws.status) {
+                        WarrantyStatus.COVERED -> "Active"
+                        WarrantyStatus.EXPIRING_SOON -> "Ending soon"
+                        WarrantyStatus.EXPIRED -> "Ended"
+                        WarrantyStatus.UNKNOWN -> "Needs details"
                     }
-                    val barColor = when (ws.status) {
-                        WarrantyStatus.EXPIRING_SOON -> BillSafeColors.SignalRed
-                        WarrantyStatus.EXPIRED -> BillSafeColors.InkSubtle
-                        else -> BillSafeColors.Emerald
+                    val dateText = when (ws.status) {
+                        WarrantyStatus.EXPIRING_SOON -> ws.daysRemaining?.let { d ->
+                            when (d) {
+                                0L -> "Ends today"
+                                1L -> "Ends tomorrow"
+                                else -> "Ends in $d days"
+                            }
+                        } ?: asset.warrantyExpiresOn?.let { "Ends ${DateUtilsIst.formatDisplayDate(it)}" } ?: "Ending soon"
+                        WarrantyStatus.COVERED -> asset.warrantyExpiresOn?.let { "Ends ${DateUtilsIst.formatDisplayDate(it)}" } ?: "Active"
+                        WarrantyStatus.EXPIRED -> asset.warrantyExpiresOn?.let { "Ended ${DateUtilsIst.formatDisplayDate(it)}" } ?: "Ended"
+                        WarrantyStatus.UNKNOWN -> "Warranty date not added"
                     }
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .softCardShadow(cornerRadius = BillSafeRadius.Card, elevation = 4.dp)
+                            .clip(RoundedCornerShape(BillSafeRadius.Card))
+                            .background(BillSafeColors.Surface)
+                            .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(BillSafeRadius.Card))
                             .clickable { onOpenAsset(asset.id) }
-                            .padding(vertical = 15.dp)
+                            .padding(BillSafeSpacing.md)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Top
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = (idx + 1).toString().padStart(2, '0'),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = BillSafeColors.SignalRed,
-                                modifier = Modifier.padding(top = 3.dp, end = 12.dp)
+                            BillThumbnail(
+                                localPath = firstAtt?.localPath,
+                                mimeType = firstAtt?.mimeType,
+                                size = 56.dp
                             )
+                            Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Text(
+                                        text = asset.name,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = BillSafeColors.Ink,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (asset.amountPaise > 0L) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = MoneyFormat.formatInrFromPaise(asset.amountPaise),
+                                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                                            color = BillSafeColors.Ink
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = asset.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = BillSafeColors.Ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = listOfNotNull(
-                                        asset.brand,
-                                        asset.sellerName,
-                                        asset.warrantyExpiresOn?.let { "Until ${DateUtilsIst.formatDisplayDate(it)}" }
-                                    ).joinToString(" · ").ifBlank { "Saved bill" },
+                                    text = listOfNotNull(asset.brand, asset.sellerName).joinToString(" · ").ifBlank { "Saved bill" },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = BillSafeColors.InkMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                text = MoneyFormat.formatInrFromPaise(asset.amountPaise),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = BillSafeColors.Ink
-                            )
                         }
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(12.dp))
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 26.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AnimatedLifespanBar(
-                                percent = health.lifespanUsedPercent,
-                                height = 3.dp,
-                                trackColor = BillSafeColors.LineSoft,
-                                fillColor = barColor,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = ws.label.uppercase(),
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                letterSpacing = 0.5.sp,
-                                color = statusColor
-                            )
-                            if (hasAtt) {
+                            ) {
+                                WarrantyBadge(status = ws.status, label = badgeLabel)
                                 Text(
-                                    text = "· BILL",
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    letterSpacing = 0.5.sp,
-                                    color = BillSafeColors.InkSubtle
+                                    text = dateText,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                    color = BillSafeColors.InkMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = "SHOW PROOF →",
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp,
-                                color = BillSafeColors.EmeraldDeep,
+                            Box(
                                 modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(BillSafeRadius.Control))
                                     .clickable { onShowProof(asset.id) }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
+                                    .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Description,
+                                        contentDescription = null,
+                                        tint = BillSafeColors.Ink,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = "Proof",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = BillSafeColors.Ink
+                                    )
+                                }
+                            }
                         }
                     }
-                    HorizontalDivider(thickness = 1.dp, color = BillSafeColors.LineSoft)
                 }
             }
         }

@@ -93,10 +93,12 @@ import `in`.billsafe.app.ui.screens.AssetDetailScreen
 import `in`.billsafe.app.ui.screens.BrandGuideDetailScreen
 import `in`.billsafe.app.ui.screens.BrandGuideListScreen
 import `in`.billsafe.app.ui.screens.CameraScanScreen
+import `in`.billsafe.app.ui.screens.ClaimsScreen
 import `in`.billsafe.app.ui.screens.ComplaintToolScreen
 import `in`.billsafe.app.ui.screens.GstinToolScreen
 import `in`.billsafe.app.ui.screens.HomeScreen
 import `in`.billsafe.app.ui.screens.LifespanToolScreen
+import `in`.billsafe.app.ui.screens.OnboardingScreen
 import `in`.billsafe.app.ui.screens.PrivacyScreen
 import `in`.billsafe.app.ui.screens.SettingsScreen
 import `in`.billsafe.app.ui.screens.ShowProofScreen
@@ -242,6 +244,18 @@ private fun BillSafeRootApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val reducedMotion = rememberReducedMotion()
+    val uiPrefs = remember(context) { context.getSharedPreferences("billsafe_ui_prefs", Context.MODE_PRIVATE) }
+    var onboardingSeen by remember { mutableStateOf(uiPrefs.getBoolean("onboarding_seen", false)) }
+
+    if (!onboardingSeen && state.assets.isEmpty() && sharedPayload == null) {
+        OnboardingScreen(
+            onFinish = {
+                uiPrefs.edit().putBoolean("onboarding_seen", true).apply()
+                onboardingSeen = true
+            }
+        )
+        return
+    }
 
     val backStack by navController.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -393,7 +407,8 @@ private fun BillSafeRootApp(
                         VaultScreen(
                             state = state,
                             onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) },
-                            onShowProof = { id -> navController.navigate(BillSafeRoutes.showProof(id)) }
+                            onShowProof = { id -> navController.navigate(BillSafeRoutes.showProof(id)) },
+                            onAddClick = { navController.navigate(BillSafeRoutes.ADD) }
                         )
                     }
 
@@ -484,17 +499,16 @@ private fun BillSafeRootApp(
                     }
 
                     composable(BillSafeRoutes.CLAIMS) {
-                        SomethingBrokeScreen(
+                        ClaimsScreen(
                             state = state,
                             onOpenAsset = { id -> navController.navigate(BillSafeRoutes.assetDetail(id)) },
-                            onCopy = { label, text -> viewModel.copyToClipboard(label, text) },
-                            onBack = {
-                                navController.navigate(BillSafeRoutes.HOME) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            }
+                            onShowProof = { id -> navController.navigate(BillSafeRoutes.showProof(id)) },
+                            onStartClaim = { aid ->
+                                if (aid != null) navController.navigate(BillSafeRoutes.somethingBroke(aid))
+                                else navController.navigate(BillSafeRoutes.SOMETHING_BROKE)
+                            },
+                            onOpenGuides = { navController.navigate(BillSafeRoutes.GUIDES) },
+                            onOpenComplaintTool = { navController.navigate(BillSafeRoutes.TOOL_COMPLAINT) }
                         )
                     }
 
@@ -520,7 +534,11 @@ private fun BillSafeRootApp(
                             onOpenPrivacy = { navController.navigate(BillSafeRoutes.PRIVACY) },
                             onToggleAppLock = viewModel::setAppLockEnabled,
                             onSelectLanguage = viewModel::setPreferredLanguage,
-                            onOpenSomethingBroke = { navController.navigate(BillSafeRoutes.SOMETHING_BROKE) }
+                            onOpenSomethingBroke = { navController.navigate(BillSafeRoutes.SOMETHING_BROKE) },
+                            onOpenGstinTool = { navController.navigate(BillSafeRoutes.TOOL_GSTIN) },
+                            onOpenLifespanTool = { navController.navigate(BillSafeRoutes.TOOL_LIFESPAN) },
+                            onOpenComplaintTool = { navController.navigate(BillSafeRoutes.TOOL_COMPLAINT) },
+                            onOpenGuides = { navController.navigate(BillSafeRoutes.GUIDES) }
                         )
                     }
 
