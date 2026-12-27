@@ -8,10 +8,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -422,13 +424,15 @@ fun HomeScreen(
                                     .clickable { lc.assetId?.let(onOpenAsset) }
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Min),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .width(4.dp)
-                                            .height(72.dp)
+                                            .fillMaxHeight()
                                             .background(railColor)
                                     )
                                     Column(
@@ -444,8 +448,13 @@ fun HomeScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Spacer(Modifier.height(4.dp))
+                                        val metaLine = if (lc.kind == LifecycleKind.EXTENDED_WARRANTY_CUTOFF) {
+                                            "$countdown · ${DateUtilsIst.formatDisplayDate(lc.dueDate)}"
+                                        } else {
+                                            "$countdown · $kindLabel · ${DateUtilsIst.formatDisplayDate(lc.dueDate)}"
+                                        }
                                         Text(
-                                            text = "$countdown · $kindLabel · ${DateUtilsIst.formatDisplayDate(lc.dueDate)}",
+                                            text = metaLine,
                                             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                             color = railColor
                                         )
