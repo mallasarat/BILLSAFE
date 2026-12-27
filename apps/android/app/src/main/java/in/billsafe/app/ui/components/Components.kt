@@ -84,16 +84,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Soft warm shadow for 20dp white surfaces (smooth on mid-range phones, zero blur). */
+/** Flat Japanese-Swiss paper surfaces — hairline borders replace shadows. */
 fun Modifier.softCardShadow(
     cornerRadius: Dp = BillSafeRadius.Card,
-    elevation: Dp = 6.dp
-): Modifier = this.shadow(
-    elevation = elevation,
-    shape = RoundedCornerShape(cornerRadius),
-    ambientColor = BillSafeColors.ShadowAmbient,
-    spotColor = BillSafeColors.ShadowSpot
-)
+    elevation: Dp = 0.dp
+): Modifier = this
 
 /** Compatibility alias — maps legacy callers cleanly to flat/no hard shadow. */
 fun Modifier.hardOffsetShadow(
@@ -109,42 +104,16 @@ fun Modifier.popDotGrid(
     dotRadius: Dp = 1.dp
 ): Modifier = this
 
-/**
- * Calm #FFFBEA canvas across core screens.
- * Soft gradients are reserved strictly for onboarding and empty states (`showGradient = true`).
- */
+/** Solid Warm Paper #F4F1EA backdrop (no decorative radial glows). */
 @Composable
 fun GlassGlowBackdrop(
     modifier: Modifier = Modifier,
     showGradient: Boolean = false
 ) {
-    if (!showGradient) {
-        Box(modifier = modifier.background(BillSafeColors.Canvas))
-        return
-    }
-    Canvas(modifier = modifier.background(BillSafeColors.Canvas)) {
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(BillSafeColors.GlowYellow.copy(alpha = 0.65f), Color.Transparent),
-                center = Offset(size.width * 0.14f, size.height * 0.12f),
-                radius = size.width * 0.85f
-            ),
-            center = Offset(size.width * 0.14f, size.height * 0.12f),
-            radius = size.width * 0.85f
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(BillSafeColors.GlowGreen.copy(alpha = 0.55f), Color.Transparent),
-                center = Offset(size.width * 0.90f, size.height * 0.36f),
-                radius = size.width * 0.82f
-            ),
-            center = Offset(size.width * 0.90f, size.height * 0.36f),
-            radius = size.width * 0.82f
-        )
-    }
+    Box(modifier = modifier.background(BillSafeColors.Canvas))
 }
 
-/** Thin-line receipt & shield illustration used strictly in empty states and onboarding. */
+/** Minimal geometric receipt illustration with vermilion fold seal for empty states & onboarding. */
 @Composable
 fun EmptyReceiptIllustration(
     modifier: Modifier = Modifier,
@@ -153,40 +122,40 @@ fun EmptyReceiptIllustration(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(BillSafeColors.Secondary, BillSafeColors.Header)
-                )
-            ),
+            .background(BillSafeColors.SurfaceMuted, RoundedCornerShape(BillSafeRadius.Card))
+            .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(BillSafeRadius.Card)),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(size * 0.56f)) {
             val w = this.size.width
             val h = this.size.height
-            val stroke = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Square, join = StrokeJoin.Miter)
             val receipt = Path().apply {
-                moveTo(w * 0.18f, h * 0.08f)
-                lineTo(w * 0.82f, h * 0.08f)
-                lineTo(w * 0.82f, h * 0.90f)
-                lineTo(w * 0.66f, h * 0.80f)
-                lineTo(w * 0.50f, h * 0.90f)
-                lineTo(w * 0.34f, h * 0.80f)
-                lineTo(w * 0.18f, h * 0.90f)
+                moveTo(w * 0.16f, h * 0.08f)
+                lineTo(w * 0.66f, h * 0.08f)
+                lineTo(w * 0.84f, h * 0.26f)
+                lineTo(w * 0.84f, h * 0.92f)
+                lineTo(w * 0.16f, h * 0.92f)
                 close()
             }
             drawPath(path = receipt, color = Color.White)
             drawPath(path = receipt, color = BillSafeColors.Ink, style = stroke)
-            // Thin content lines
-            drawLine(BillSafeColors.ControlBorder, Offset(w * 0.32f, h * 0.32f), Offset(w * 0.68f, h * 0.32f), 2.dp.toPx(), StrokeCap.Round)
-            drawLine(BillSafeColors.ControlBorder, Offset(w * 0.32f, h * 0.48f), Offset(w * 0.58f, h * 0.48f), 2.dp.toPx(), StrokeCap.Round)
-            // Check badge
-            val check = Path().apply {
-                moveTo(w * 0.34f, h * 0.66f)
-                lineTo(w * 0.45f, h * 0.74f)
-                lineTo(w * 0.66f, h * 0.58f)
+            // Vermilion corner fold
+            val fold = Path().apply {
+                moveTo(w * 0.66f, h * 0.08f)
+                lineTo(w * 0.66f, h * 0.26f)
+                lineTo(w * 0.84f, h * 0.26f)
+                close()
             }
-            drawPath(check, color = BillSafeColors.Emerald, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(path = fold, color = BillSafeColors.Vermilion)
+            drawLine(BillSafeColors.Stone, Offset(w * 0.30f, h * 0.42f), Offset(w * 0.70f, h * 0.42f), 1.6.dp.toPx(), StrokeCap.Square)
+            drawLine(BillSafeColors.Stone, Offset(w * 0.30f, h * 0.56f), Offset(w * 0.58f, h * 0.56f), 1.6.dp.toPx(), StrokeCap.Square)
+            val check = Path().apply {
+                moveTo(w * 0.30f, h * 0.72f)
+                lineTo(w * 0.42f, h * 0.80f)
+                lineTo(w * 0.66f, h * 0.64f)
+            }
+            drawPath(check, color = BillSafeColors.Ink, style = Stroke(2.dp.toPx(), cap = StrokeCap.Square, join = StrokeJoin.Miter))
         }
     }
 }
@@ -310,7 +279,7 @@ fun SwissSectionHeader(
 }
 
 /**
- * BillSafe Brand Mark — warm lime tile with ink bill-shield and soft yellow corner ear.
+ * BillSafe Brand Mark — Charcoal tile, Warm Paper invoice sheet, Muted Vermilion corner fold.
  */
 @Composable
 fun BillSafeMark(
@@ -320,57 +289,45 @@ fun BillSafeMark(
 ) {
     Canvas(modifier = modifier.size(size)) {
         val u = this.size.minDimension / 64f
-        val strokeW = (5.2f * u).coerceAtLeast(1.4.dp.toPx())
-        val borderW = (2.5f * u).coerceAtLeast(1.dp.toPx())
+        val strokeW = (3.8f * u).coerceAtLeast(1.4.dp.toPx())
 
-        drawRoundRect(
-            color = BillSafeColors.Primary,
-            topLeft = Offset(u, u),
-            size = Size(62f * u, 62f * u),
-            cornerRadius = CornerRadius(16f * u, 16f * u)
-        )
         drawRoundRect(
             color = BillSafeColors.Ink,
-            topLeft = Offset(u, u),
-            size = Size(62f * u, 62f * u),
-            cornerRadius = CornerRadius(16f * u, 16f * u),
-            style = Stroke(width = borderW)
+            topLeft = Offset(2f * u, 2f * u),
+            size = Size(60f * u, 60f * u),
+            cornerRadius = CornerRadius(6f * u, 6f * u)
         )
 
-        val shield = Path().apply {
-            moveTo(21.5f * u, 13f * u)
-            lineTo(36f * u, 13f * u)
-            lineTo(47f * u, 24f * u)
-            lineTo(47f * u, 32f * u)
-            cubicTo(47f * u, 42.5f * u, 40f * u, 48.2f * u, 32f * u, 51.5f * u)
-            cubicTo(24f * u, 48.2f * u, 17f * u, 42.5f * u, 17f * u, 32f * u)
-            lineTo(17f * u, 17.5f * u)
-            cubicTo(17f * u, 15f * u, 19f * u, 13f * u, 21.5f * u, 13f * u)
+        val sheet = Path().apply {
+            moveTo(20f * u, 14f * u)
+            lineTo(37f * u, 14f * u)
+            lineTo(46f * u, 23f * u)
+            lineTo(46f * u, 50f * u)
+            lineTo(20f * u, 50f * u)
             close()
         }
-        drawPath(path = shield, color = BillSafeColors.Ink)
+        drawPath(path = sheet, color = BillSafeColors.Canvas)
 
-        val ear = Path().apply {
-            moveTo(36f * u, 13f * u)
-            lineTo(36f * u, 20f * u)
-            cubicTo(36f * u, 22.2f * u, 37.8f * u, 24f * u, 40f * u, 24f * u)
-            lineTo(47f * u, 24f * u)
+        val fold = Path().apply {
+            moveTo(37f * u, 14f * u)
+            lineTo(37f * u, 23f * u)
+            lineTo(46f * u, 23f * u)
             close()
         }
-        drawPath(path = ear, color = BillSafeColors.Secondary)
+        drawPath(path = fold, color = BillSafeColors.Vermilion)
 
         val checkPath = Path().apply {
-            moveTo(24.2f * u, 33.4f * u)
-            lineTo(29.6f * u, 38.8f * u)
-            lineTo(40.4f * u, 27.8f * u)
+            moveTo(26f * u, 35.5f * u)
+            lineTo(30.5f * u, 40f * u)
+            lineTo(40f * u, 29.5f * u)
         }
         drawPath(
             path = checkPath,
-            color = BillSafeColors.Primary,
+            color = BillSafeColors.Ink,
             style = Stroke(
                 width = strokeW,
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
+                cap = StrokeCap.Square,
+                join = StrokeJoin.Miter
             )
         )
     }
@@ -472,6 +429,8 @@ fun PopButton(
     val resolvedFg = when {
         !enabled -> BillSafeColors.InkMuted
         resolvedBg == BillSafeColors.Ink ||
+            resolvedBg == BillSafeColors.Primary ||
+            resolvedBg == BillSafeColors.Vermilion ||
             resolvedBg == BillSafeColors.SignalRed ||
             resolvedBg == BillSafeColors.Emerald -> Color.White
         else -> BillSafeColors.Ink
@@ -479,9 +438,11 @@ fun PopButton(
     val borderColor = when {
         !enabled -> BillSafeColors.LineSoft
         resolvedBg == BillSafeColors.Ink ||
+            resolvedBg == BillSafeColors.Primary ||
+            resolvedBg == BillSafeColors.Vermilion ||
             resolvedBg == BillSafeColors.SignalRed ||
             resolvedBg == BillSafeColors.Emerald -> resolvedBg
-        else -> BillSafeColors.ControlBorder.copy(alpha = 0.45f)
+        else -> BillSafeColors.ControlBorder
     }
 
     Box(
@@ -524,13 +485,13 @@ fun StickerBadge(
     modifier: Modifier = Modifier
 ) {
     val resolvedFg = when (background) {
-        BillSafeColors.SignalRed, BillSafeColors.Ink, BillSafeColors.Emerald -> Color.White
-        BillSafeColors.Primary, BillSafeColors.Secondary, BillSafeColors.Header, BillSafeColors.SignalCyan -> BillSafeColors.Ink
+        BillSafeColors.SignalRed, BillSafeColors.Vermilion, BillSafeColors.Ink, BillSafeColors.Primary, BillSafeColors.Emerald -> Color.White
+        BillSafeColors.Secondary, BillSafeColors.Header, BillSafeColors.SignalCyan -> BillSafeColors.Ink
         else -> contentColor
     }
     val borderColor = when (background) {
-        BillSafeColors.SignalRed, BillSafeColors.Ink, BillSafeColors.Emerald -> background
-        BillSafeColors.Primary, BillSafeColors.Secondary -> BillSafeColors.ControlBorder.copy(alpha = 0.35f)
+        BillSafeColors.SignalRed, BillSafeColors.Vermilion, BillSafeColors.Ink, BillSafeColors.Primary, BillSafeColors.Emerald -> background
+        BillSafeColors.Secondary -> BillSafeColors.Stone
         BillSafeColors.EmeraldSoft -> BillSafeColors.EmeraldBorder
         BillSafeColors.WarningSoft -> BillSafeColors.WarningBorder
         BillSafeColors.SignalRedSoft -> BillSafeColors.SignalRedBorder

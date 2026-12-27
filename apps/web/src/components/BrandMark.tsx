@@ -6,11 +6,11 @@ export function BrandMark({
   variant?: 'dark' | 'light' | 'bare';
 }) {
   const showContainer = variant !== 'bare';
-  const bgFill = variant === 'dark' ? 'var(--color-ink)' : 'var(--color-primary)';
-  const strokeColor = variant === 'dark' ? 'var(--color-primary)' : 'var(--color-ink)';
-  const shieldFill = variant === 'dark' ? 'var(--color-primary)' : 'var(--color-ink)';
-  const cornerFill = 'var(--color-secondary)';
-  const checkColor = variant === 'dark' ? 'var(--color-ink)' : 'var(--color-primary)';
+  const bgFill = variant === 'dark' ? '#FFFFFF' : '#292929';
+  const strokeFill = variant === 'dark' ? '#292929' : '#292929';
+  const sheetFill = variant === 'dark' ? '#292929' : '#F4F1EA';
+  const checkColor = variant === 'dark' ? '#FFFFFF' : '#292929';
+  const sealColor = '#B64B3C'; // Muted vermilion hanko-inspired fold dot
 
   return (
     <svg
@@ -21,37 +21,19 @@ export function BrandMark({
       aria-hidden="true"
     >
       {showContainer && (
-        <rect
-          x="1"
-          y="1"
-          width="62"
-          height="62"
-          rx="14"
-          fill={bgFill}
-          stroke={strokeColor}
-          strokeWidth="2.5"
-        />
+        <rect x="2" y="2" width="60" height="60" rx="6" fill={bgFill} stroke={strokeFill} strokeWidth="1.5" />
       )}
-
-      {/* Bill-shield silhouette */}
+      {/* Minimal receipt-sheet geometry */}
+      <path d="M20 14H37L46 23V50H20V14Z" fill={sheetFill} />
+      {/* Folded corner in muted vermilion */}
+      <path d="M37 14V23H46L37 14Z" fill={sealColor} />
+      {/* Precision check mark */}
       <path
-        d="M21.5 13H36L47 24V32C47 42.5 40 48.2 32 51.5C24 48.2 17 42.5 17 32V17.5C17 15 19 13 21.5 13Z"
-        fill={shieldFill}
-      />
-
-      {/* Folded receipt corner ear */}
-      <path
-        d="M36 13V20C36 22.2 37.8 24 40 24H47L36 13Z"
-        fill={cornerFill}
-      />
-
-      {/* Claim-verified checkmark */}
-      <path
-        d="M24.2 33.4L29.6 38.8L40.4 27.8"
+        d="M26 35.5L30.5 40L40 29.5"
         stroke={checkColor}
-        strokeWidth="5.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        strokeWidth="3.8"
+        strokeLinecap="square"
+        strokeLinejoin="miter"
       />
     </svg>
   );

@@ -4,15 +4,22 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const ISO_DATE_PREFIX_RE = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/;
 const DMY_DATE_RE = /^(\d{1,2})[-/.](\d{1,2})[-/.]((?:19|20)\d{2})$/;
 
+const TIMEZONE_ALIASES: Record<string, string> = {
+  'Asia/Calcutta': IST_TIMEZONE,
+  'Asia/Kolkata': IST_TIMEZONE,
+};
+
 /**
- * Validates an IANA timezone string and falls back to `Asia/Kolkata` (IST) when blank or invalid.
+ * Validates an IANA timezone string, canonicalizes common aliases (e.g. Asia/Calcutta -> Asia/Kolkata),
+ * and falls back to `Asia/Kolkata` (IST) when blank or invalid.
  */
 export function resolveTimezone(timeZone?: string | null): string {
   const candidate = timeZone?.trim();
   if (!candidate) return IST_TIMEZONE;
+  const canonical = TIMEZONE_ALIASES[candidate] ?? candidate;
   try {
-    new Intl.DateTimeFormat('en-CA', { timeZone: candidate }).format(new Date(0));
-    return candidate;
+    new Intl.DateTimeFormat('en-CA', { timeZone: canonical }).format(new Date(0));
+    return canonical;
   } catch {
     return IST_TIMEZONE;
   }

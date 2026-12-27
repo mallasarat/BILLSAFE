@@ -1,4 +1,5 @@
-import { ArrowRight, Bell, Camera, CheckCircle2, FileText, Lock, ShieldCheck, Smartphone } from 'lucide-react';
+import { ArrowRight, Bell, Camera, Check, Lock, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { SUPPORT_EMAIL } from '../lib/config';
 
 const TESTER_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
@@ -9,64 +10,67 @@ const TESTER_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
 
 const STEPS = [
   {
+    index: '01',
     icon: Camera,
-    step: 'Step 1',
-    title: 'Save the bill',
-    body: 'Take a photo, pick a PDF, or share directly from Gmail, a shopping app or your gallery.',
+    title: 'Capture the invoice',
+    body: 'Photograph a paper slip, attach a PDF, or share directly from Gmail, shopping apps, or your gallery.',
   },
   {
-    icon: CheckCircle2,
-    step: 'Step 2',
-    title: 'Check the basics',
-    body: 'BillSafe separates scanned, confirmed and unknown details. If a date is unclear, it asks instead of guessing.',
+    index: '02',
+    icon: Check,
+    title: 'Confirm only the facts',
+    body: 'Scanned, confirmed, and unknown fields stay visibly separate. Missing warranty dates are never guessed.',
   },
   {
+    index: '03',
     icon: Bell,
-    step: 'Step 3',
-    title: 'Get reminded before cover ends',
-    body: 'Set return windows, warranty end dates and complaint reply dates. Notifications stay optional.',
+    title: 'Track real deadlines',
+    body: 'Keep return windows, warranty end dates, and promised complaint reply dates in one calm schedule.',
   },
 ];
 
 const BROKEN_FLOW = [
   {
-    title: 'Show proof in two taps',
-    body: 'Open the item and zoom into the saved bill at the shop or service counter — even in airplane mode.',
+    index: '01',
+    title: 'Proof in two taps',
+    body: 'Open any item and zoom into the stored invoice at the shop or service counter — even in airplane mode.',
   },
   {
-    title: 'Share only what is needed',
-    body: 'Create a single PDF proof sheet and hide your price, phone number or address before sharing.',
+    index: '02',
+    title: 'Redacted proof PDF',
+    body: 'Export a clean proof sheet and hide your price, phone number, or address before sending it.',
   },
   {
-    title: 'Keep one honest timeline',
-    body: 'Find support contacts for 16 brands, log your ticket number and promised reply date, and build a complaint PDF if needed.',
+    index: '03',
+    title: 'Structured escalation',
+    body: 'Reference 16 Indian brand support guides, track ticket numbers, and draft a CPA 2019 complaint notice.',
   },
 ];
 
 const FAQS = [
   {
-    q: 'Does BillSafe need an account or internet?',
-    a: 'No. Core features on Android — saving bills, reading English/Hindi/Telugu bills, showing proof and deadline reminders — work offline on your phone without signing in.',
+    q: 'Does BillSafe require an account or internet connection?',
+    a: 'No. On Android, saving bills, reading English/Hindi/Telugu invoices, viewing proof, and local deadline reminders work offline without signing in.',
   },
   {
-    q: 'Will BillSafe guess missing warranty or return dates?',
-    a: 'No. Sellers have different rules. If a date is not printed clearly on the bill, BillSafe marks it unknown and lets you enter or confirm it yourself.',
+    q: 'Will BillSafe guess missing return or warranty dates?',
+    a: 'Never. Sellers have different policies. When a date is absent or illegible, it stays marked unknown until you confirm it.',
   },
   {
-    q: 'What happens to my photos and personal details?',
-    a: 'Your bills stay privately inside app storage on your phone. There are no ads and no tracking SDKs. You can export a full ZIP backup or clear local data anytime.',
+    q: 'Where are my bills and personal details stored?',
+    a: 'In private storage on your device by default, with optional encrypted cloud sync if you sign in on the web or Android app. No ads or tracking SDKs.',
   },
   {
-    q: 'How do I join as a tester?',
-    a: 'Tap "Join as a tester" to send a quick email with your phone model and Android version. Testing is free.',
+    q: 'How do I join the Android testing group?',
+    a: 'Select "Join as a tester" to email your phone model and Android version. Testing is free.',
   },
 ];
 
-function TesterCtaButton() {
+function PrimaryCta() {
   return (
-    <a href={TESTER_MAILTO} className="bs-btn-primary !px-6 !py-3.5 text-base w-full sm:w-auto">
+    <a href={TESTER_MAILTO} className="bs-btn-primary !px-6 !py-3 text-sm w-full sm:w-auto">
       Join as a tester
-      <ArrowRight className="h-4 w-4 text-ink" />
+      <ArrowRight className="h-4 w-4" />
     </a>
   );
 }
@@ -74,94 +78,119 @@ function TesterCtaButton() {
 export function LandingPage() {
   return (
     <div className="bg-canvas text-ink">
-      {/* 1. Promise with a real screenshot */}
-      <section className="mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
-        <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
-          <div className="lg:col-span-7">
-            <h1 className="font-display text-4xl font-bold tracking-tight text-ink sm:text-5xl leading-[1.08]">
+      {/* 01 · Hero — Asymmetric Swiss Editorial Grid */}
+      <section className="mx-auto max-w-6xl px-4 pt-12 pb-16 sm:px-6 sm:pt-16 sm:pb-24 lg:px-8">
+        <div className="grid gap-12 lg:grid-cols-12 lg:items-start">
+          <div className="lg:col-span-7 lg:pt-8">
+            <p className="bs-eyebrow">Household Ownership &amp; Warranty OS · India</p>
+            <h1 className="mt-5 font-display text-4xl sm:text-5xl lg:text-[56px] font-bold tracking-[-0.03em] leading-[1.04] text-ink">
               Every bill ready when something breaks.
             </h1>
-            <p className="mt-4 max-w-xl text-base sm:text-lg text-ink-muted leading-relaxed">
-              Save bills offline on your Android phone, see your warranty date in seconds, and show clean proof at the counter without digging through email or paper.
+            <p className="mt-6 max-w-xl text-base sm:text-[17px] text-ink-muted leading-relaxed">
+              A quiet, structured file for Indian household bills. Save invoices offline, verify warranty dates in seconds, and present clean proof at the service counter.
             </p>
-            <div className="mt-7 flex flex-col sm:flex-row gap-3">
-              <TesterCtaButton />
+            <div className="mt-9 flex flex-col sm:flex-row sm:items-center gap-3">
+              <PrimaryCta />
+              <Link to="/auth" className="bs-btn-secondary !px-6 !py-3 text-sm w-full sm:w-auto">
+                Open web app
+              </Link>
             </div>
-            <p className="mt-4 text-xs text-ink-muted">
-              Early Android testing · Works offline · No ads
-            </p>
+            <dl className="mt-10 grid grid-cols-3 gap-4 border-t border-line pt-5 max-w-lg text-xs">
+              <div>
+                <dt className="text-ink-muted">Storage</dt>
+                <dd className="mt-1 font-semibold text-ink">Offline-first</dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">Scripts</dt>
+                <dd className="mt-1 font-semibold text-ink">EN · हि · తె</dd>
+              </div>
+              <div>
+                <dt className="text-ink-muted">Tracking</dt>
+                <dd className="mt-1 font-semibold text-ink">None</dd>
+              </div>
+            </dl>
           </div>
 
-          <div className="lg:col-span-5 flex flex-col items-center">
-            <div className="w-full max-w-[280px] rounded-[20px] border border-line bg-surface p-2 shadow-[0_10px_30px_rgba(35,48,41,0.09)]">
+          <div className="lg:col-span-5 flex flex-col items-center lg:items-end">
+            <div className="w-full max-w-[290px] rounded-[6px] border border-ink bg-surface p-2">
               <img
                 src="/screenshots/billsafe-guides.png"
-                alt="BillSafe Android app showing offline brand contacts and warranty tips"
+                alt="BillSafe Android app showing offline brand contacts and warranty guides"
                 width={1220}
                 height={2712}
-                className="w-full h-auto rounded-[14px] border border-line"
+                className="w-full h-auto rounded-[2px] border border-line"
               />
             </div>
-            <p className="mt-3 max-w-[280px] text-center text-xs text-ink-muted">
-              Actual Android screen — offline brand contacts while testing the new build.
+            <p className="mt-3 w-full max-w-[290px] text-[11px] font-mono text-ink-muted">
+              FIG. 01 — Actual Android screen (offline brand contacts)
             </p>
           </div>
         </div>
       </section>
 
-      {/* 2. The lost-bill problem */}
-      <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-        <div className="rounded-[20px] border border-line bg-surface p-6 sm:p-8 shadow-[0_6px_20px_rgba(35,48,41,0.05)]">
-          <h2 className="font-display text-2xl sm:text-[28px] font-bold text-ink">
-            When something breaks, the bill is always hard to find.
-          </h2>
-          <p className="mt-3 max-w-2xl text-sm sm:text-base text-ink-muted leading-relaxed">
-            A faded paper slip in a drawer. A PDF buried in old email. A screenshot lost in WhatsApp. BillSafe puts the bill, the real warranty end date and the next step in one calm place before you need them.
-          </p>
+      {/* 02 · The Problem — Restrained Statement Band */}
+      <section className="border-y border-line bg-surface">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="lg:col-span-4">
+              <p className="bs-eyebrow">The problem</p>
+            </div>
+            <div className="lg:col-span-8">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold leading-snug text-ink">
+                When an appliance fails, the bill is rarely where you need it.
+              </h2>
+              <p className="mt-4 max-w-2xl text-sm sm:text-base text-ink-muted leading-relaxed">
+                Thermal paper fades in drawers. PDFs disappear into old email threads. Warranty dates stay buried in fine print. BillSafe organizes the invoice, the verified end date, and the next escalation step before stress arrives.
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* 3. Three steps */}
-      <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-        <h2 className="font-display text-2xl sm:text-[28px] font-bold text-ink">
-          How it works
-        </h2>
-        <div className="mt-6 grid gap-4 md:grid-cols-3">
+      {/* 03 · How It Works — Strict 3-Column Swiss Grid */}
+      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
+        <div className="flex items-end justify-between border-b border-ink pb-4">
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">How it works</h2>
+          <span className="font-mono text-xs text-ink-muted tabular-nums">01 — 03</span>
+        </div>
+        <div className="grid gap-8 pt-8 md:grid-cols-3">
           {STEPS.map((item) => {
             const Icon = item.icon;
             return (
-              <div
-                key={item.title}
-                className="rounded-[20px] border border-line bg-surface p-6 shadow-[0_4px_16px_rgba(35,48,41,0.05)]"
-              >
-                <div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-ink">
-                  <Icon className="h-5 w-5" />
+              <div key={item.index} className="border-t border-line pt-5">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-xs font-semibold text-ink-muted tabular-nums">
+                    {item.index}
+                  </span>
+                  <Icon className="h-4 w-4 text-ink" strokeWidth={1.75} />
                 </div>
-                <p className="mt-4 text-xs font-semibold text-ink-muted">{item.step}</p>
-                <h3 className="mt-1 font-display text-lg font-bold text-ink">{item.title}</h3>
-                <p className="mt-2 text-sm text-ink-muted leading-relaxed">{item.body}</p>
+                <h3 className="mt-5 font-display text-lg font-semibold text-ink">{item.title}</h3>
+                <p className="mt-2.5 text-sm text-ink-muted leading-relaxed">{item.body}</p>
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* 4. What happens when something breaks */}
-      <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-        <div className="rounded-[20px] border border-line bg-secondary/55 p-6 sm:p-8 shadow-[0_4px_16px_rgba(35,48,41,0.04)]">
-          <div className="flex items-center gap-2 text-ink">
-            <FileText className="h-5 w-5 shrink-0" />
-            <h2 className="font-display text-2xl sm:text-[28px] font-bold">
-              What happens when something breaks
+      {/* 04 · When Something Breaks — Stone Beige Supporting Band */}
+      <section className="border-y border-stone bg-surface-muted">
+        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+          <div className="max-w-2xl">
+            <p className="bs-eyebrow flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rounded-full bg-vermilion" aria-hidden="true" />
+              When something breaks
+            </p>
+            <h2 className="mt-3 font-display text-2xl sm:text-3xl font-bold text-ink">
+              Move calmly from proof to resolution.
             </h2>
           </div>
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
+          <div className="mt-10 grid gap-px bg-line border border-line md:grid-cols-3">
             {BROKEN_FLOW.map((item) => (
-              <div
-                key={item.title}
-                className="rounded-[20px] border border-line bg-surface p-5"
-              >
-                <h3 className="font-display text-base font-bold text-ink">{item.title}</h3>
+              <div key={item.index} className="bg-surface p-6 sm:p-7">
+                <span className="font-mono text-[11px] font-semibold text-vermilion-text tabular-nums">
+                  {item.index}
+                </span>
+                <h3 className="mt-4 font-display text-base font-semibold text-ink">{item.title}</h3>
                 <p className="mt-2 text-sm text-ink-muted leading-relaxed">{item.body}</p>
               </div>
             ))}
@@ -169,65 +198,80 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* 5. Privacy */}
-      <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-        <div className="rounded-[20px] border border-line bg-surface p-6 sm:p-8 shadow-[0_4px_16px_rgba(35,48,41,0.05)]">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck className="h-6 w-6 text-status-ok-text shrink-0" />
-            <h2 className="font-display text-2xl sm:text-[28px] font-bold text-ink">
-              Private by default
+      {/* 05 · Privacy & Trust */}
+      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
+        <div className="grid gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <div className="inline-flex items-center gap-2 text-ink">
+              <ShieldCheck className="h-5 w-5" strokeWidth={1.75} />
+              <p className="bs-eyebrow">Privacy</p>
+            </div>
+            <h2 className="mt-3 font-display text-2xl font-bold text-ink">
+              Private by default.
             </h2>
           </div>
-          <div className="mt-5 grid gap-4 sm:grid-cols-3">
-            <div className="flex gap-3">
-              <Smartphone className="h-5 w-5 text-ink shrink-0 mt-0.5" />
-              <p className="text-sm text-ink-muted leading-relaxed">
-                Stored offline on your phone first. No account required to save bills or show proof.
-              </p>
+          <div className="lg:col-span-8 divide-y divide-line border-t border-b border-line">
+            <div className="grid sm:grid-cols-12 gap-2 py-5">
+              <dt className="sm:col-span-4 text-sm font-semibold text-ink">Device-first storage</dt>
+              <dd className="sm:col-span-8 text-sm text-ink-muted leading-relaxed">
+                Android keeps your bills, photos, and reminders offline inside private app storage without requiring an account.
+              </dd>
             </div>
-            <div className="flex gap-3">
-              <Lock className="h-5 w-5 text-ink shrink-0 mt-0.5" />
-              <p className="text-sm text-ink-muted leading-relaxed">
-                Hide your address, phone number or price before sharing a proof PDF. Optional device app lock included.
-              </p>
+            <div className="grid sm:grid-cols-12 gap-2 py-5">
+              <dt className="sm:col-span-4 text-sm font-semibold text-ink flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5 shrink-0" /> Selective sharing
+              </dt>
+              <dd className="sm:col-span-8 text-sm text-ink-muted leading-relaxed">
+                Hide price, phone number, or address when exporting a proof PDF. Optional PIN or biometric lock protects casual access.
+              </dd>
             </div>
-            <div className="flex gap-3">
-              <CheckCircle2 className="h-5 w-5 text-status-ok-text shrink-0 mt-0.5" />
-              <p className="text-sm text-ink-muted leading-relaxed">
-                No ads and no tracking SDKs. Export your full ZIP backup or wipe local data anytime.
-              </p>
+            <div className="grid sm:grid-cols-12 gap-2 py-5">
+              <dt className="sm:col-span-4 text-sm font-semibold text-ink">Full portability</dt>
+              <dd className="sm:col-span-8 text-sm text-ink-muted leading-relaxed">
+                Export your vault and actual invoice documents in one ZIP archive, or delete your account and stored files anytime.
+              </dd>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 6. Short FAQ */}
-      <section className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-        <h2 className="font-display text-2xl sm:text-[28px] font-bold text-ink">FAQ</h2>
-        <div className="mt-5 space-y-3">
-          {FAQS.map((faq) => (
-            <div
-              key={faq.q}
-              className="rounded-[20px] border border-line bg-surface p-5 shadow-[0_2px_10px_rgba(35,48,41,0.04)]"
-            >
-              <h3 className="font-display text-base font-bold text-ink">{faq.q}</h3>
-              <p className="mt-2 text-sm text-ink-muted leading-relaxed">{faq.a}</p>
-            </div>
-          ))}
+      {/* 06 · FAQ — Minimal Hairline Accordions */}
+      <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+        <div className="grid gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-4">
+            <p className="bs-eyebrow">Questions</p>
+            <h2 className="mt-3 font-display text-2xl font-bold text-ink">FAQ</h2>
+          </div>
+          <div className="lg:col-span-8 divide-y divide-line border-t border-b border-line">
+            {FAQS.map((faq) => (
+              <details key={faq.q} className="group py-5">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-[15px] font-semibold text-ink">
+                  <span>{faq.q}</span>
+                  <span className="font-mono text-base text-ink-muted transition-transform duration-150 group-open:rotate-45">
+                    +
+                  </span>
+                </summary>
+                <p className="mt-3 max-w-2xl text-sm text-ink-muted leading-relaxed">{faq.a}</p>
+              </details>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* 7. Same call to action */}
-      <section className="mx-auto max-w-5xl px-4 pt-6 pb-16 sm:px-6">
-        <div className="rounded-[20px] border border-line bg-surface p-6 sm:p-10 text-center shadow-[0_8px_28px_rgba(35,48,41,0.06)]">
-          <h2 className="font-display text-2xl sm:text-[28px] font-bold text-ink">
-            Help test BillSafe on Android
-          </h2>
-          <p className="mt-2 max-w-lg mx-auto text-sm sm:text-base text-ink-muted">
-            We are looking for a small group of testers to try saving a bill, finding a warranty date, and using proof mode on real phones.
-          </p>
-          <div className="mt-6 flex justify-center">
-            <TesterCtaButton />
+      {/* 07 · Final CTA */}
+      <section className="mx-auto max-w-6xl px-4 pt-16 pb-8 sm:px-6 lg:px-8">
+        <div className="rounded-[6px] border border-ink bg-surface p-8 sm:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+          <div className="max-w-xl">
+            <p className="bs-eyebrow">Early testing</p>
+            <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-ink">
+              Help test BillSafe on Android.
+            </h2>
+            <p className="mt-3 text-sm sm:text-base text-ink-muted leading-relaxed">
+              We are inviting a small group of testers to try saving a bill, checking a warranty date, and using offline proof mode on real phones.
+            </p>
+          </div>
+          <div className="shrink-0">
+            <PrimaryCta />
           </div>
         </div>
       </section>

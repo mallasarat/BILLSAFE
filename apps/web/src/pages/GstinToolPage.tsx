@@ -51,7 +51,7 @@ export function GstinToolPage() {
             className={`mt-5 rounded-2xl border p-4 sm:p-5 ${
               result.valid
                 ? 'border-brand-200 bg-tint-mint'
-                : 'border-rose-200 bg-tint-coral'
+                : 'border-vermilion-border bg-vermilion-soft'
             }`}
           >
             <div className="flex items-start gap-3">
@@ -63,13 +63,13 @@ export function GstinToolPage() {
               <div className="min-w-0 flex-1">
                 <p
                   className={`font-display text-sm font-extrabold ${
-                    result.valid ? 'text-brand-900' : 'text-rose-900'
+                    result.valid ? 'text-ink' : 'text-vermilion-text'
                   }`}
                 >
                   {result.valid ? 'Valid GSTIN Structure & Checksum' : 'GSTIN Verification Failed'}
                 </p>
                 {result.issues.length > 0 && (
-                  <ul className="mt-1.5 list-disc pl-4 text-xs text-rose-800 space-y-1">
+                  <ul className="mt-1.5 list-disc pl-4 text-xs text-vermilion-text space-y-1">
                     {result.issues.map((issue) => (
                       <li key={issue}>{issue}</li>
                     ))}

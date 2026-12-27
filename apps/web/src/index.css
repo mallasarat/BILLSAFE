@@ -1,90 +1,84 @@
 @import "tailwindcss";
 
 @theme {
-  /* BillSafe Light Glass Theme — Butter Yellow & Light Green
-   * Mirrored from packages/core/src/designTokens.ts
+  /* BillSafe Design System — Japanese Minimalism × Swiss International Style
+   * Mirrored 1:1 from packages/core/src/designTokens.ts
    */
-  --color-canvas: #FFFBEA;
-  --color-glow-yellow: #FFF1A8;
-  --color-glow-green: #D5F2B8;
-  --color-primary: #CDEB8B;
-  --color-primary-hover: #C1E278;
-  --color-secondary: #FFF3B8;
-  --color-secondary-hover: #FCEB99;
-  --color-header: #EEF7DA;
-  --color-line: #DDE8C8;
-  --color-line-strong: #6E825B; /* 4.04:1 on #FFFBEA — WCAG 1.4.11 control border */
-  --color-control-border: #6E825B;
-
+  --color-canvas: #F4F1EA;
   --color-surface: #FFFFFF;
-  --color-surface-muted: #F5F7E8;
-  --color-ink: #233029;
-  --color-ink-muted: #45544B;
-  --color-ink-subtle: #45544B;
+  --color-surface-muted: #EDE8DF;
+  --color-surface-subtle: #F8F5EF;
+  --color-stone: #D5C9B9;
+  --color-warm-grey: #A7A39A;
+  --color-line: #DDD5C9;
+  --color-line-strong: #A7A39A;
+  --color-control-border: #6F6A62;
 
-  /* Compatibility token aliases mapped to Light Glass (zero pale-on-light text) */
-  --color-header-muted: #45544B;
-  --color-header-rule: #DDE8C8;
-  --color-secondary-text: #233029;
-  --color-secondary-tint: #FFF3B8;
+  --color-ink: #292929;
+  --color-ink-hover: #1C1C1C;
+  --color-ink-muted: #5B564F;
+  --color-ink-subtle: #6F6A62;
 
-  --color-signal-cyan: #233029;
-  --color-signal-blue: #CDEB8B;
-  --color-signal-mint: #006644;
-  --color-signal-green: #006644;
+  --color-primary: #292929;
+  --color-primary-hover: #1C1C1C;
+  --color-secondary: #EDE8DF;
+  --color-secondary-hover: #E2DBD0;
+  --color-secondary-text: #292929;
+  --color-secondary-tint: #EDE8DF;
+  --color-header: #F4F1EA;
+  --color-header-muted: #5B564F;
+  --color-header-rule: #DDD5C9;
 
-  --color-brand-50: #EEF7DA;
-  --color-brand-100: #DDE8C8;
-  --color-brand-200: #CDEB8B;
-  --color-brand-500: #6E825B;
-  --color-brand-600: #233029;
-  --color-brand-700: #233029;
-  --color-brand-800: #233029;
-  --color-brand-900: #233029;
+  /* Meaningful alert accent — Muted Vermilion */
+  --color-vermilion: #B64B3C;
+  --color-vermilion-text: #963A2E;
+  --color-vermilion-soft: #F8ECEA;
+  --color-vermilion-border: #D7A79F;
 
-  --color-mint: #006644;
-  --color-mint-soft: #DCFAF0;
+  /* Compatibility aliases mapped strictly to Japanese-Swiss palette (zero green!) */
+  --color-brand-50: #F4F1EA;
+  --color-brand-100: #EDE8DF;
+  --color-brand-200: #D5C9B9;
+  --color-brand-500: #6F6A62;
+  --color-brand-600: #292929;
+  --color-brand-700: #292929;
+  --color-brand-800: #1C1C1C;
+  --color-brand-900: #1C1C1C;
 
-  /* Quiet semantic surface tints (distinct from butter-yellow/light-green chrome) */
-  --color-tint-mint: #DCFAF0;
-  --color-tint-cream: #FFF9E6;
-  --color-tint-violet: #FFF3B8;
-  --color-tint-coral: #FCE8EA;
-  --color-tint-lime: #EEF7DA;
+  --color-mint: #292929;
+  --color-mint-soft: #EAE5DC;
+  --color-tint-mint: #EAE5DC;
+  --color-tint-cream: #F7F0E1;
+  --color-tint-violet: #EDE8DF;
+  --color-tint-coral: #F8ECEA;
+  --color-tint-lime: #EDE8DF;
 
-  /* Status tokens — always paired with text labels */
-  --color-status-ok-bg: #DCFAF0;
-  --color-status-ok-border: #78B9A0;
-  --color-status-ok-text: #006644;
+  --color-pop-lime: #292929;
+  --color-pop-orange: #84550E;
+  --color-pop-butter: #EDE8DF;
+  --color-pop-violet: #292929;
+  --color-pop-coral: #B64B3C;
 
-  --color-status-warn-bg: #FFF2CC;
-  --color-status-warn-row: #FFF9E6;
-  --color-status-warn-border: #C49D3D;
-  --color-status-warn-text: #8A4B00;
+  /* Semantic Status Tokens (always paired with text labels) */
+  --color-status-ok-bg: #EAE5DC;
+  --color-status-ok-border: #B8AE9F;
+  --color-status-ok-text: #292929;
 
-  --color-status-error-bg: #FCE8EA;
-  --color-status-error-border: #D98A86;
-  --color-status-error-text: #B3261E;
+  --color-status-warn-bg: #F7F0E1;
+  --color-status-warn-row: #FBF7EE;
+  --color-status-warn-border: #D4B47A;
+  --color-status-warn-text: #84550E;
 
-  --color-pop-lime: #CDEB8B;
-  --color-pop-orange: #8A4B00;
-  --color-pop-butter: #FFF3B8;
-  --color-pop-violet: #233029;
-  --color-pop-coral: #B3261E;
+  --color-status-error-bg: #F8ECEA;
+  --color-status-error-border: #D7A79F;
+  --color-status-error-text: #963A2E;
 
-  /* Typography: Space Grotesk for headings/amounts, Noto Sans for body + Indic */
+  --color-disabled-bg: #E7E2D8;
+  --color-disabled-text: #7A756D;
+
+  /* Typography: Space Grotesk display/numerals + Noto Sans body & Indic scripts */
   --font-display: "Space Grotesk", "Noto Sans", "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-sans: "Noto Sans", "Noto Sans Devanagari", "Noto Sans Telugu", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-}
-
-:root {
-  --glass-bg: rgba(255, 255, 255, 0.55);
-  --glass-header-bg: rgba(238, 247, 218, 0.72);
-  --glass-bottom-bg: rgba(255, 255, 255, 0.68);
-  --glass-list-bg: rgba(255, 255, 255, 0.90);
-  --glass-border: #FFFFFF;
-  --glass-shadow: 0 6px 24px rgba(35, 48, 41, 0.10);
-  --glass-shadow-top: 0 -6px 24px rgba(35, 48, 41, 0.08);
 }
 
 @layer base {
@@ -98,19 +92,15 @@
 
   body {
     background-color: var(--color-canvas);
-    background-image:
-      radial-gradient(ellipse 520px 420px at 6% 4%, var(--color-glow-yellow) 0%, rgba(255, 241, 168, 0) 72%),
-      radial-gradient(ellipse 500px 520px at 96% 32%, var(--color-glow-green) 0%, rgba(213, 242, 184, 0) 72%),
-      radial-gradient(ellipse 460px 380px at 18% 88%, rgba(255, 241, 168, 0.55) 0%, rgba(255, 241, 168, 0) 74%);
-    background-attachment: fixed;
     color: var(--color-ink);
     overflow-x: clip;
     min-height: 100vh;
+    font-feature-settings: "kern" 1, "liga" 1;
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
   }
 
   .tabular-nums {
@@ -124,105 +114,31 @@
 }
 
 @layer components {
-  /*
-   * Glass surfaces — ONLY header, bottom bar, summary cards, and sheets.
-   * Never stack one blurred panel on another.
-   */
-  .bs-glass {
-    background-color: var(--glass-bg);
-    border: 1px solid var(--glass-border);
-    box-shadow: var(--glass-shadow);
-    backdrop-filter: blur(14px) saturate(140%);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
-  }
-
+  /* Editorial hairline chrome (no blur, no heavy shadows) */
   .bs-header-band {
-    position: relative;
-    background-color: var(--glass-header-bg);
+    background-color: var(--color-canvas);
     color: var(--color-ink);
-    border-bottom: 1px solid var(--glass-border);
-    box-shadow: var(--glass-shadow);
-    backdrop-filter: blur(14px) saturate(140%);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border-bottom: 1px solid var(--color-line);
   }
 
   .bs-bottom-bar {
-    background-color: var(--glass-bottom-bg);
-    border-top: 1px solid var(--glass-border);
-    box-shadow: var(--glass-shadow-top);
-    backdrop-filter: blur(14px) saturate(140%);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    background-color: var(--color-surface);
+    border-top: 1px solid var(--color-line);
   }
 
-  /* Summary / hero cards use glass (never nest another .bs-glass inside!) */
-  .bento-card-dark {
-    position: relative;
-    background-color: var(--glass-bg);
-    color: var(--color-ink);
-    border: 1px solid var(--glass-border);
-    border-radius: 1rem;
-    box-shadow: var(--glass-shadow);
-    backdrop-filter: blur(14px) saturate(140%);
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
-    overflow: hidden;
-  }
-
-  /* Long lists, forms, and standard cards stay nearly solid (NO blur) */
+  /* Flat geometric Paper White surfaces */
+  .bs-glass,
+  .bento-card-dark,
   .bento-card,
-  .bento-card-pop {
-    background-color: var(--glass-list-bg);
+  .bento-card-pop,
+  .bs-list-surface {
+    background-color: var(--color-surface);
     border: 1px solid var(--color-line);
-    border-radius: 0.875rem;
+    border-radius: 6px;
   }
 
   .bs-list-surface {
-    background-color: var(--glass-list-bg);
-    border: 1px solid var(--color-line);
-    border-radius: 0.875rem;
     overflow: hidden;
-  }
-
-  /* Solid fallbacks for unsupported browsers and reduced transparency */
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .bs-glass,
-    .bento-card-dark {
-      background-color: #FFFFFF;
-      border-color: var(--color-line);
-    }
-
-    .bs-header-band {
-      background-color: var(--color-header);
-      border-bottom-color: var(--color-line);
-    }
-
-    .bs-bottom-bar {
-      background-color: #FFFFFF;
-      border-top-color: var(--color-line);
-    }
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    .bs-glass,
-    .bento-card-dark {
-      background-color: #FFFFFF;
-      border-color: var(--color-line);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-
-    .bs-header-band {
-      background-color: var(--color-header);
-      border-bottom-color: var(--color-line);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-
-    .bs-bottom-bar {
-      background-color: #FFFFFF;
-      border-top-color: var(--color-line);
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
   }
 
   .bento-interactive {
@@ -230,190 +146,184 @@
   }
 
   .bento-interactive:hover {
-    border-color: var(--color-control-border);
-    background-color: #FFFFFF;
+    border-color: var(--color-ink);
   }
 
   .bento-interactive:active {
-    transform: scale(0.97);
+    transform: scale(0.992);
   }
 
-  .bs-sticker {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    border-radius: 0.375rem;
-    border: 1px solid var(--color-control-border);
+  .bs-eyebrow {
+    font-size: 0.6875rem;
     font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-ink-muted);
   }
 
+  .bs-divider-strong {
+    border-color: var(--color-ink);
+  }
+
+  /* Inputs — sharp 4px geometry, crisp hairline, high focus clarity */
   .bs-input {
     width: 100%;
-    border-radius: 0.625rem;
+    border-radius: 4px;
     border: 1px solid var(--color-control-border);
-    background-color: #FFFFFF;
-    padding: 0.65rem 0.85rem;
+    background-color: var(--color-surface);
+    padding: 0.625rem 0.85rem;
     font-size: 0.875rem;
     line-height: 1.4;
     color: var(--color-ink);
     min-height: 44px;
-    transition: border-color 140ms ease, box-shadow 140ms ease;
+    transition: border-color 140ms ease, background-color 140ms ease;
   }
 
   .bs-input::placeholder {
-    color: var(--color-ink-muted);
+    color: var(--color-ink-subtle);
   }
 
   .bs-input:focus {
     outline: none;
     border-color: var(--color-ink);
-    box-shadow: 0 0 0 3px rgba(205, 235, 139, 0.55);
+    box-shadow: 0 0 0 1px var(--color-ink);
   }
 
-  /* Primary button: #CDEB8B fill, #233029 ink (10.39:1), visible #6E825B border (4.04:1) */
-  .bs-btn-primary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    border-radius: 0.625rem;
-    border: 1px solid var(--color-control-border);
-    background-color: var(--color-primary);
-    color: var(--color-ink);
-    font-weight: 700;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: 0.625rem 1.1rem;
-    transition: background-color 140ms ease, transform 100ms ease, opacity 140ms ease;
-  }
-
-  .bs-btn-primary:hover:not(:disabled) {
-    background-color: var(--color-primary-hover);
-  }
-
-  .bs-btn-primary:active:not(:disabled) {
-    transform: scale(0.97);
-  }
-
-  .bs-btn-primary:disabled {
-    opacity: 0.55;
+  .bs-input:disabled {
+    background-color: var(--color-disabled-bg);
+    color: var(--color-disabled-text);
     cursor: not-allowed;
   }
 
-  /* Secondary accent button (reuses primary lime with crisp border) */
+  /* Primary Button — Ink Charcoal (#292929) with Paper White text */
+  .bs-btn-primary,
+  .bs-btn-dark,
   .bs-btn-lime {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    border-radius: 0.625rem;
-    border: 1px solid var(--color-control-border);
-    background-color: var(--color-primary);
-    color: var(--color-ink);
-    font-weight: 700;
-    font-size: 0.875rem;
-    min-height: 44px;
-    padding: 0.625rem 1.1rem;
-    transition: background-color 140ms ease, transform 100ms ease, opacity 140ms ease;
-  }
-
-  .bs-btn-lime:hover:not(:disabled) {
-    background-color: var(--color-primary-hover);
-  }
-
-  .bs-btn-lime:active:not(:disabled) {
-    transform: scale(0.97);
-  }
-
-  .bs-btn-lime:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-
-  /* Dark button: #233029 fill + #FFFFFF ink (13.76:1) */
-  .bs-btn-dark {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.45rem;
-    border-radius: 0.625rem;
+    gap: 0.5rem;
+    border-radius: 4px;
     border: 1px solid var(--color-ink);
     background-color: var(--color-ink);
     color: #FFFFFF;
-    font-weight: 700;
+    font-weight: 600;
     font-size: 0.875rem;
+    letter-spacing: 0.01em;
     min-height: 44px;
-    padding: 0.625rem 1.1rem;
-    transition: opacity 140ms ease, transform 100ms ease;
+    padding: 0.625rem 1.125rem;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease, opacity 140ms ease;
   }
 
-  .bs-btn-dark:hover:not(:disabled) {
-    opacity: 0.9;
+  .bs-btn-primary:hover:not(:disabled),
+  .bs-btn-dark:hover:not(:disabled),
+  .bs-btn-lime:hover:not(:disabled) {
+    background-color: var(--color-ink-hover);
   }
 
-  .bs-btn-dark:active:not(:disabled) {
-    transform: scale(0.97);
+  .bs-btn-primary:active:not(:disabled),
+  .bs-btn-dark:active:not(:disabled),
+  .bs-btn-lime:active:not(:disabled) {
+    transform: scale(0.985);
   }
 
-  .bs-btn-dark:disabled {
-    opacity: 0.55;
+  .bs-btn-primary:disabled,
+  .bs-btn-dark:disabled,
+  .bs-btn-lime:disabled {
+    background-color: var(--color-disabled-bg);
+    border-color: var(--color-line);
+    color: var(--color-disabled-text);
     cursor: not-allowed;
   }
 
-  /* Secondary button: #FFF3B8 fill + #233029 ink (12.29:1) + #6E825B visible border */
+  /* Secondary Button — Paper White with Ink border */
   .bs-btn-secondary {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.45rem;
-    border-radius: 0.625rem;
-    background-color: var(--color-secondary);
+    gap: 0.5rem;
+    border-radius: 4px;
     border: 1px solid var(--color-control-border);
+    background-color: var(--color-surface);
     color: var(--color-ink);
-    font-weight: 700;
+    font-weight: 600;
     font-size: 0.875rem;
     min-height: 44px;
     padding: 0.6rem 1.0rem;
-    transition: background-color 140ms ease, transform 100ms ease, opacity 140ms ease;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
   }
 
   .bs-btn-secondary:hover:not(:disabled) {
-    background-color: var(--color-secondary-hover);
+    background-color: var(--color-surface-muted);
+    border-color: var(--color-ink);
   }
 
   .bs-btn-secondary:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(0.985);
   }
 
-  /* Neutral bordered button for dense row actions */
+  .bs-btn-secondary:disabled {
+    background-color: var(--color-disabled-bg);
+    border-color: var(--color-line);
+    color: var(--color-disabled-text);
+    cursor: not-allowed;
+  }
+
+  /* Destructive Button — Muted Vermilion */
+  .bs-btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 4px;
+    border: 1px solid var(--color-vermilion);
+    background-color: var(--color-vermilion);
+    color: #FFFFFF;
+    font-weight: 600;
+    font-size: 0.875rem;
+    min-height: 44px;
+    padding: 0.6rem 1.05rem;
+    transition: opacity 140ms ease, transform 100ms ease;
+  }
+
+  .bs-btn-danger:hover:not(:disabled) {
+    opacity: 0.9;
+  }
+
+  .bs-btn-danger:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  /* Quiet hairline row action */
   .bs-btn-row {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 38px;
-    padding: 0.375rem 0.75rem;
-    border-radius: 0.5rem;
-    border: 1px solid var(--color-control-border);
-    background-color: #FFFFFF;
+    min-height: 36px;
+    padding: 0.35rem 0.7rem;
+    border-radius: 4px;
+    border: 1px solid var(--color-line);
+    background-color: var(--color-surface);
     color: var(--color-ink);
     font-size: 0.75rem;
     font-weight: 600;
-    transition: background-color 140ms ease, transform 100ms ease;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
   }
 
   .bs-btn-row:hover:not(:disabled) {
-    background-color: var(--color-header);
+    border-color: var(--color-ink);
+    background-color: var(--color-surface-subtle);
   }
 
   .bs-btn-row:active:not(:disabled) {
-    transform: scale(0.97);
+    transform: scale(0.985);
   }
 
-  /* Quiet loading shimmer */
+  /* Subtle warm paper skeleton shimmer */
   .skeleton-shimmer {
     position: relative;
     overflow: hidden;
-    background-color: #EEF2DD;
+    background-color: #EAE4D9;
   }
 
   .skeleton-shimmer::after {
@@ -424,12 +334,20 @@
     background: linear-gradient(
       90deg,
       rgba(255, 255, 255, 0) 0%,
-      rgba(255, 255, 255, 0.65) 50%,
+      rgba(255, 255, 255, 0.55) 50%,
       rgba(255, 255, 255, 0) 100%
     );
-    animation: bs-shimmer 1.4s ease-in-out infinite;
+    animation: bs-shimmer 1.5s ease-in-out infinite;
     will-change: transform;
   }
+
+  .bs-dashboard > * {
+    animation: bs-section-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .bs-dashboard > *:nth-child(2) { animation-delay: 25ms; }
+  .bs-dashboard > *:nth-child(3) { animation-delay: 50ms; }
+  .bs-dashboard > *:nth-child(4) { animation-delay: 75ms; }
 
   .pb-safe {
     padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
@@ -449,16 +367,15 @@
   }
 }
 
+@keyframes bs-section-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
 @keyframes bs-progress-slide {
-  0% {
-    transform: translateX(-100%) scaleX(0.35);
-  }
-  50% {
-    transform: translateX(15%) scaleX(0.6);
-  }
-  100% {
-    transform: translateX(115%) scaleX(0.35);
-  }
+  0% { transform: translateX(-100%) scaleX(0.35); }
+  50% { transform: translateX(15%) scaleX(0.6); }
+  100% { transform: translateX(115%) scaleX(0.35); }
 }
 
 .animate-bs-progress {
@@ -470,85 +387,18 @@
   html {
     scroll-behavior: auto;
   }
-
   .bs-btn-primary:active,
-  .bs-btn-lime:active,
   .bs-btn-dark:active,
+  .bs-btn-lime:active,
   .bs-btn-secondary:active,
+  .bs-btn-danger:active,
   .bs-btn-row:active,
   .bento-interactive:active {
     transform: none;
   }
-
+  .bs-dashboard > *,
   .skeleton-shimmer::after,
   .animate-bs-progress {
     animation: none !important;
-  }
-}
-
-
-/* Unified BillSafe visual tokens — warm canvas #FFFBEA, white 20px cards, #CDEB8B primary, #FFF3B8 soft yellow, #233029 ink, #45544B muted. */
-.bs-glass,
-.bento-card-dark {
-  background-color: #FFFFFF;
-  border-color: var(--color-line);
-  border-radius: 1.25rem;
-  box-shadow: 0 8px 28px rgba(35, 48, 41, 0.08);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-.bento-card,
-.bento-card-pop,
-.bs-list-surface {
-  background-color: #FFFFFF;
-  border-color: var(--color-line);
-  border-radius: 1.25rem;
-  box-shadow: 0 4px 16px rgba(35, 48, 41, 0.05);
-}
-
-.bento-interactive {
-  transition: border-color 180ms ease, box-shadow 220ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
-}
-
-.bento-interactive:hover {
-  border-color: var(--color-control-border);
-  box-shadow: 0 10px 24px rgba(35, 48, 41, 0.08);
-  transform: translateY(-2px);
-}
-
-.bs-btn-primary,
-.bs-btn-secondary,
-.bs-btn-dark,
-.bs-btn-row {
-  min-height: 48px;
-  border-radius: 0.875rem;
-  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease, transform 100ms ease;
-}
-
-.bs-input {
-  min-height: 48px;
-  border-radius: 0.875rem;
-}
-
-.bs-dashboard > * {
-  animation: bs-section-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.bs-dashboard > *:nth-child(2) { animation-delay: 30ms; }
-.bs-dashboard > *:nth-child(3) { animation-delay: 60ms; }
-.bs-dashboard > *:nth-child(4) { animation-delay: 90ms; }
-
-@keyframes bs-section-in {
-  from { opacity: 0; transform: translate3d(0, 8px, 0); }
-  to { opacity: 1; transform: translate3d(0, 0, 0); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bs-dashboard > * {
-    animation: none !important;
-  }
-  .bento-interactive:hover {
-    transform: none;
   }
 }

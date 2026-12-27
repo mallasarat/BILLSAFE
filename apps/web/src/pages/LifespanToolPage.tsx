@@ -41,7 +41,7 @@ export function LifespanToolPage() {
       ? 'bg-tint-mint border-brand-200 text-brand-950'
       : result.verdict === 'borderline'
       ? 'bg-tint-cream border-amber-300/80 text-amber-950'
-      : 'bg-tint-coral border-rose-200 text-rose-950';
+      : 'bg-vermilion-soft border-vermilion-border text-ink';
 
   const barColor =
     result.verdict === 'repair'
@@ -143,7 +143,7 @@ export function LifespanToolPage() {
         </div>
 
         <div className="lg:col-span-5 space-y-4">
-          <div className={`rounded-3xl border p-5 sm:p-6 ${badgeTone}`}>
+          <div className={`rounded-[6px] border p-5 sm:p-6 ${badgeTone}`}>
             <div className="text-[10px] font-bold uppercase tracking-widest opacity-75">
               Recommendation Score
             </div>

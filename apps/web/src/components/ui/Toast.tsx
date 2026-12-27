@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'framer-motion';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, Check, Info, X } from 'lucide-react';
 import { BS_EASE } from './MotionPrimitives';
 
 export type ToastTone = 'success' | 'info' | 'error';
@@ -46,7 +46,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         ...opts,
         id,
         tone: opts.tone ?? 'success',
-        durationMs: opts.durationMs ?? 3000,
+        durationMs: opts.durationMs ?? 3200,
       };
       setToasts((prev) => [...prev.slice(-2), item]);
       timersRef.current[id] = window.setTimeout(() => dismissToast(id), item.durationMs);
@@ -62,7 +62,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       <div
         aria-live="polite"
         aria-atomic="true"
-        className="pointer-events-none fixed inset-x-0 bottom-24 md:bottom-6 z-[80] flex flex-col items-center gap-2 px-4"
+        className="pointer-events-none fixed inset-x-0 bottom-20 md:bottom-6 z-[80] flex flex-col items-center gap-2 px-4"
       >
         <AnimatePresence>
           {toasts.map((toast) => {
@@ -70,26 +70,26 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               toast.tone === 'error'
                 ? AlertCircle
                 : toast.tone === 'info'
-                ? Info
-                : CheckCircle2;
-            const iconColor =
+                  ? Info
+                  : Check;
+            const accentClass =
               toast.tone === 'error'
-                ? 'text-status-error-border'
+                ? 'border-l-vermilion'
                 : toast.tone === 'info'
-                ? 'text-secondary'
-                : 'text-primary';
+                  ? 'border-l-stone'
+                  : 'border-l-white';
 
             return (
               <m.div
                 key={toast.id}
-                initial={{ opacity: 0, y: 18, scale: 0.94 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 12, scale: 0.96 }}
-                transition={{ duration: 0.22, ease: BS_EASE }}
-                className="pointer-events-auto flex max-w-md items-center gap-2.5 rounded-full border border-white/15 bg-ink px-4 py-2.5 text-sm font-medium text-white shadow-xl"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 8 }}
+                transition={{ duration: 0.18, ease: BS_EASE }}
+                className={`pointer-events-auto flex max-w-md items-center gap-3 rounded-[4px] border border-ink border-l-4 ${accentClass} bg-ink px-4 py-3 text-sm font-medium text-white`}
               >
-                <Icon className={`h-4 w-4 shrink-0 ${iconColor}`} />
-                <span className="truncate max-w-[240px] sm:max-w-[300px]">{toast.message}</span>
+                <Icon className="h-4 w-4 shrink-0 text-stone" />
+                <span className="max-w-[260px] sm:max-w-[320px] leading-snug">{toast.message}</span>
                 {toast.actionLabel && toast.onAction && (
                   <button
                     type="button"
@@ -97,7 +97,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                       toast.onAction?.();
                       dismissToast(toast.id);
                     }}
-                    className="ml-1 rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-bold text-primary hover:bg-white/25 transition-colors"
+                    className="ml-1 shrink-0 rounded-[2px] border border-white/30 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/10 transition-colors"
                   >
                     {toast.actionLabel}
                   </button>
@@ -106,7 +106,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => dismissToast(toast.id)}
                   aria-label="Dismiss notification"
-                  className="ml-0.5 rounded-full p-0.5 text-white/60 hover:text-white transition-colors"
+                  className="ml-0.5 shrink-0 p-0.5 text-white/60 hover:text-white transition-colors"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

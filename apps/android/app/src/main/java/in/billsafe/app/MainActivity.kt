@@ -723,16 +723,20 @@ private fun FloatingBottomDock(
                     .padding(horizontal = 4.dp)
                     .size(48.dp)
                     .clip(RoundedCornerShape(BillSafeRadius.Control))
-                    .background(if (addSelected) BillSafeColors.Secondary else BillSafeColors.Primary)
-                    .border(1.dp, BillSafeColors.ControlBorder.copy(alpha = 0.45f), RoundedCornerShape(BillSafeRadius.Control))
+                    .background(if (addSelected) BillSafeColors.SurfaceMuted else BillSafeColors.Ink)
+                    .border(
+                        1.dp,
+                        if (addSelected) BillSafeColors.Ink else BillSafeColors.Ink,
+                        RoundedCornerShape(BillSafeRadius.Control)
+                    )
                     .clickable { onNavigate(BillSafeRoutes.ADD) },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (addSelected) Icons.Rounded.Close else Icons.Rounded.Add,
                     contentDescription = "Add bill",
-                    tint = BillSafeColors.Ink,
-                    modifier = Modifier.size(24.dp)
+                    tint = if (addSelected) BillSafeColors.Ink else Color.White,
+                    modifier = Modifier.size(22.dp)
                 )
             }
             DockTab(item = claims, selected = currentRoute == claims.route, onClick = { onNavigate(claims.route) }, modifier = Modifier.weight(1f))
@@ -748,26 +752,26 @@ private fun DockTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .height(64.dp)
             .semantics { this.selected = selected }
-            .clickable(onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .clickable(onClick = onClick)
     ) {
-        Box(
-            modifier = Modifier
-                .width(52.dp)
-                .height(30.dp)
-                .then(
-                    if (selected) Modifier
-                        .background(BillSafeColors.Primary, RoundedCornerShape(BillSafeRadius.Pill))
-                        .border(1.dp, BillSafeColors.ControlBorder.copy(alpha = 0.35f), RoundedCornerShape(BillSafeRadius.Pill))
-                    else Modifier
-                ),
-            contentAlignment = Alignment.Center
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .width(28.dp)
+                    .height(2.dp)
+                    .background(BillSafeColors.Ink)
+            )
+        }
+        Column(
+            modifier = Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = item.icon,
@@ -775,16 +779,16 @@ private fun DockTab(
                 tint = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted,
                 modifier = Modifier.size(20.dp)
             )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = item.label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-            ),
-            color = if (selected) BillSafeColors.Ink else BillSafeColors.InkMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

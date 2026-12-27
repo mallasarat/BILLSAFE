@@ -66,11 +66,11 @@ object DateUtilsIst {
     private val DISPLAY_FORMAT: DateTimeFormatter =
         DateTimeFormatter.ofPattern("d MMM yyyy", Locale.forLanguageTag("en-IN"))
 
-    /** Resolves an IANA timezone ID (falling back to Asia/Kolkata if blank or invalid). */
+    /** Resolves an IANA timezone ID, canonicalizing Asia/Calcutta -> Asia/Kolkata and falling back to IST. */
     fun resolveZoneId(timezone: String?): ZoneId {
-        val candidate = timezone?.trim().orEmpty()
-        if (candidate.isEmpty()) return IST_ZONE
-        return runCatching { ZoneId.of(candidate) }.getOrDefault(IST_ZONE)
+        val raw = timezone?.trim().orEmpty()
+        if (raw.isEmpty() || raw.equals("Asia/Calcutta", ignoreCase = true)) return IST_ZONE
+        return runCatching { ZoneId.of(raw) }.getOrDefault(IST_ZONE)
     }
 
     fun todayIso(timezone: String? = null): String = LocalDate.now(resolveZoneId(timezone)).toString()

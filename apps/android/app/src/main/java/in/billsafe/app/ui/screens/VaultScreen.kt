@@ -66,9 +66,9 @@ import `in`.billsafe.app.ui.theme.BillSafeSpacing
 private enum class VaultFilter(val label: String) {
     ALL("All"),
     COVERED("Active"),
-    ENDING_SOON("Ending soon"),
+    ENDING_SOON("Soon"),
     EXPIRED("Ended"),
-    NEEDS_DATES("Needs details")
+    NEEDS_DATES("Missing")
 }
 
 /**
@@ -189,17 +189,18 @@ fun VaultScreen(
                                 style = MaterialTheme.typography.labelMedium
                             )
                         },
+                        shape = RoundedCornerShape(BillSafeRadius.Control),
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = Color.White,
                             selectedContainerColor = BillSafeColors.Primary,
                             labelColor = BillSafeColors.InkMuted,
-                            selectedLabelColor = BillSafeColors.Ink
+                            selectedLabelColor = Color.White
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = selected,
                             borderColor = BillSafeColors.LineSoft,
-                            selectedBorderColor = BillSafeColors.ControlBorder.copy(alpha = 0.45f)
+                            selectedBorderColor = BillSafeColors.Ink
                         ),
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                     )

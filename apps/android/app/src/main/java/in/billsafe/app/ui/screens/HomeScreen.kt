@@ -136,15 +136,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            BillSafeColors.GlowYellow.copy(alpha = 0.28f),
-                            BillSafeColors.Canvas,
-                            BillSafeColors.GlowGreen.copy(alpha = 0.22f)
-                        )
-                    )
-                )
+                .background(BillSafeColors.Canvas)
                 .navigationBarsPadding()
                 .padding(horizontal = BillSafeSpacing.lg, vertical = BillSafeSpacing.lg),
             contentAlignment = Alignment.Center

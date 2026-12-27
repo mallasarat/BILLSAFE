@@ -492,15 +492,7 @@ fun AddAssetScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(outerPadding)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    BillSafeColors.GlowYellow.copy(alpha = 0.22f),
-                                    BillSafeColors.Canvas,
-                                    BillSafeColors.GlowGreen.copy(alpha = 0.18f)
-                                )
-                            )
-                        )
+                        .background(BillSafeColors.Canvas)
                         .navigationBarsPadding()
                 ) {
                     LazyColumn(
@@ -644,8 +636,8 @@ fun AddAssetScreen(
                                     Spacer(Modifier.height(8.dp))
                                     LinearProgressIndicator(
                                         progress = { scanProgress.fraction.coerceIn(0.08f, 1f) },
-                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp)),
-                                        color = BillSafeColors.Emerald,
+                                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                                        color = BillSafeColors.Ink,
                                         trackColor = BillSafeColors.LineSoft
                                     )
                                     Spacer(Modifier.height(12.dp))
@@ -827,7 +819,7 @@ fun AddAssetScreen(
                                         label = { Text(shortCategoryLabel(cat)) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = BillSafeColors.Primary,
-                                            selectedLabelColor = BillSafeColors.Ink
+                                            selectedLabelColor = Color.White
                                         )
                                     )
                                 }
@@ -880,7 +872,7 @@ fun AddAssetScreen(
                                         label = { Text(if (months == 0) "Not sure" else label) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = BillSafeColors.Primary,
-                                            selectedLabelColor = BillSafeColors.Ink
+                                            selectedLabelColor = Color.White
                                         )
                                     )
                                 }
@@ -1123,7 +1115,7 @@ fun AddAssetScreen(
                                     if (enable) onEnableNotifications()
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = BillSafeColors.Ink,
+                                    checkedThumbColor = Color.White,
                                     checkedTrackColor = BillSafeColors.Primary
                                 )
                             )

@@ -321,7 +321,7 @@ fun SettingsScreen(
             val context = LocalContext.current
             val osNotifEnabled = DeadlineReminderWorker.areNotificationsEnabled(context)
             val activeZone = DateUtilsIst.resolveZoneId(state.profile.timezone).id
-            val deviceZone = ZoneId.systemDefault().id
+            val deviceZone = DateUtilsIst.resolveZoneId(ZoneId.systemDefault().id).id
             SectionCard(contentPadding = 20.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -342,7 +342,7 @@ fun SettingsScreen(
                         checked = state.profile.localPushReminders,
                         onCheckedChange = onToggleLocalPushReminders,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = BillSafeColors.Ink,
+                            checkedThumbColor = Color.White,
                             checkedTrackColor = BillSafeColors.Primary
                         )
                     )
@@ -473,7 +473,7 @@ fun SettingsScreen(
                         checked = cloudConfig.appLockEnabled,
                         onCheckedChange = onToggleAppLock,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = BillSafeColors.Ink,
+                            checkedThumbColor = Color.White,
                             checkedTrackColor = BillSafeColors.Primary
                         )
                     )

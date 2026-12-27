@@ -475,7 +475,7 @@ fun ComplaintToolScreen(
                         )
                     },
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BillSafeColors.Brand500, contentColor = BillSafeColors.Ink),
+                    colors = ButtonDefaults.buttonColors(containerColor = BillSafeColors.Ink, contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth().height(54.dp)
                 ) {
                     Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(19.dp))

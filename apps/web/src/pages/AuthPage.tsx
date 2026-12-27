@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import { ArrowRight, KeyRound, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, KeyRound, ShieldCheck } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { useBillSafe } from '../lib/store';
 import { useToast } from '../components/ui/Toast';
@@ -61,14 +61,14 @@ export function AuthPage() {
       if (mode === 'reset') {
         await resetPassword(email);
         setResetSent(true);
-        showToast('Password reset link sent to your inbox!');
+        showToast('Password reset link sent');
       } else if (mode === 'signup') {
         await signUpWithEmail(email, password);
-        showToast('Account created — synced with Supabase!');
+        showToast('Account created');
         navigate('/app');
       } else {
         await signInWithEmail(email, password);
-        showToast('Signed in — synced with Supabase!');
+        showToast('Signed in');
         navigate('/app');
       }
     } catch (err) {
@@ -81,38 +81,38 @@ export function AuthPage() {
   };
 
   return (
-    <div className="dot-grid py-12 sm:py-20 px-4">
+    <div className="bg-canvas py-12 sm:py-20 px-4">
       <div className="mx-auto max-w-md">
-        <div className="bento-card-pop p-6 sm:p-8">
-          <div className="flex flex-col items-center text-center">
-            <BrandMark className="h-14 w-14" />
-            <h1 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-ink">
-              {mode === 'signup' ? 'Create Account' : mode === 'reset' ? 'Reset Password' : 'Sign in to Bill'}
-              {mode === 'signin' && (
-                <>
-                  <span className="text-brand-600">Safe</span>
-                  <span className="text-pop-orange">.</span>
-                </>
-              )}
+        <div className="rounded-[6px] border border-line bg-surface p-7 sm:p-9">
+          <div className="border-b border-line pb-6">
+            <BrandMark className="h-10 w-10" />
+            <h1 className="mt-5 font-display text-2xl font-bold tracking-tight text-ink">
+              {mode === 'signup'
+                ? 'Create account'
+                : mode === 'reset'
+                  ? 'Reset password'
+                  : 'Sign in to BillSafe'}
             </h1>
-            <p className="mt-1.5 text-sm text-ink-muted">
-              Your bills sync securely with Supabase. Zero ads, instant export or delete anytime.
+            <p className="mt-1.5 text-sm text-ink-muted leading-relaxed">
+              Access your synced household bills, warranty dates, and claim documents.
             </p>
           </div>
 
           {mode !== 'reset' && (
-            <div className="mt-6 grid grid-cols-2 rounded-2xl bg-canvas p-1 border border-line">
+            <div className="mt-6 grid grid-cols-2 border-b border-line">
               <button
                 type="button"
                 onClick={() => {
                   setMode('signin');
                   setError(null);
                 }}
-                className={`rounded-xl py-2 text-xs font-bold transition-all ${
-                  mode === 'signin' ? 'bg-white text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+                className={`pb-2.5 text-xs font-semibold uppercase tracking-[0.08em] border-b-2 transition-colors ${
+                  mode === 'signin'
+                    ? 'border-ink text-ink'
+                    : 'border-transparent text-ink-muted hover:text-ink'
                 }`}
               >
-                Sign In
+                Sign in
               </button>
               <button
                 type="button"
@@ -120,22 +120,24 @@ export function AuthPage() {
                   setMode('signup');
                   setError(null);
                 }}
-                className={`rounded-xl py-2 text-xs font-bold transition-all ${
-                  mode === 'signup' ? 'bg-white text-ink shadow-sm' : 'text-ink-muted hover:text-ink'
+                className={`pb-2.5 text-xs font-semibold uppercase tracking-[0.08em] border-b-2 transition-colors ${
+                  mode === 'signup'
+                    ? 'border-ink text-ink'
+                    : 'border-transparent text-ink-muted hover:text-ink'
                 }`}
               >
-                Create Account
+                Create account
               </button>
             </div>
           )}
 
           {resetSent ? (
-            <div className="mt-6 rounded-2xl border border-brand-200 bg-tint-mint p-5 text-center text-sm text-brand-900">
-              <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-600/15 text-brand-700">
-                <KeyRound className="h-5 w-5" />
-              </span>
-              <p className="mt-3 font-display font-extrabold text-ink">Check your inbox</p>
-              <p className="mt-1 text-xs text-ink-muted">
+            <div className="mt-6 rounded-[4px] border border-line bg-surface-subtle p-5 space-y-3">
+              <div className="flex items-center gap-2 text-ink">
+                <KeyRound className="h-4 w-4 shrink-0" />
+                <p className="font-display text-sm font-semibold">Check your inbox</p>
+              </div>
+              <p className="text-xs text-ink-muted leading-relaxed">
                 We sent a password reset link to <strong className="text-ink">{email}</strong>.
               </p>
               <button
@@ -144,16 +146,16 @@ export function AuthPage() {
                   setMode('signin');
                   setResetSent(false);
                 }}
-                className="mt-4 bs-btn-secondary w-full !py-2.5 !text-xs"
+                className="bs-btn-secondary w-full !text-xs"
               >
-                Back to Sign In
+                Back to sign in
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
               <div>
-                <label htmlFor="auth-email" className="block text-xs font-bold text-ink mb-1.5">
-                  Email Address
+                <label htmlFor="auth-email" className="block text-xs font-semibold text-ink mb-1.5">
+                  Email address
                 </label>
                 <input
                   id="auth-email"
@@ -170,7 +172,7 @@ export function AuthPage() {
               {mode !== 'reset' && (
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
-                    <label htmlFor="auth-password" className="block text-xs font-bold text-ink">
+                    <label htmlFor="auth-password" className="block text-xs font-semibold text-ink">
                       Password
                     </label>
                     {mode === 'signin' && (
@@ -180,7 +182,7 @@ export function AuthPage() {
                           setMode('reset');
                           setError(null);
                         }}
-                        className="text-[11px] font-bold text-brand-700 hover:underline"
+                        className="text-xs font-medium text-ink-muted underline underline-offset-4 hover:text-ink"
                       >
                         Forgot password?
                       </button>
@@ -201,20 +203,23 @@ export function AuthPage() {
               )}
 
               {error && (
-                <p className="rounded-xl bg-tint-coral border border-rose-200 px-3 py-2 text-xs font-medium text-rose-800">
+                <p
+                  role="alert"
+                  className="rounded-[4px] border border-vermilion-border bg-vermilion-soft px-3.5 py-2.5 text-xs font-medium text-vermilion-text"
+                >
                   {error}
                 </p>
               )}
 
-              <button type="submit" disabled={submitting} className="bs-btn-dark w-full !py-3">
+              <button type="submit" disabled={submitting} className="bs-btn-primary w-full">
                 {submitting
                   ? 'Please wait…'
                   : mode === 'signup'
-                    ? 'Create Account & Open Vault'
+                    ? 'Create account'
                     : mode === 'reset'
-                      ? 'Send Reset Link'
-                      : 'Sign In & Open Vault'}
-                <ArrowRight className="h-4 w-4 text-mint" />
+                      ? 'Send reset link'
+                      : 'Sign in'}
+                <ArrowRight className="h-4 w-4" />
               </button>
 
               {mode === 'reset' && (
@@ -224,30 +229,29 @@ export function AuthPage() {
                     setMode('signin');
                     setError(null);
                   }}
-                  className="bs-btn-secondary w-full !py-2.5 !text-xs"
+                  className="bs-btn-secondary w-full !text-xs"
                 >
-                  Back to Sign In
+                  Back to sign in
                 </button>
               )}
             </form>
           )}
 
-          <div className="mt-6 space-y-3 border-t border-line pt-5">
+          <div className="mt-7 border-t border-line pt-5 space-y-3">
             <button
               type="button"
               onClick={() => {
                 enterDemoMode();
-                showToast('Demo vault loaded (5 sample assets)');
+                showToast('Demo vault loaded (5 sample items)');
                 navigate('/app');
               }}
-              className="bs-btn-lime w-full !py-3 !text-xs"
+              className="bs-btn-secondary w-full !text-xs"
             >
-              <Sparkles className="h-3.5 w-3.5 text-ink" />
-              Explore Local Demo Vault (5 Sample Assets)
+              Explore local demo vault (5 sample items)
             </button>
-            <p className="mt-1 flex items-center justify-center gap-1.5 text-[11px] font-medium text-ink-muted">
-              <ShieldCheck className="h-3.5 w-3.5 text-brand-600 shrink-0" />
-              Secured with Supabase Auth + Postgres Row Level Security
+            <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink-muted">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              Supabase Auth with row-level security
             </p>
           </div>
         </div>

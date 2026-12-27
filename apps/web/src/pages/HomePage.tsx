@@ -85,124 +85,143 @@ export function HomePage() {
   };
 
   return (
-    <div className="bs-dashboard space-y-6">
-      {/* Light Glass Summary Card (blurred, NO nested blur inside) */}
-      <section className="bs-glass rounded-2xl p-5 sm:p-6">
-        <p className="text-[11px] font-bold uppercase tracking-widest text-ink-muted tabular-nums">
-          {formatDisplayDate(today)} · Household File
-        </p>
-        <div className="mt-2 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="bs-dashboard space-y-8">
+      {/* Header Summary — answers 1) attention, 2) what I own, 3) next action */}
+      <section className="border-b border-ink pb-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5">
           <div>
-            <h1 className="font-display text-2xl sm:text-[28px] font-bold leading-tight text-ink">
+            <p className="bs-eyebrow tabular-nums">
+              {formatDisplayDate(today)} · Household Overview
+            </p>
+            <h1 className="mt-2 font-display text-3xl sm:text-[34px] font-bold tracking-[-0.03em] leading-tight text-ink">
               What needs attention
             </h1>
-            <p className="mt-1 text-sm text-ink-muted tabular-nums">
-              {allOpenLifecycles.length} upcoming · {coveredCount} active warrant
-              {coveredCount === 1 ? 'y' : 'ies'}
-              {openClaimsCount > 0 ? ` · ${openClaimsCount} open claim${openClaimsCount === 1 ? '' : 's'}` : ''}
-            </p>
           </div>
-          <div className="flex flex-wrap gap-2 shrink-0">
+          <div className="flex flex-wrap gap-2.5 shrink-0">
             <Link to="/app/something-broke" className="bs-btn-secondary">
-              Something broke?
+              Something broke
             </Link>
             <Link to="/app/add" className="bs-btn-primary">
-              <Plus className="h-4 w-4" strokeWidth={2.5} /> Add bill
+              <Plus className="h-4 w-4" strokeWidth={2} /> Add bill
             </Link>
           </div>
         </div>
+
+        {/* Crisp 3-column Swiss summary metrics */}
+        <dl className="mt-6 grid grid-cols-3 gap-px bg-line border border-line rounded-[4px] overflow-hidden">
+          <div className="bg-surface px-4 py-3.5">
+            <dt className="text-[11px] font-medium text-ink-muted">Upcoming</dt>
+            <dd className="mt-1 font-display text-2xl font-bold text-ink tabular-nums">
+              {allOpenLifecycles.length}
+            </dd>
+          </div>
+          <div className="bg-surface px-4 py-3.5">
+            <dt className="text-[11px] font-medium text-ink-muted">Active cover</dt>
+            <dd className="mt-1 font-display text-2xl font-bold text-ink tabular-nums">
+              {coveredCount}
+            </dd>
+          </div>
+          <div className="bg-surface px-4 py-3.5">
+            <dt className="text-[11px] font-medium text-ink-muted">Open claims</dt>
+            <dd
+              className={`mt-1 font-display text-2xl font-bold tabular-nums ${
+                openClaimsCount > 0 ? 'text-vermilion-text' : 'text-ink'
+              }`}
+            >
+              {openClaimsCount}
+            </dd>
+          </div>
+        </dl>
       </section>
 
       {/* Empty State */}
       {assets.length === 0 ? (
-        <section className="bento-card p-6 sm:p-8">
-          <h2 className="font-display text-lg font-bold text-ink">No bills filed yet</h2>
-          <p className="mt-1.5 text-sm text-ink-muted max-w-md">
-            Add a bill photo or PDF to track warranty dates, Day-300 extended warranty cutoffs, and service reminders in IST.
+        <section className="rounded-[6px] border border-line bg-surface p-8 sm:p-10">
+          <p className="bs-eyebrow">Empty file</p>
+          <h2 className="mt-2 font-display text-xl font-bold text-ink">No bills filed yet</h2>
+          <p className="mt-2 text-sm text-ink-muted max-w-md leading-relaxed">
+            Upload a receipt photo or invoice PDF to track warranty dates, Day-300 extended warranty cutoffs, and service reminders.
           </p>
-          <div className="mt-5">
+          <div className="mt-6">
             <Link to="/app/add" className="bs-btn-primary">
-              <Plus className="h-4 w-4" strokeWidth={2.5} /> Add bill
+              <Plus className="h-4 w-4" strokeWidth={2} /> Add your first bill
             </Link>
           </div>
         </section>
       ) : (
         <>
-          {/* Attention List — nearly solid surface, NO blur */}
+          {/* Due & Upcoming */}
           <section aria-labelledby="attention-heading">
-            <div className="flex items-baseline justify-between pb-2 border-b border-control-border">
-              <h2
-                id="attention-heading"
-                className="text-[11px] font-bold uppercase tracking-widest text-ink-muted"
-              >
-                Due &amp; Upcoming
+            <div className="flex items-baseline justify-between pb-2.5 border-b border-ink">
+              <h2 id="attention-heading" className="bs-eyebrow">
+                Due &amp; upcoming
               </h2>
-              <span className="text-xs font-semibold text-ink-muted tabular-nums">
+              <span className="font-mono text-xs text-ink-muted tabular-nums">
                 {allOpenLifecycles.length} item{allOpenLifecycles.length === 1 ? '' : 's'}
               </span>
             </div>
 
             {openLifecycles.length === 0 ? (
-              <div className="py-5 px-4 bs-list-surface rounded-t-none border-t-0 flex items-center gap-2.5 text-sm font-medium text-status-ok-text">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                <span>Nothing due right now. All saved bills are up to date.</span>
+              <div className="py-5 px-4 bg-surface border border-t-0 border-line rounded-b-[6px] flex items-center gap-2.5 text-sm text-ink-muted">
+                <CheckCircle2 className="h-4 w-4 text-ink shrink-0" />
+                <span>Nothing due right now. All tracked deadlines are up to date.</span>
               </div>
             ) : (
-              <ul className="bs-list-surface rounded-t-none border-t-0 divide-y divide-line">
+              <ul className="bg-surface border border-t-0 border-line rounded-b-[6px] divide-y divide-line overflow-hidden">
                 {openLifecycles.map((lc) => {
                   const daysLeft = diffDays(today, lc.due_date);
                   const overdue = daysLeft < 0;
                   const soon = daysLeft <= 14;
                   const barColor = overdue
-                    ? 'bg-status-error-text'
+                    ? 'bg-vermilion'
                     : soon
-                    ? 'bg-status-warn-text'
-                    : 'bg-status-ok-text';
-                  const pillClass = overdue
+                      ? 'bg-status-warn-text'
+                      : 'bg-stone';
+                  const badgeClass = overdue
                     ? 'bg-status-error-bg text-status-error-text border-status-error-border'
                     : soon
-                    ? 'bg-status-warn-bg text-status-warn-text border-status-warn-border'
-                    : 'bg-status-ok-bg text-status-ok-text border-status-ok-border';
-                  const pillLabel = overdue
+                      ? 'bg-status-warn-bg text-status-warn-text border-status-warn-border'
+                      : 'bg-status-ok-bg text-status-ok-text border-status-ok-border';
+                  const badgeLabel = overdue
                     ? `Overdue ${Math.abs(daysLeft)}d`
                     : daysLeft === 0
-                    ? 'Due today'
-                    : daysLeft <= 30
-                    ? `In ${daysLeft} days`
-                    : `${daysLeft} days left`;
+                      ? 'Due today'
+                      : daysLeft <= 30
+                        ? `In ${daysLeft}d`
+                        : `${daysLeft}d left`;
 
                   return (
                     <li
                       key={lc.id}
-                      className="relative flex items-start justify-between gap-3 py-3.5 pl-4 pr-3 sm:pr-4"
+                      className="relative flex items-start justify-between gap-4 py-4 pl-5 pr-4"
                     >
                       <span
                         aria-hidden="true"
-                        className={`absolute inset-y-0 left-0 w-[4px] ${barColor}`}
+                        className={`absolute inset-y-0 left-0 w-[3px] ${barColor}`}
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           <Link
                             to={lc.asset_id ? `/app/assets/${lc.asset_id}` : '/app/vault'}
-                            className="text-[15px] font-semibold text-ink hover:underline truncate"
+                            className="text-[14.5px] font-semibold text-ink hover:underline underline-offset-4 truncate"
                           >
                             {lc.title}
                           </Link>
                           <span
-                            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold tabular-nums whitespace-nowrap ${pillClass}`}
+                            className={`inline-flex items-center rounded-[2px] border px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.05em] tabular-nums whitespace-nowrap ${badgeClass}`}
                           >
-                            {pillLabel}
+                            {badgeLabel}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs text-ink-muted tabular-nums">
+                        <p className="mt-1 font-mono text-[11.5px] text-ink-muted tabular-nums">
                           {lc.kind === 'extended_warranty_cutoff' ? 'Day-300 cutoff · ' : 'Due '}
                           {formatDisplayDate(lc.due_date)}
-                          {lc.repeat_interval_days ? ` · every ${lc.repeat_interval_days} days` : ''}
+                          {lc.repeat_interval_days ? ` · every ${lc.repeat_interval_days}d` : ''}
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleToggle(lc.id, lc.title)}
+                        onClick={() => void handleToggle(lc.id, lc.title)}
                         className="bs-btn-row shrink-0"
                       >
                         Mark done
@@ -217,7 +236,7 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => setShowAllDeadlines((v) => !v)}
-                className="mt-3 text-xs font-bold text-ink hover:underline"
+                className="mt-3 text-xs font-semibold text-ink underline underline-offset-4"
               >
                 {showAllDeadlines
                   ? 'Show fewer'
@@ -226,57 +245,54 @@ export function HomePage() {
             )}
           </section>
 
-          {/* Recently Filed — nearly solid list, Space Grotesk amounts */}
+          {/* Recently Filed — tabular ledger */}
           <section aria-labelledby="recent-heading">
-            <div className="flex items-baseline justify-between pb-2 border-b border-control-border">
-              <h2
-                id="recent-heading"
-                className="text-[11px] font-bold uppercase tracking-widest text-ink-muted"
-              >
+            <div className="flex items-baseline justify-between pb-2.5 border-b border-ink">
+              <h2 id="recent-heading" className="bs-eyebrow">
                 Recently filed
               </h2>
               <Link
                 to="/app/vault"
-                className="inline-flex items-center gap-1 text-xs font-bold text-ink hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-ink hover:underline underline-offset-4"
               >
-                All {assets.length} bills <ArrowRight className="h-3.5 w-3.5" />
+                View all {assets.length} <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>
-            <ul className="bs-list-surface rounded-t-none border-t-0 divide-y divide-line">
+            <ul className="bg-surface border border-t-0 border-line rounded-b-[6px] divide-y divide-line overflow-hidden">
               {assets.slice(0, 5).map((a) => {
                 const ws = getWarrantySummary(a.purchase_date, a.warranty_expires_on, today);
                 const statusColor =
                   ws.status === 'expired'
-                    ? 'text-status-error-text'
+                    ? 'text-vermilion-text'
                     : ws.status === 'expiring_soon'
-                    ? 'text-status-warn-text'
-                    : ws.status === 'covered'
-                    ? 'text-status-ok-text'
-                    : 'text-ink-muted';
+                      ? 'text-status-warn-text'
+                      : ws.status === 'covered'
+                        ? 'text-ink'
+                        : 'text-ink-muted';
                 const statusPrefix =
                   ws.status === 'expired'
-                    ? 'Ended'
+                    ? 'Expired'
                     : ws.status === 'expiring_soon'
-                    ? 'Ending soon'
-                    : ws.status === 'covered'
-                    ? 'Active'
-                    : 'Needs details';
+                      ? 'Ending soon'
+                      : ws.status === 'covered'
+                        ? 'Covered'
+                        : 'Needs details';
                 return (
                   <li key={a.id}>
                     <Link
                       to={`/app/assets/${a.id}`}
-                      className="flex items-center justify-between gap-3 py-3.5 px-3 sm:px-4 hover:bg-header/40 transition-colors"
+                      className="flex items-center justify-between gap-4 py-3.5 px-4 hover:bg-surface-subtle transition-colors"
                     >
                       <div className="min-w-0">
-                        <p className="text-[15px] font-semibold text-ink truncate">{a.name}</p>
+                        <p className="text-[14.5px] font-semibold text-ink truncate">{a.name}</p>
                         <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
                           <span className={`font-semibold ${statusColor}`}>{statusPrefix}</span>
                           {a.warranty_expires_on
-                            ? ` · Warranty ends ${formatDisplayDate(a.warranty_expires_on)}`
+                            ? ` · Ends ${formatDisplayDate(a.warranty_expires_on)}`
                             : ''}
                         </p>
                       </div>
-                      <span className="font-display text-[15px] font-bold text-ink tabular-nums shrink-0">
+                      <span className="font-display text-[15px] font-semibold text-ink tabular-nums shrink-0">
                         {formatInrFromPaise(a.amount_paise)}
                       </span>
                     </Link>
@@ -286,21 +302,18 @@ export function HomePage() {
             </ul>
           </section>
 
-          {/* Bills Needing Details — distinct amber status tint */}
+          {/* Items needing additional details */}
           {atRiskEntries.length > 0 && (
             <section aria-labelledby="review-heading">
-              <div className="flex items-baseline justify-between pb-2 border-b border-status-warn-border">
-                <h2
-                  id="review-heading"
-                  className="text-[11px] font-bold uppercase tracking-widest text-status-warn-text"
-                >
-                  Bills to check
+              <div className="flex items-baseline justify-between pb-2.5 border-b border-status-warn-border">
+                <h2 id="review-heading" className="bs-eyebrow text-status-warn-text">
+                  Needs details
                 </h2>
-                <span className="text-xs font-semibold text-status-warn-text tabular-nums">
+                <span className="font-mono text-xs text-status-warn-text tabular-nums">
                   {atRiskEntries.length} incomplete
                 </span>
               </div>
-              <ul className="divide-y divide-status-warn-border border border-t-0 border-status-warn-border rounded-b-[14px] overflow-hidden bg-status-warn-row">
+              <ul className="divide-y divide-status-warn-border border border-t-0 border-status-warn-border rounded-b-[6px] overflow-hidden bg-status-warn-row">
                 {atRiskEntries.slice(0, 4).map(({ asset: a, report }) => (
                   <li key={a.id}>
                     <Link
@@ -313,7 +326,9 @@ export function HomePage() {
                           {report.flags[0]?.title ?? 'Add missing invoice fields'}
                         </p>
                       </div>
-                      <span className="text-xs font-bold text-status-warn-text shrink-0">Review →</span>
+                      <span className="text-xs font-semibold text-status-warn-text shrink-0">
+                        Review →
+                      </span>
                     </Link>
                   </li>
                 ))}
@@ -323,24 +338,29 @@ export function HomePage() {
         </>
       )}
 
-      {/* Glass Sync & Forwarding Summary Card (NO nested blur) */}
-      <section className="bs-glass rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Quiet Sync & Forwarding Bar */}
+      <section className="rounded-[6px] border border-line bg-surface-subtle p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-xs font-bold text-ink">
-            <span className="h-2 w-2 rounded-full bg-status-ok-text shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+            <span
+              className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                mode === 'demo' ? 'bg-warm-grey' : 'bg-ink'
+              }`}
+              aria-hidden="true"
+            />
             <span>
               {mode === 'demo' ? 'Local demo file' : 'Synced'} · {assets.length} item
-              {assets.length === 1 ? '' : 's'} on file · All dates IST
+              {assets.length === 1 ? '' : 's'}
             </span>
           </div>
-          <p className="mt-1 font-mono text-xs text-ink-muted truncate">{inboundAddress}</p>
+          <p className="mt-1 font-mono text-[11.5px] text-ink-muted truncate">{inboundAddress}</p>
         </div>
         <button
           type="button"
           onClick={handleCopy}
-          className="bs-btn-secondary !min-h-[40px] !py-1.5 !px-3 !text-xs shrink-0"
+          className="bs-btn-row !min-h-[38px] !px-3 shrink-0"
         >
-          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          {copied ? <Check className="h-3.5 w-3.5 mr-1.5" /> : <Copy className="h-3.5 w-3.5 mr-1.5" />}
           {copied ? 'Copied' : 'Copy forwarding address'}
         </button>
       </section>

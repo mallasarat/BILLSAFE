@@ -220,7 +220,7 @@ export function SomethingBrokePage() {
                 </a>{' '}
                 · Last recorded: {jurisdiction.lastVerified}
               </p>
-              <p className="text-[11px] text-amber-800">{jurisdiction.feeVerificationNote}</p>
+              <p className="text-[11px] text-status-warn-text">{jurisdiction.feeVerificationNote}</p>
             </section>
 
             <section className="space-y-2 border-b border-line pb-5">
@@ -261,7 +261,7 @@ export function SomethingBrokePage() {
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-amber-800 pt-1 inline-flex items-center gap-1.5">
+                <p className="text-xs text-status-warn-text pt-1 inline-flex items-center gap-1.5">
                   <ShieldAlert className="h-3.5 w-3.5" /> No bill file attached yet. Upload one on the item page.
                 </p>
               )}
@@ -292,7 +292,7 @@ export function SomethingBrokePage() {
                       </a>{' '}
                       · Last recorded: {sourceMeta.lastVerified}
                     </p>
-                    <p className="text-amber-800">{sourceMeta.verificationNote}</p>
+                    <p className="text-status-warn-text">{sourceMeta.verificationNote}</p>
                   </div>
                 </div>
               ) : (
@@ -339,7 +339,7 @@ export function SomethingBrokePage() {
                 className="bs-input"
               />
             </label>
-            <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-xl border border-line bg-surface-subtle p-3 font-mono text-xs leading-relaxed text-ink">
+            <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-[4px] border border-line bg-surface-subtle p-3.5 font-mono text-xs leading-relaxed text-ink">
               {draftText}
             </pre>
             <div className="flex flex-wrap gap-2">

@@ -113,21 +113,21 @@ export function BrandGuidePage() {
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-2xl border border-rose-200 bg-tint-coral p-5">
-            <h3 className="flex items-center gap-2 font-display text-sm font-extrabold text-rose-900">
-              <AlertTriangle className="h-4 w-4 text-pop-coral" /> Common Claim Traps
+          <div className="rounded-[6px] border border-vermilion-border bg-vermilion-soft p-5">
+            <h3 className="flex items-center gap-2 font-display text-sm font-semibold text-vermilion-text">
+              <AlertTriangle className="h-4 w-4 text-vermilion-text" /> Common Claim Traps
             </h3>
-            <ul className="mt-3 space-y-2 text-xs sm:text-sm text-rose-950 list-disc pl-4">
+            <ul className="mt-3 space-y-2 text-xs sm:text-sm text-ink list-disc pl-4">
               {guide.commonClaimTraps.map((t) => (
                 <li key={t}>{t}</li>
               ))}
             </ul>
           </div>
-          <div className="rounded-2xl border border-brand-200 bg-tint-mint p-5">
-            <h3 className="flex items-center gap-2 font-display text-sm font-extrabold text-brand-900">
-              <CheckCircle2 className="h-4 w-4 text-brand-600" /> How to Win Your Claim
+          <div className="rounded-[6px] border border-line bg-surface-muted p-5">
+            <h3 className="flex items-center gap-2 font-display text-sm font-semibold text-ink">
+              <CheckCircle2 className="h-4 w-4 text-ink" /> How to Win Your Claim
             </h3>
-            <ul className="mt-3 space-y-2 text-xs sm:text-sm text-brand-950 list-disc pl-4">
+            <ul className="mt-3 space-y-2 text-xs sm:text-sm text-ink list-disc pl-4">
               {guide.winningTips.map((t) => (
                 <li key={t}>{t}</li>
               ))}

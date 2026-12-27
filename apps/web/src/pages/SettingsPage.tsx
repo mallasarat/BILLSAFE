@@ -236,9 +236,9 @@ export function SettingsPage() {
               type="button"
               disabled={deleting}
               onClick={() => void handleDeleteConfirmed()}
-              className="inline-flex items-center justify-center gap-2 rounded-[0.95rem] bg-pop-coral px-4 py-2.5 text-sm font-bold text-white transition active:scale-[0.97] hover:opacity-95 disabled:opacity-60"
+              className="bs-btn-danger"
             >
-              {deleting ? 'Deleting…' : 'Permanently Delete'}
+              {deleting ? 'Deleting…' : 'Permanently delete'}
             </button>
           </>
         }
@@ -267,12 +267,13 @@ export function SettingsPage() {
         </div>
       </Modal>
 
-      <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
-          Settings &amp; Privacy
+      <div className="border-b border-ink pb-5">
+        <p className="bs-eyebrow">Preferences &amp; Portability</p>
+        <h1 className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
+          Settings &amp; privacy
         </h1>
-        <p className="mt-0.5 text-sm text-ink-muted">
-          Manage your forwarding inbox, alerts, DPDP data export, and account.
+        <p className="mt-1 text-sm text-ink-muted">
+          Manage your forwarding inbox, reminders, backups, language, and account.
         </p>
       </div>
 
@@ -422,9 +423,9 @@ export function SettingsPage() {
             </div>
           </div>
           <p className="text-xs text-ink-muted leading-relaxed">
-            <strong>Limitations:</strong> Web alerts only appear while a BillSafe tab is open (no
-            background push server or scheduled email reminders are active in this build). For
-            offline background reminders, use the Android app.
+            <strong>Limitations:</strong> Web alerts only appear while a BillSafe tab is open
+            (no background push server). Scheduled email reminders are not active in this build.
+            For offline background reminders, use the Android app.
           </p>
         </div>
       </section>
@@ -660,9 +661,9 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => setShowDeleteConfirm(true)}
-            className="inline-flex items-center gap-2 rounded-[0.95rem] border border-rose-200 bg-tint-coral px-4 py-2.5 text-xs sm:text-sm font-bold text-rose-700 hover:bg-rose-100 transition-colors active:scale-95"
+            className="inline-flex items-center gap-2 rounded-[4px] border border-vermilion-border bg-vermilion-soft px-4 py-2.5 text-xs sm:text-sm font-semibold text-vermilion-text hover:bg-vermilion hover:text-white hover:border-vermilion transition-colors min-h-[44px]"
           >
-            <Trash2 className="h-4 w-4" /> Delete Account &amp; Files
+            <Trash2 className="h-4 w-4" /> Delete account &amp; files
           </button>
         </div>
       </section>
@@ -693,16 +694,16 @@ function ToggleRow({
         aria-checked={checked}
         aria-label={title}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 ${
-          checked ? 'bg-brand-600' : 'bg-line-strong'
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-[2px] border p-0.5 transition-colors duration-150 ${
+          checked ? 'bg-ink border-ink' : 'bg-surface-muted border-control-border'
         }`}
       >
         <span
           style={{
             transform: checked ? 'translateX(20px)' : 'translateX(0px)',
-            transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            transition: 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
-          className="h-6 w-6 rounded-full bg-white shadow-sm"
+          className="h-4 w-4 rounded-[1px] bg-white"
         />
       </button>
     </div>

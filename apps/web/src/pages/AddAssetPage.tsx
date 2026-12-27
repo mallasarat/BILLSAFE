@@ -247,14 +247,17 @@ export function AddAssetPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header + 3-Step Rail (Scan -> Confirm -> Save) */}
-      <section className="bs-glass rounded-2xl p-5 sm:p-6">
-        <h1 className="font-display text-2xl font-bold text-ink">Add bill</h1>
-        <ol className="mt-3 flex items-center gap-2 text-xs font-semibold" aria-label="Add bill steps">
+      {/* Header + 3-Step Swiss Rail (01 Capture -> 02 Confirm -> 03 Save) */}
+      <section className="border-b border-ink pb-5">
+        <p className="bs-eyebrow">New Entry</p>
+        <h1 className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
+          Add bill
+        </h1>
+        <ol className="mt-4 flex flex-wrap items-center gap-4 text-xs font-semibold" aria-label="Add bill steps">
           <StepCrumb number={1} label="Scan" active={step === 1} done={step > 1} onClick={() => setStep(1)} />
-          <span className="h-[1px] w-6 bg-control-border/50" aria-hidden="true" />
+          <span className="h-[1px] w-6 bg-line-strong" aria-hidden="true" />
           <StepCrumb number={2} label="Confirm" active={step === 2} done={step > 2} onClick={() => setStep(2)} />
-          <span className="h-[1px] w-6 bg-control-border/50" aria-hidden="true" />
+          <span className="h-[1px] w-6 bg-line-strong" aria-hidden="true" />
           <StepCrumb number={3} label="Save" active={step === 3} done={false} onClick={() => setStep(3)} />
         </ol>
       </section>
@@ -592,8 +595,8 @@ export function AddAssetPage() {
                   return (
                     <label
                       key={p.id}
-                      className={`flex items-start gap-2.5 rounded-lg border p-3 text-xs cursor-pointer ${
-                        selected ? 'border-control-border bg-primary/35' : 'border-line bg-canvas'
+                      className={`flex items-start gap-2.5 rounded-[4px] border p-3 text-xs cursor-pointer ${
+                        selected ? 'border-ink bg-surface-muted' : 'border-line bg-surface-subtle'
                       }`}
                     >
                       <input
@@ -667,17 +670,17 @@ function StepCrumb({
       <button
         type="button"
         onClick={onClick}
-        className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 ${
+        className={`inline-flex items-center gap-1.5 rounded-[2px] px-2 py-1 font-mono text-[11px] uppercase tracking-[0.06em] ${
           done
-            ? 'text-status-ok-text font-bold'
+            ? 'text-ink font-semibold'
             : active
-            ? 'bg-primary border border-control-border text-ink font-bold'
-            : 'text-ink-muted'
+              ? 'bg-ink text-white font-semibold'
+              : 'text-ink-muted'
         }`}
       >
-        {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.5} /> : null}
+        {done ? <Check className="h-3.5 w-3.5" strokeWidth={2.25} /> : null}
         <span>
-          {number} {label}
+          0{number} {label}
         </span>
       </button>
     </li>

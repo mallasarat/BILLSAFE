@@ -26,31 +26,31 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
 
   return (
-    <div className="min-h-screen flex flex-col text-ink">
+    <div className="min-h-screen flex flex-col bg-canvas text-ink">
       <header className="sticky top-0 z-30 bs-header-band">
-        <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="flex items-center gap-2.5">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <Link to="/" className="flex items-center gap-3 shrink-0">
             <BrandMark className="h-8 w-8" />
-            <div className="leading-tight">
-              <span className="font-display block text-lg font-bold tracking-tight text-ink">
+            <div className="leading-none">
+              <span className="font-display block text-[17px] font-bold tracking-tight text-ink">
                 BillSafe
               </span>
-              <span className="hidden sm:block text-[10px] font-bold uppercase tracking-widest text-ink-muted">
+              <span className="hidden sm:block mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
                 Household File · India
               </span>
             </div>
           </Link>
 
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-1">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6">
             {PUBLIC_LINKS.map((link) => (
               <NavLink
                 key={link.to}
                 to={link.to}
                 className={({ isActive }) =>
-                  `rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                  `relative py-1 text-xs font-semibold tracking-[0.02em] transition-colors ${
                     isActive
-                      ? 'bg-primary text-ink border border-control-border'
-                      : 'text-ink-muted hover:text-ink hover:bg-surface/60 border border-transparent'
+                      ? 'text-ink after:absolute after:inset-x-0 after:-bottom-[21px] after:h-[2px] after:bg-ink'
+                      : 'text-ink-muted hover:text-ink'
                   }`
                 }
               >
@@ -61,7 +61,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 
           <Link
             to={isAuthenticated ? '/app' : '/auth'}
-            className="bs-btn-primary !min-h-[44px] !px-4 !py-1.5 !text-xs sm:!text-sm"
+            className="bs-btn-primary !min-h-[40px] !px-4 !py-1.5 !text-xs sm:!text-[13px]"
           >
             {isAuthenticated ? 'Open Vault' : 'Open Web App'}
             <ArrowUpRight className="h-3.5 w-3.5" />
@@ -70,17 +70,17 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 
         <nav
           aria-label="Mobile tools navigation"
-          className="md:hidden border-t border-line px-4 py-2 overflow-x-auto no-scrollbar flex items-center gap-2"
+          className="md:hidden border-t border-line px-4 py-2 overflow-x-auto no-scrollbar flex items-center gap-4"
         >
           {PUBLIC_LINKS.map((link) => (
             <NavLink
               key={link.to}
               to={link.to}
               className={({ isActive }) =>
-                `shrink-0 rounded-md px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                `shrink-0 pb-0.5 text-[11px] font-semibold tracking-[0.03em] border-b transition-colors ${
                   isActive
-                    ? 'bg-primary text-ink border border-control-border'
-                    : 'text-ink-muted hover:text-ink border border-transparent'
+                    ? 'text-ink border-ink'
+                    : 'text-ink-muted border-transparent hover:text-ink'
                 }`
               }
             >
@@ -94,52 +94,49 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
         <PageTransition key={location.pathname}>{children}</PageTransition>
       </main>
 
-      <footer className="mt-10 border-t border-line bg-surface/90">
-        <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-          <div className="grid gap-8 sm:grid-cols-3">
-            <div>
+      <footer className="mt-16 border-t border-ink bg-surface">
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8">
+          <div className="grid gap-10 sm:grid-cols-12">
+            <div className="sm:col-span-5">
               <div className="flex items-center gap-2.5">
                 <BrandMark className="h-7 w-7" />
                 <span className="font-display text-base font-bold text-ink">BillSafe</span>
               </div>
-              <p className="mt-3 text-sm text-ink-muted leading-relaxed">
-                Keep household bills, warranties, and complaint drafts in one calm, private file.
+              <p className="mt-4 max-w-xs text-sm text-ink-muted leading-relaxed">
+                Household ownership and warranty records for India. Quiet structure for bills,
+                deadlines, and consumer claims.
               </p>
             </div>
-            <div>
-              <h3 className="text-[11px] font-bold uppercase tracking-widest text-ink-muted">
-                Tools
-              </h3>
-              <ul className="mt-3 space-y-2 text-sm text-ink-muted">
+            <div className="sm:col-span-4">
+              <h3 className="bs-eyebrow">Reference &amp; Tools</h3>
+              <ul className="mt-4 space-y-2.5 text-sm text-ink-muted">
                 <li>
-                  <Link to="/tools/complaint-letter" className="hover:text-ink hover:underline">
+                  <Link to="/tools/complaint-letter" className="hover:text-ink hover:underline underline-offset-4">
                     Complaint Letter PDF &amp; CPA 2019 Fees
                   </Link>
                 </li>
                 <li>
-                  <Link to="/tools/lifespan-analyzer" className="hover:text-ink hover:underline">
-                    Repair vs. Replace Check
+                  <Link to="/tools/lifespan-analyzer" className="hover:text-ink hover:underline underline-offset-4">
+                    Repair vs. Replace Calculator
                   </Link>
                 </li>
                 <li>
-                  <Link to="/tools/gstin-check" className="hover:text-ink hover:underline">
+                  <Link to="/tools/gstin-check" className="hover:text-ink hover:underline underline-offset-4">
                     GSTIN Checksum Validator
                   </Link>
                 </li>
                 <li>
-                  <Link to="/guides/warranties" className="hover:text-ink hover:underline">
+                  <Link to="/guides/warranties" className="hover:text-ink hover:underline underline-offset-4">
                     Brand Warranty Guides (16 Brands)
                   </Link>
                 </li>
               </ul>
             </div>
-            <div>
-              <h3 className="text-[11px] font-bold uppercase tracking-widest text-ink-muted">
-                Official Portals
-              </h3>
-              <ul className="mt-3 space-y-2 text-sm text-ink-muted">
+            <div className="sm:col-span-3">
+              <h3 className="bs-eyebrow">Official Portals</h3>
+              <ul className="mt-4 space-y-2.5 text-sm text-ink-muted">
                 <li>
-                  <Link to="/privacy" className="hover:text-ink hover:underline">
+                  <Link to="/privacy" className="hover:text-ink hover:underline underline-offset-4">
                     Privacy Notice (DPDP Act 2023)
                   </Link>
                 </li>
@@ -148,7 +145,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
                     href="https://consumerhelpline.gov.in"
                     target="_blank"
                     rel="noreferrer"
-                    className="hover:text-ink hover:underline"
+                    className="hover:text-ink hover:underline underline-offset-4"
                   >
                     National Consumer Helpline (1915)
                   </a>
@@ -158,17 +155,19 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
                     href="https://e-jagriti.gov.in"
                     target="_blank"
                     rel="noreferrer"
-                    className="hover:text-ink hover:underline"
+                    className="hover:text-ink hover:underline underline-offset-4"
                   >
-                    e-Jagriti Consumer Commission Portal
+                    e-Jagriti Consumer Portal
                   </a>
                 </li>
               </ul>
             </div>
           </div>
-          <div className="mt-8 border-t border-line pt-4 text-xs text-ink-muted flex flex-col sm:flex-row gap-2 justify-between">
+          <div className="mt-10 border-t border-line pt-5 text-xs text-ink-muted flex flex-col sm:flex-row gap-2 justify-between">
             <span>© {new Date().getFullYear()} BillSafe. Informational guidance only — not legal advice.</span>
-            <span className="font-semibold text-ink">India · en-IN · INR · IST</span>
+            <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-ink">
+              en-IN · INR · IST
+            </span>
           </div>
         </div>
       </footer>
@@ -177,15 +176,15 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 }
 
 const APP_NAV = [
-  { to: '/app', label: 'Home', icon: Home, end: true },
-  { to: '/app/vault', label: 'Bills', icon: Wallet, end: false },
-  { to: '/app/add', label: 'Add bill', icon: Plus, end: false, isPrimary: true },
+  { to: '/app', label: 'Overview', icon: Home, end: true },
+  { to: '/app/vault', label: 'Vault', icon: Wallet, end: false },
+  { to: '/app/add', label: 'Add Bill', icon: Plus, end: false, isPrimary: true },
   { to: '/app/claims', label: 'Claims', icon: Scale, end: false },
   { to: '/app/settings', label: 'Settings', icon: Settings, end: false },
 ];
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
-  const { mode, assets } = useBillSafe();
+  const { mode, assets, profile } = useBillSafe();
   const location = useLocation();
   const [online, setOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
@@ -202,26 +201,26 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const tzLabel = profile?.timezone === 'Asia/Kolkata' || !profile?.timezone ? 'IST' : profile.timezone;
+
   return (
-    <div className="min-h-screen text-ink pb-20 md:pb-0">
+    <div className="min-h-screen bg-canvas text-ink pb-20 md:pb-0">
       <div className="md:flex min-h-screen">
-        {/* Desktop Sidebar */}
-        <aside className="hidden md:flex md:w-64 md:flex-col md:border-r md:border-line md:bg-surface/95 md:sticky md:top-0 md:h-screen shrink-0">
-          <div className="bs-header-band flex h-16 items-center gap-2.5 px-5">
+        {/* Desktop Swiss Navigation Rail */}
+        <aside className="hidden md:flex md:w-60 md:flex-col md:border-r md:border-line md:bg-surface md:sticky md:top-0 md:h-screen shrink-0">
+          <div className="flex h-16 items-center gap-3 px-5 border-b border-line">
             <Link to="/" className="flex items-center gap-2.5">
-              <BrandMark className="h-8 w-8" />
-              <div>
-                <div className="font-display text-base font-bold leading-none text-ink">
-                  BillSafe
-                </div>
-                <div className="text-[10px] font-bold text-ink-muted uppercase tracking-widest mt-0.5">
+              <BrandMark className="h-7 w-7" />
+              <div className="leading-none">
+                <div className="font-display text-[15px] font-bold text-ink">BillSafe</div>
+                <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
                   Household File
                 </div>
               </div>
             </Link>
           </div>
 
-          <nav className="flex-1 p-3 space-y-1" aria-label="App navigation">
+          <nav className="flex-1 p-3 space-y-0.5" aria-label="App navigation">
             {APP_NAV.map((item) => {
               const Icon = item.icon;
               const active = item.end
@@ -232,9 +231,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   <NavLink
                     key={item.to}
                     to={item.to}
-                    className="my-2 bs-btn-primary w-full justify-start !px-3.5"
+                    className="my-3 bs-btn-primary w-full justify-start !px-3.5"
                   >
-                    <Icon className="h-4 w-4 shrink-0" strokeWidth={2.5} />
+                    <Icon className="h-4 w-4 shrink-0" strokeWidth={2} />
                     {item.label}
                   </NavLink>
                 );
@@ -244,77 +243,75 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   key={item.to}
                   to={item.to}
                   end={item.end}
-                  className={`relative flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-sm font-semibold min-h-[44px] transition-colors ${
+                  className={`relative flex items-center gap-3 rounded-[4px] px-3.5 py-2.5 text-[13px] min-h-[42px] transition-colors ${
                     active
-                      ? 'bg-primary text-ink border border-control-border font-bold'
-                      : 'text-ink-muted hover:bg-header/60 hover:text-ink border border-transparent'
+                      ? 'bg-surface-muted text-ink font-semibold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[2px] before:bg-ink'
+                      : 'text-ink-muted font-medium hover:bg-surface-subtle hover:text-ink'
                   }`}
                 >
-                  <Icon className="h-4 w-4 shrink-0" strokeWidth={active ? 2.5 : 2} />
+                  <Icon className="h-4 w-4 shrink-0" strokeWidth={active ? 2.1 : 1.75} />
                   {item.label}
                 </NavLink>
               );
             })}
 
-            <div className="pt-4 mt-4 border-t border-line space-y-1">
-              <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-ink-muted">
-                Reference
-              </div>
+            <div className="pt-5 mt-5 border-t border-line space-y-0.5">
+              <div className="px-3.5 pb-1.5 bs-eyebrow">Reference</div>
               <Link
                 to="/guides/warranties"
-                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-ink-muted hover:bg-header/60 hover:text-ink"
+                className="flex items-center gap-2.5 rounded-[4px] px-3.5 py-2 text-xs font-medium text-ink-muted hover:bg-surface-subtle hover:text-ink transition-colors"
               >
-                <ShieldCheck className="h-4 w-4 text-ink" /> Brand Guides (16)
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Brand Guides (16)
               </Link>
               <Link
                 to="/tools/complaint-letter"
-                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold text-ink-muted hover:bg-header/60 hover:text-ink"
+                className="flex items-center gap-2.5 rounded-[4px] px-3.5 py-2 text-xs font-medium text-ink-muted hover:bg-surface-subtle hover:text-ink transition-colors"
               >
-                <FileText className="h-4 w-4 text-ink" /> Complaint PDF
+                <FileText className="h-3.5 w-3.5 shrink-0" /> Complaint PDF
               </Link>
             </div>
           </nav>
 
-          <div className="p-3.5 border-t border-line">
-            <div className="flex items-center gap-2 text-xs font-semibold text-ink-muted">
+          <div className="px-5 py-4 border-t border-line">
+            <div className="flex items-center gap-2 text-[11px] font-mono text-ink-muted">
               <span
-                className={`h-2 w-2 rounded-full shrink-0 ${
+                className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                   !online
-                    ? 'bg-status-warn-text'
+                    ? 'bg-vermilion'
                     : mode === 'demo'
-                    ? 'bg-control-border'
-                    : 'bg-status-ok-text'
+                      ? 'bg-warm-grey'
+                      : 'bg-ink'
                 }`}
                 aria-hidden="true"
               />
-              <span>
+              <span className="truncate">
                 {!online
-                  ? 'Offline · Saved copy'
+                  ? 'Offline · Local copy'
                   : mode === 'demo'
-                  ? 'Local demo file'
-                  : 'Synced · IST'}
+                    ? `Local demo · ${tzLabel}`
+                    : `Synced · ${tzLabel}`}
               </span>
             </div>
           </div>
         </aside>
 
-        {/* Mobile Glass Top Bar */}
+        {/* Mobile Top Bar */}
         <header className="md:hidden sticky top-0 z-30 bs-header-band flex h-14 items-center justify-between px-4">
-          <Link to="/app" className="flex items-center gap-2">
+          <Link to="/app" className="flex items-center gap-2.5">
             <BrandMark className="h-7 w-7" />
             <span className="font-display text-base font-bold text-ink tracking-tight">
               BillSafe
             </span>
           </Link>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             <Link
               to="/guides/warranties"
-              className="rounded-md px-2 py-1 text-xs font-semibold text-ink-muted hover:text-ink"
+              className="text-xs font-medium text-ink-muted hover:text-ink"
             >
               Guides
             </Link>
             {mode === 'demo' && (
-              <span className="inline-flex items-center rounded-md border border-status-warn-border bg-status-warn-bg px-2 py-0.5 text-[10.5px] font-bold text-status-warn-text">
+              <span className="inline-flex items-center rounded-[2px] border border-status-warn-border bg-status-warn-bg px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-status-warn-text">
                 Demo
               </span>
             )}
@@ -327,18 +324,18 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <div
               role="status"
               aria-live="polite"
-              className="border-b border-status-warn-border bg-status-warn-bg px-4 py-2 text-xs font-semibold text-status-warn-text"
+              className="border-b border-vermilion-border bg-vermilion-soft px-4 py-2 text-xs font-medium text-vermilion-text"
             >
-              Offline · Showing {assets.length} saved bill{assets.length === 1 ? '' : 's'}. Edits will sync when back online.
+              Offline · Showing {assets.length} saved bill{assets.length === 1 ? '' : 's'}. Changes sync when connected.
             </div>
           )}
-          <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-5xl px-4 py-7 sm:px-6 lg:px-10 lg:py-10">
             <PageTransition key={location.pathname}>{children}</PageTransition>
           </div>
         </div>
       </div>
 
-      {/* Glass Mobile Bottom Navigation with primary pill active state */}
+      {/* Mobile Bottom Navigation — flat geometric bar with top hairline active indicator */}
       <nav
         aria-label="Mobile navigation"
         className="md:hidden fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 bs-bottom-bar pb-[env(safe-area-inset-bottom)]"
@@ -354,18 +351,16 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               key={item.to}
               to={item.to}
               end={item.end}
-              className={`flex flex-col items-center justify-center gap-0.5 min-h-[58px] py-1.5 text-[11px] transition-transform duration-100 active:scale-[0.97] ${
-                active ? 'text-ink font-bold' : 'text-ink-muted font-semibold'
+              className={`relative flex flex-col items-center justify-center gap-1 min-h-[58px] py-1.5 text-[10px] uppercase tracking-[0.05em] transition-colors ${
+                active
+                  ? 'text-ink font-semibold before:absolute before:inset-x-3 before:top-0 before:h-[2px] before:bg-ink'
+                  : 'text-ink-muted font-medium'
               }`}
             >
-              <span
-                className={`flex h-[26px] w-11 items-center justify-center rounded-full ${
-                  active ? 'bg-primary border border-control-border' : ''
-                }`}
-              >
-                <Icon className="h-4 w-4" strokeWidth={active ? 2.4 : 2} />
+              <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2.1 : 1.7} />
+              <span className="truncate">
+                {item.to === '/app' ? 'Home' : item.to === '/app/add' ? 'Add' : item.label}
               </span>
-              <span className="truncate">{item.to === '/app/add' ? 'Add' : item.label}</span>
             </NavLink>
           );
         })}

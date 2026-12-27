@@ -140,49 +140,49 @@ export function AssetDetailPage() {
       />
 
       {/* Header anchor focusing on item name + warranty end date */}
-      <section className="bs-glass rounded-2xl p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-3">
+      <section className="rounded-[6px] border border-line bg-surface p-6">
+        <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
           <Link
             to="/app/vault"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-ink"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> All bills
+            <ArrowLeft className="h-3.5 w-3.5" /> Vault
           </Link>
           <button
             type="button"
             onClick={() => setConfirmDelete(true)}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-status-error-text hover:underline"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-vermilion-text hover:underline underline-offset-4"
           >
             <Trash2 className="h-3.5 w-3.5" /> Delete
           </button>
         </div>
 
-        <h1 className="mt-3 font-display text-2xl font-bold text-ink leading-snug">
+        <h1 className="mt-4 font-display text-2xl sm:text-3xl font-bold tracking-[-0.03em] text-ink leading-snug">
           {asset.name}
         </h1>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2.5">
+        <div className="mt-3 flex flex-wrap items-center gap-3">
           <WarrantyBadge status={ws.status} label={statusText} />
-          <span className="text-sm font-semibold text-ink tabular-nums">
+          <span className="font-mono text-xs sm:text-sm font-medium text-ink tabular-nums">
             {asset.warranty_expires_on
-              ? `Warranty ends ${formatDisplayDate(asset.warranty_expires_on)}`
+              ? `Ends ${formatDisplayDate(asset.warranty_expires_on)}`
               : 'Warranty end date not set'}
           </span>
         </div>
       </section>
 
       {params.get('dup') === '1' && (
-        <div className="rounded-lg border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs font-semibold text-status-warn-text">
+        <div className="rounded-[4px] border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs font-medium text-status-warn-text">
           Duplicate check: another bill shares the same seller, invoice number, and purchase date.
         </div>
       )}
 
       {/* Focal Bill Preview Sheet */}
       <section className="bento-card overflow-hidden">
-        <div className="h-[4px] w-full bg-primary border-b border-line" aria-hidden="true" />
-        <div className="p-5">
+        <div className="h-[2px] w-full bg-ink" aria-hidden="true" />
+        <div className="p-6">
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-[11px] font-bold uppercase tracking-widest text-secondary-text">
+            <span className="bs-eyebrow">
               Tax invoice · Stored copy
             </span>
             <ReadinessBadge status={readiness.status} score={readiness.score} />
@@ -233,7 +233,7 @@ export function AssetDetailPage() {
           <div className="mt-5 flex flex-wrap gap-2.5">
             <Link
               to={`/app/something-broke?assetId=${encodeURIComponent(asset.id)}`}
-              className="bs-btn-lime"
+              className="bs-btn-primary"
             >
               Something broke
             </Link>
@@ -253,11 +253,11 @@ export function AssetDetailPage() {
       <section aria-labelledby="details-heading">
         <h2
           id="details-heading"
-          className="pb-2 border-b border-line-strong text-[11px] font-bold uppercase tracking-widest text-secondary-text"
+          className="pb-2.5 border-b border-ink bs-eyebrow"
         >
           Bill details
         </h2>
-        <dl className="divide-y divide-line border-b border-line bg-white">
+        <dl className="divide-y divide-line border-b border-line border-x bg-surface">
           <LedgerRow label="Amount paid" value={formatInrFromPaise(asset.amount_paise)} strong />
           <LedgerRow label="Purchased" value={formatDisplayDate(asset.purchase_date)} />
           <LedgerRow label="Warranty ends" value={formatDisplayDate(asset.warranty_expires_on)} />
@@ -299,16 +299,16 @@ export function AssetDetailPage() {
       <section aria-labelledby="schedules-heading">
         <h2
           id="schedules-heading"
-          className="pb-2 border-b border-line-strong text-[11px] font-bold uppercase tracking-widest text-secondary-text"
+          className="pb-2.5 border-b border-ink bs-eyebrow"
         >
           Reminders &amp; cutoffs
         </h2>
         {assetLifecycles.length === 0 ? (
-          <p className="py-4 border-b border-line text-sm text-ink-muted">
+          <p className="py-4 px-4 border-b border-x border-line bg-surface text-sm text-ink-muted">
             No reminders attached yet.
           </p>
         ) : (
-          <ul className="divide-y divide-line border-b border-line bg-white">
+          <ul className="divide-y divide-line border-b border-x border-line bg-surface">
             {assetLifecycles.map((lc) => (
               <li
                 key={lc.id}

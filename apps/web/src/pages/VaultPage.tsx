@@ -86,22 +86,23 @@ export function VaultPage() {
   ];
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-ink pb-5">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
-            Asset Vault
+          <p className="bs-eyebrow tabular-nums">{assets.length} archived</p>
+          <h1 className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
+            Bill vault
           </h1>
-          <p className="mt-0.5 text-sm text-ink-muted">
-            Instant search across product, brand, seller, invoice # &amp; serial.
+          <p className="mt-1 text-sm text-ink-muted">
+            Search across product, brand, seller, invoice number, and serial.
           </p>
         </div>
-        <Link to="/app/add" className="bs-btn-primary !rounded-2xl shrink-0">
-          <Plus className="h-4 w-4" strokeWidth={2.75} /> Add Bill
+        <Link to="/app/add" className="bs-btn-primary shrink-0">
+          <Plus className="h-4 w-4" strokeWidth={2} /> Add bill
         </Link>
       </div>
 
-      {/* Search & Sliding Pill Filter Bar */}
+      {/* Search & Segmented Filter Bar */}
       <div className="space-y-3">
         <div className="relative">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-subtle" />
@@ -110,21 +111,21 @@ export function VaultPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search LG AC, MacBook, invoice #, serial…"
-            className="bs-input !pl-10 !pr-9 !py-3 !rounded-2xl"
+            className="bs-input !pl-10 !pr-9"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear search"
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-subtle hover:bg-canvas hover:text-ink"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-subtle hover:text-ink"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
 
-        <div className="overflow-x-auto no-scrollbar -mx-1 px-1">
+        <div className="overflow-x-auto no-scrollbar">
           <SlidingPillGroup
             items={filterItems}
             value={filter}
@@ -135,17 +136,15 @@ export function VaultPage() {
       </div>
 
       {filtered.length === 0 ? (
-        <div className="bento-card border-dashed p-10 text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-tint-mint text-brand-700">
-            <PackageOpen className="h-6 w-6" />
-          </span>
-          <p className="mt-3 font-display text-base font-extrabold text-ink">No matching assets</p>
+        <div className="rounded-[6px] border border-dashed border-line-strong bg-surface p-10 text-center">
+          <PackageOpen className="mx-auto h-7 w-7 text-ink-muted" strokeWidth={1.5} />
+          <p className="mt-3 font-display text-base font-semibold text-ink">No matching bills</p>
           <p className="mt-1 text-xs text-ink-muted">
             {query || filter !== 'all'
-              ? 'Try clearing your search or switching filter pills.'
-              : 'Drop your first invoice to start tracking warranties.'}
+              ? 'Try clearing your search or switching filters.'
+              : 'Upload your first invoice to start tracking warranties.'}
           </p>
-          <div className="mt-4 flex justify-center gap-2">
+          <div className="mt-5 flex justify-center gap-2">
             {(query || filter !== 'all') && (
               <button
                 type="button"
@@ -155,16 +154,16 @@ export function VaultPage() {
                 }}
                 className="bs-btn-secondary !text-xs !py-2"
               >
-                Reset Filters
+                Reset filters
               </button>
             )}
             <Link to="/app/add" className="bs-btn-primary !text-xs !py-2">
-              <Plus className="h-3.5 w-3.5" /> Add Bill
+              <Plus className="h-3.5 w-3.5" /> Add bill
             </Link>
           </div>
         </div>
       ) : (
-        <div className="grid gap-3.5 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           {filtered.map(({ asset, ws, health, readiness }, idx) => (
             <StaggerItem key={asset.id} index={idx}>
               <Link
@@ -175,10 +174,10 @@ export function VaultPage() {
                   <div className="flex items-start gap-3 min-w-0">
                     <CategoryIcon category={asset.category} size="md" />
                     <div className="min-w-0">
-                      <div className="text-[10px] font-bold uppercase tracking-widest text-ink-subtle truncate">
+                      <div className="font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-ink-subtle truncate">
                         {ASSET_BENCHMARKS[asset.category]?.label ?? asset.category} · {asset.ingest_source}
                       </div>
-                      <h2 className="mt-0.5 font-display text-base font-extrabold text-ink group-hover:text-brand-700 truncate transition-colors">
+                      <h2 className="mt-0.5 font-display text-[15.5px] font-semibold text-ink truncate group-hover:underline underline-offset-4">
                         {asset.name}
                       </h2>
                       <p className="mt-0.5 text-xs text-ink-muted truncate">
@@ -190,31 +189,31 @@ export function VaultPage() {
                   <WarrantyBadge status={ws.status} label={ws.label} />
                 </div>
 
-                <div className="mt-3.5">
+                <div className="mt-4">
                   <ScaleBar
                     percent={health.lifespanUsedPercent}
-                    heightClass="h-1.5"
-                    delay={Math.min(idx * 0.04, 0.2)}
+                    heightClass="h-1"
+                    delay={Math.min(idx * 0.03, 0.15)}
                     colorClass={
                       health.healthBand === 'past_expected'
-                        ? 'bg-pop-coral'
+                        ? 'bg-vermilion'
                         : health.healthBand === 'aging'
-                        ? 'bg-pop-butter'
-                        : 'bg-brand-600'
+                          ? 'bg-status-warn-text'
+                          : 'bg-ink'
                     }
-                    trackClass="bg-canvas"
+                    trackClass="bg-surface-muted"
                   />
                 </div>
 
-                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line/80">
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line">
                   <div className="flex items-center gap-4 text-xs tabular-nums">
                     <span>
                       <span className="text-ink-subtle">Paid </span>
-                      <strong className="font-bold text-ink">{formatInrFromPaise(asset.amount_paise)}</strong>
+                      <strong className="font-semibold text-ink">{formatInrFromPaise(asset.amount_paise)}</strong>
                     </span>
                     <span>
                       <span className="text-ink-subtle">Cost </span>
-                      <strong className="font-bold text-brand-700">
+                      <strong className="font-semibold text-ink">
                         {formatInrFromPaise(health.costPerDayPaise)}/d
                       </strong>
                     </span>

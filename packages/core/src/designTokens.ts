@@ -1,78 +1,64 @@
 /**
- * BillSafe Shared Design Tokens — Light Glass (Butter Yellow & Light Green)
+ * BillSafe Shared Design Tokens — Japanese Minimalism × Swiss International Style
  *
  * Palette:
- *   canvas       #FFFBEA  (page background)
- *   glow-yellow  #FFF1A8  (soft glow, top left)
- *   glow-green   #D5F2B8  (soft glow, right side)
- *   primary      #CDEB8B  (main button, selected state)
- *   secondary    #FFF3B8  (secondary button)
- *   header       #EEF7DA  (header tint)
- *   line         #DDE8C8  (dividers and borders)
- *   controlLine  #6E825B  (interactive button/control border, 4.04:1 on canvas — WCAG 1.4.11)
- *   ink          #233029  (text, dark button)
- *   ink-muted    #45544B  (secondary text)
+ *   Warm Paper       #F4F1EA  (global canvas)
+ *   Paper White      #FFFFFF  (cards, sheets, tables, forms)
+ *   Ink Charcoal     #292929  (primary text & primary actions)
+ *   Stone Beige      #D5C9B9  (supporting surfaces & accents)
+ *   Warm Grey        #A7A39A  (secondary chrome & dividers)
+ *   Muted Vermilion  #B64B3C  (meaningful alerts & urgent indicators)
+ *   Amber            #84550E  (approaching deadlines on #F7F0E1)
  *
- * Status colors stay distinct from the theme and are always paired with text:
- *   ok / active  #006644 on #DCFAF0
- *   warn / soon  #8A4B00 on #FFF2CC / #FFF9E6
- *   error        #B3261E on #FCE8EA
- *
- * Glass contract:
- *   Blur ONLY on header, bottom bar, summary cards, and sheets (never stacked,
- *   never on long lists or forms). Provide solid fallbacks for unsupported browsers
- *   and prefers-reduced-transparency.
+ * Zero green brand/action color. Restrained geometry (2px tags, 4px controls, 6px surfaces).
+ * All body/control contrast meets WCAG AA; tabular numerals on prices, dates, and countdowns.
  */
 export const BILLSAFE_TOKENS = {
   colors: {
-    // Core Light Glass palette
-    canvas: '#FFFBEA',
-    glowYellow: '#FFF1A8',
-    glowGreen: '#D5F2B8',
-    primary: '#CDEB8B',
-    primaryHover: '#C1E278',
-    secondary: '#FFF3B8',
-    secondaryHover: '#FCEB99',
-    header: '#EEF7DA',
-    line: '#DDE8C8',
-    controlBorder: '#6E825B',
-    ink: '#233029',
-    inkMuted: '#45544B',
-    inkOnDark: '#FFFFFF',
-
-    // Translucent surfaces
+    // Core Japanese-Swiss palette
+    canvas: '#F4F1EA',
     surface: '#FFFFFF',
-    surfaceGlass: 'rgba(255, 255, 255, 0.55)',
-    surfaceHeaderGlass: 'rgba(238, 247, 218, 0.72)',
-    surfaceBottomGlass: 'rgba(255, 255, 255, 0.68)',
-    surfaceList: 'rgba(255, 255, 255, 0.90)',
-    surfaceMuted: '#F5F7E8',
+    surfaceMuted: '#EDE8DF',
+    stone: '#D5C9B9',
+    warmGrey: '#A7A39A',
+    line: '#DDD5C9',
+    lineStrong: '#A7A39A',
+    controlBorder: '#6F6A62',
+    ink: '#292929',
+    inkHover: '#1C1C1C',
+    inkMuted: '#5B564F',
+    inkOnDark: '#FFFFFF',
+    primary: '#292929',
+    primaryHover: '#1C1C1C',
+    secondary: '#FFFFFF',
+    secondaryHover: '#EDE8DF',
+    header: '#F4F1EA',
 
-    // Status: Active / OK (distinct from theme)
-    statusOkBg: '#DCFAF0',
-    statusOkBorder: '#78B9A0',
-    statusOkText: '#006644',
+    // Meaningful alert accent (Muted Vermilion)
+    vermilion: '#B64B3C',
+    vermilionText: '#963A2E',
+    vermilionSoft: '#F8ECEA',
+    vermilionBorder: '#D7A79F',
 
-    // Status: Warning / Soon / Day-300 Cutoff
-    statusWarnBg: '#FFF2CC',
-    statusWarnRow: '#FFF9E6',
-    statusWarnBorder: '#C49D3D',
-    statusWarnText: '#8A4B00',
+    // Status: Active / Verified (Ink Charcoal on warm stone — zero green)
+    statusOkBg: '#EAE5DC',
+    statusOkBorder: '#B8AE9F',
+    statusOkText: '#292929',
 
-    // Status: Error / Ended (#B3261E per spec)
-    statusErrorBg: '#FCE8EA',
-    statusErrorBorder: '#D98A86',
-    statusErrorText: '#B3261E',
-  },
-  glass: {
-    panelAlpha: 0.55,
-    headerAlpha: 0.72,
-    bottomBarAlpha: 0.68,
-    listAlpha: 0.90,
-    blurPx: 14,
-    saturatePercent: 140,
-    shadowWeb: '0 6px 24px rgba(35, 48, 41, 0.10)',
-    borderColor: '#FFFFFF',
+    // Status: Approaching deadline (Amber)
+    statusWarnBg: '#F7F0E1',
+    statusWarnRow: '#FBF7EE',
+    statusWarnBorder: '#D4B47A',
+    statusWarnText: '#84550E',
+
+    // Status: Urgent / Expired / Error (Muted Vermilion)
+    statusErrorBg: '#F8ECEA',
+    statusErrorBorder: '#D7A79F',
+    statusErrorText: '#963A2E',
+
+    disabledBg: '#E7E2D8',
+    disabledText: '#7A756D',
+    focus: '#292929',
   },
   typography: {
     displayStack:
@@ -83,31 +69,33 @@ export const BILLSAFE_TOKENS = {
       'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
     tabularNumerals: 'tnum',
     scale: {
-      titlePx: 24,
-      eyebrowPx: 11,
-      rowTitlePx: 14.5,
+      titlePx: 28,
+      headingPx: 22,
+      sectionPx: 16,
       bodyPx: 14,
       metaPx: 12,
+      eyebrowPx: 11,
     },
   },
   motion: {
-    pressScale: 0.97,
+    pressScale: 0.985,
     pressDurationMs: 100,
     screenFadeMs: 200,
+    modalDurationMs: 200,
   },
   spacing: {
     unit: 4,
     gutterMobile: 16,
-    maxContentWidthWeb: 720,
+    maxContentWidthWeb: 1120,
     minTouchTargetAndroidDp: 48,
     minTouchTargetWebPx: 44,
   },
   radii: {
-    tagPx: 6,
-    inputPx: 10,
-    buttonPx: 10,
-    cardPx: 14,
-    sheetPx: 16,
+    tagPx: 2,
+    inputPx: 4,
+    buttonPx: 4,
+    cardPx: 6,
+    sheetPx: 6,
   },
 } as const;
 

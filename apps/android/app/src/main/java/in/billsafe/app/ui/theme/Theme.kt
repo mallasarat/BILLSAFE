@@ -19,51 +19,50 @@ import androidx.compose.ui.unit.sp
 import `in`.billsafe.app.R
 
 /**
- * BillSafe Design System — calm, warm, proof-first.
+ * BillSafe Design System — Japanese Minimalism × Swiss International Style
+ * Mirrored 1:1 from packages/core/src/designTokens.ts.
  *
  * Palette:
- *   canvas         #FFFBEA
- *   surface        #FFFFFF
- *   primary        #CDEB8B  (ink #233029 text — 10.4:1 contrast)
- *   secondary      #FFF3B8  (soft yellow; ink #233029 text — 12.3:1 contrast)
- *   ink            #233029
- *   muted          #45544B
+ *   Warm Paper      #F4F1EA  (global canvas)
+ *   Paper White     #FFFFFF  (cards, sheets, forms)
+ *   Ink Charcoal    #292929  (primary text & primary actions)
+ *   Stone Beige     #D5C9B9  (supporting accents & dividers)
+ *   Warm Grey       #A7A39A  (secondary chrome)
+ *   Muted Vermilion #B64B3C  (important alerts & urgent indicators)
+ *   Amber           #84550E  (approaching deadlines on #F7F0E1)
  *
- * Status colors are separate from chrome and ALWAYS paired with an icon + label:
- *   active / ok    #006644 on #DCFAF0
- *   ending soon    #8A4B00 on #FFF2CC
- *   ended / overdue#B3261E on #FCE8EA
- *   needs details  #45544B on #F0F2E9
+ * Zero green brand/action color. Restrained geometric corners (2dp tags, 4dp controls, 6dp cards).
  */
 object BillSafeColors {
-    // Core palette
-    val Canvas = Color(0xFFFFFBEA)
-    val GlowYellow = Color(0xFFFFF1A8)
-    val GlowGreen = Color(0xFFD5F2B8)
-    val Primary = Color(0xFFCDEB8B)
-    val PrimaryHover = Color(0xFFC1E278)
-    val Secondary = Color(0xFFFFF3B8)
-    val Header = Color(0xFFEEF7DA)
-    val LineSoft = Color(0xFFE5E9D6)
-    val ControlBorder = Color(0xFF6E825B)
-    val LineStrong = ControlBorder
-    val Ink = Color(0xFF233029)
-    val InkSoft = Color(0xFF2F3E35)
-    val InkMuted = Color(0xFF45544B)
-    val InkSubtle = Color(0xFF45544B)
+    // Core Japanese-Swiss palette
+    val Canvas = Color(0xFFF4F1EA)
+    val GlowYellow = Canvas
+    val GlowGreen = Canvas
+    val Primary = Color(0xFF292929)
+    val PrimaryHover = Color(0xFF1C1C1C)
+    val Secondary = Color(0xFFEDE8DF)
+    val Stone = Color(0xFFD5C9B9)
+    val WarmGrey = Color(0xFFA7A39A)
+    val Header = Color(0xFFF4F1EA)
+    val LineSoft = Color(0xFFDDD5C9)
+    val ControlBorder = Color(0xFF6F6A62)
+    val LineStrong = WarmGrey
+    val Ink = Color(0xFF292929)
+    val InkSoft = Color(0xFF3A3733)
+    val InkMuted = Color(0xFF5B564F)
+    val InkSubtle = Color(0xFF6F6A62)
     val Line = LineSoft
 
-    // Surfaces (white cards on warm canvas; zero heavy list blur)
+    // Flat paper surfaces (no glassmorphism, no heavy shadows)
     val Surface = Color(0xFFFFFFFF)
     val GlassSurface = Color(0xFFFFFFFF)
-    val HeaderGlass = Color(0xF5FFFBEA)
-    val BottomBarGlass = Color(0xFAFFFFFF)
+    val HeaderGlass = Color(0xFFF4F1EA)
+    val BottomBarGlass = Color(0xFFFFFFFF)
     val ListSurface = Color(0xFFFFFFFF)
-    val SurfaceMuted = Color(0xFFF3F5EA)
+    val SurfaceMuted = Color(0xFFEDE8DF)
 
-    // Shadow tints (soft warm depth)
-    val ShadowAmbient = Color(0x14233029)
-    val ShadowSpot = Color(0x12233029)
+    val ShadowAmbient = Color(0x00000000)
+    val ShadowSpot = Color(0x00000000)
 
     // Header / compatibility tokens
     val HeaderText = Ink
@@ -73,78 +72,79 @@ object BillSafeColors {
     val SecondaryTint = Secondary
 
     val SignalCyan = Ink
-    val SignalBlue = Primary
-    val SignalMint = Color(0xFF006644)
-    val SignalGreenRaw = Color(0xFF006644)
+    val SignalBlue = Ink
+    val SignalMint = Ink
+    val SignalGreenRaw = Ink
 
-    // Status: Active / OK
-    val Emerald = Color(0xFF006644)
-    val EmeraldDeep = Color(0xFF005237)
-    val EmeraldSoft = Color(0xFFDCFAF0)
-    val EmeraldBorder = Color(0xFF8EC5AF)
-    val EmeraldMint = Primary
+    // Status: Active / Verified (Ink Charcoal on warm stone — zero green)
+    val Emerald = Color(0xFF292929)
+    val EmeraldDeep = Color(0xFF1C1C1C)
+    val EmeraldSoft = Color(0xFFEAE5DC)
+    val EmeraldBorder = Color(0xFFB8AE9F)
+    val EmeraldMint = Color(0xFFD5C9B9)
 
     val SignalGreen = Emerald
     val SignalGreenSoft = EmeraldSoft
 
-    // Status: Ended / Overdue
-    val SignalRed = Color(0xFFB3261E)
-    val SignalRedSoft = Color(0xFFFCE8EA)
-    val SignalRedBorder = Color(0xFFDF9B97)
+    // Status: Alerts / Expired / Overdue (Muted Vermilion)
+    val Vermilion = Color(0xFFB64B3C)
+    val SignalRed = Color(0xFF963A2E)
+    val SignalRedSoft = Color(0xFFF8ECEA)
+    val SignalRedBorder = Color(0xFFD7A79F)
 
-    // Status: Ending soon / Attention
-    val WarningText = Color(0xFF8A4B00)
-    val WarningSoft = Color(0xFFFFF2CC)
-    val WarningRow = Color(0xFFFFF9E6)
-    val WarningBorder = Color(0xFFC9A64D)
+    // Status: Approaching deadlines (Amber)
+    val WarningText = Color(0xFF84550E)
+    val WarningSoft = Color(0xFFF7F0E1)
+    val WarningRow = Color(0xFFFBF7EE)
+    val WarningBorder = Color(0xFFD4B47A)
 
     // Status: Needs details / Unknown
     val UnknownText = InkMuted
-    val UnknownSoft = Color(0xFFF0F2E9)
-    val UnknownBorder = Color(0xFFB9C2AE)
+    val UnknownSoft = Color(0xFFEDE8DF)
+    val UnknownBorder = Color(0xFFC5BEB2)
 
     // Overlay / scanner utility colors
-    val ScrimDark = Color(0x52233029)
-    val ScrimStrong = Color(0x99233029)
-    val ScanGlow = Color(0x70CDEB8B)
-    val ScanBeam = Color(0xA0FFF3B8)
-    val DarkChipMuted = Color(0xFFE5EAE0)
+    val ScrimDark = Color(0x52292929)
+    val ScrimStrong = Color(0x99292929)
+    val ScanGlow = Color(0x66B64B3C)
+    val ScanBeam = Color(0x99D5C9B9)
+    val DarkChipMuted = Color(0xFFE5DFD5)
 
-    // Legacy compatibility aliases (kept until Stage 2 & 3 migrate remaining screens)
-    val PopLime = Primary
-    val PopLimeSoft = Header
+    // Compatibility aliases mapped strictly to Japanese-Swiss palette
+    val PopLime = Secondary
+    val PopLimeSoft = SurfaceMuted
     val PopButter = Secondary
     val PopButterSoft = WarningRow
-    val PopCoral = SignalRed
+    val PopCoral = Vermilion
     val PopCoralSoft = SignalRedSoft
     val PopViolet = Secondary
     val PopVioletSoft = SurfaceMuted
-    val PopMint = Primary
+    val PopMint = Secondary
     val PopMintSoft = EmeraldSoft
-    val PopSky = Header
+    val PopSky = SurfaceMuted
     val PopSkySoft = SurfaceMuted
     val PopOrange = WarningText
 
-    val Brand50 = Header
-    val Brand100 = LineSoft
-    val Brand200 = Primary
+    val Brand50 = Canvas
+    val Brand100 = SurfaceMuted
+    val Brand200 = Stone
     val Brand500 = ControlBorder
     val Brand600 = Ink
     val Brand700 = Ink
-    val Brand800 = Header
+    val Brand800 = SurfaceMuted
     val Brand900 = Ink
-    val Mint = Emerald
+    val Mint = Ink
     val MintSoft = EmeraldSoft
 
     val TintMint = EmeraldSoft
-    val TintLime = Header
+    val TintLime = SurfaceMuted
     val TintCream = WarningRow
-    val TintViolet = Secondary
+    val TintViolet = SurfaceMuted
     val TintCoral = SignalRedSoft
 
     val EmeraldBg = EmeraldSoft
     val EmeraldBorderLegacy = EmeraldBorder
-    val EmeraldText = Emerald
+    val EmeraldText = Ink
 
     val AmberBg = WarningSoft
     val AmberBorder = WarningBorder
@@ -155,7 +155,7 @@ object BillSafeColors {
     val OrangeText = WarningText
 
     val VioletBg = Secondary
-    val VioletBorder = ControlBorder
+    val VioletBorder = LineSoft
     val VioletText = Ink
 
     val RoseBg = SignalRedSoft
@@ -167,7 +167,7 @@ object BillSafeColors {
     val SlateText = UnknownText
 
     val DarkBorder = LineSoft
-    val DarkSubtleFill = Header
+    val DarkSubtleFill = SurfaceMuted
 }
 
 /** Strict 8dp spacing grid. */
@@ -179,19 +179,20 @@ object BillSafeSpacing {
     val xl = 32.dp
 }
 
-/** Unified corner radii (20dp card radius per spec). */
+/** Restrained Swiss geometric radii (2dp tags, 4dp controls, 6dp cards). */
 object BillSafeRadius {
-    val Card = 20.dp
-    val Control = 14.dp
-    val Thumb = 12.dp
-    val Pill = 999.dp
+    val Tag = 2.dp
+    val Control = 4.dp
+    val Card = 6.dp
+    val Thumb = 4.dp
+    val Pill = 2.dp
 }
 
-/** Unified motion durations (respect system reduced-motion setting). */
+/** Unified calm motion durations (respect system reduced-motion setting). */
 object BillSafeMotion {
     const val PRESS_MS = 100
-    const val SCREEN_MS = 220
-    const val CONFIRM_MS = 320
+    const val SCREEN_MS = 200
+    const val CONFIRM_MS = 240
 }
 
 /**
@@ -228,14 +229,14 @@ val NotoSansFontFamily = FontFamily(
 
 private val BillSafeColorScheme = lightColorScheme(
     primary = BillSafeColors.Primary,
-    onPrimary = BillSafeColors.Ink,
-    primaryContainer = BillSafeColors.Header,
+    onPrimary = Color.White,
+    primaryContainer = BillSafeColors.SurfaceMuted,
     onPrimaryContainer = BillSafeColors.Ink,
     secondary = BillSafeColors.Secondary,
     onSecondary = BillSafeColors.Ink,
     secondaryContainer = BillSafeColors.EmeraldSoft,
-    onSecondaryContainer = BillSafeColors.Emerald,
-    tertiary = BillSafeColors.Header,
+    onSecondaryContainer = BillSafeColors.Ink,
+    tertiary = BillSafeColors.Stone,
     onTertiary = BillSafeColors.Ink,
     tertiaryContainer = BillSafeColors.WarningSoft,
     onTertiaryContainer = BillSafeColors.WarningText,
@@ -247,23 +248,23 @@ private val BillSafeColorScheme = lightColorScheme(
     onSurfaceVariant = BillSafeColors.InkMuted,
     outline = BillSafeColors.ControlBorder,
     outlineVariant = BillSafeColors.LineSoft,
-    error = BillSafeColors.SignalRed,
+    error = BillSafeColors.Vermilion,
     onError = Color.White,
     errorContainer = BillSafeColors.SignalRedSoft,
     onErrorContainer = BillSafeColors.SignalRed
 )
 
 private val BillSafeShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(4.dp),
+    medium = RoundedCornerShape(4.dp),
+    large = RoundedCornerShape(6.dp),
+    extraLarge = RoundedCornerShape(6.dp)
 )
 
 /**
- * Exact 28 / 22 / 16 / 14 / 12 type scale:
- * - Space Grotesk for headings and amounts (tabular numerals)
+ * Swiss typographic scale:
+ * - Space Grotesk for display headings and amounts (tabular numerals)
  * - Noto Sans for body, labels, controls, and Indic script fallback
  */
 private val BillSafeTypography = Typography(
@@ -272,7 +273,7 @@ private val BillSafeTypography = Typography(
         fontSize = 28.sp,
         lineHeight = 34.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = (-0.6).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
@@ -280,14 +281,14 @@ private val BillSafeTypography = Typography(
         fontSize = 28.sp,
         lineHeight = 34.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.5).sp,
+        letterSpacing = (-0.6).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineMedium = TextStyle(
         fontFamily = SpaceGroteskFontFamily,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.3).sp,
         fontFeatureSettings = "tnum"
     ),
@@ -295,14 +296,14 @@ private val BillSafeTypography = Typography(
         fontFamily = SpaceGroteskFontFamily,
         fontSize = 16.sp,
         lineHeight = 22.sp,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.SemiBold,
         letterSpacing = (-0.1).sp,
         fontFeatureSettings = "tnum"
     ),
     titleMedium = TextStyle(
         fontFamily = NotoSansFontFamily,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.sp
     ),
@@ -315,8 +316,8 @@ private val BillSafeTypography = Typography(
     ),
     bodyLarge = TextStyle(
         fontFamily = NotoSansFontFamily,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
+        fontSize = 15.sp,
+        lineHeight = 23.sp,
         fontWeight = FontWeight.Normal,
         letterSpacing = 0.sp
     ),
@@ -330,7 +331,7 @@ private val BillSafeTypography = Typography(
     bodySmall = TextStyle(
         fontFamily = NotoSansFontFamily,
         fontSize = 12.sp,
-        lineHeight = 16.sp,
+        lineHeight = 17.sp,
         fontWeight = FontWeight.Normal,
         letterSpacing = 0.sp
     ),
@@ -339,21 +340,21 @@ private val BillSafeTypography = Typography(
         fontSize = 14.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.sp
+        letterSpacing = 0.1.sp
     ),
     labelMedium = TextStyle(
         fontFamily = NotoSansFontFamily,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.2.sp
+        letterSpacing = 0.5.sp
     ),
     labelSmall = TextStyle(
         fontFamily = NotoSansFontFamily,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.1.sp
+        letterSpacing = 0.3.sp
     )
 )
 

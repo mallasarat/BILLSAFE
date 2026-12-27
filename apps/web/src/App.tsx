@@ -48,12 +48,14 @@ function AppLockGate({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="mx-auto my-20 max-w-sm rounded-3xl border border-line bg-white p-6 shadow-sm space-y-4">
-      <div className="flex items-center gap-2 text-ink">
-        <Lock className="h-5 w-5" />
-        <h1 className="font-display text-lg font-extrabold">BillSafe is locked</h1>
+    <div className="mx-auto my-20 max-w-sm rounded-[6px] border border-ink bg-surface p-7 space-y-4">
+      <div className="flex items-center gap-2.5 text-ink">
+        <Lock className="h-4 w-4 shrink-0" />
+        <h1 className="font-display text-lg font-bold">BillSafe is locked</h1>
       </div>
-      <p className="text-xs text-ink-muted">Enter your local PIN to open your household vault.</p>
+      <p className="text-xs text-ink-muted leading-relaxed">
+        Enter your local PIN to open your household vault.
+      </p>
       <form onSubmit={(e) => void handleUnlock(e)} className="space-y-3">
         <input
           type="password"
@@ -62,9 +64,9 @@ function AppLockGate({ children }: { children: React.ReactNode }) {
           value={pin}
           onChange={(e) => setPin(e.target.value)}
           placeholder="4–8 digit PIN"
-          className="bs-input"
+          className="bs-input tabular-nums"
         />
-        {error && <p className="text-xs font-semibold text-status-error-text">{error}</p>}
+        {error && <p className="text-xs font-medium text-vermilion-text">{error}</p>}
         <button type="submit" className="bs-btn-primary w-full">Unlock</button>
       </form>
     </div>
@@ -90,20 +92,21 @@ function ProtectedApp({ children }: { children: React.ReactNode }) {
       <AppLayout>
         <div
           role="alert"
-          className="mx-auto my-12 max-w-lg rounded-3xl border border-rose-200 bg-white p-6 shadow-sm space-y-4"
+          className="mx-auto my-12 max-w-lg rounded-[6px] border border-vermilion-border bg-surface p-7 space-y-4"
         >
-          <div className="space-y-1">
-            <h1 className="font-display text-xl font-extrabold text-ink">
+          <div className="space-y-1.5">
+            <p className="bs-eyebrow text-vermilion-text">Sync error</p>
+            <h1 className="font-display text-xl font-bold text-ink">
               Could not load your vault
             </h1>
             <p className="text-sm leading-relaxed text-ink-muted">{vaultLoadError}</p>
           </div>
           <div className="flex flex-wrap gap-2.5">
             <button type="button" onClick={() => void refreshData()} className="bs-btn-primary">
-              Retry Loading
+              Retry loading
             </button>
             <button type="button" onClick={() => void signOut()} className="bs-btn-secondary">
-              Sign Out
+              Sign out
             </button>
           </div>
         </div>

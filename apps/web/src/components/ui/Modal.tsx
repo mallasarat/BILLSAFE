@@ -36,30 +36,25 @@ export function Modal({
           aria-modal="true"
           aria-labelledby="bs-modal-title"
         >
-          {/* Backdrop */}
           <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.16 }}
             onClick={onClose}
             className="absolute inset-0 bg-ink/45"
           />
 
-          {/* Mobile bottom-sheet -> Desktop centered modal */}
           <m.div
-            initial={{ opacity: 0, y: 28, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.98 }}
-            transition={{ duration: 0.24, ease: BS_EASE }}
-            className="relative z-10 w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bs-glass p-5 sm:p-6 pb-safe"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={{ duration: 0.2, ease: BS_EASE }}
+            className="relative z-10 w-full sm:max-w-md rounded-t-[6px] sm:rounded-[6px] border border-ink bg-surface p-6 pb-safe"
           >
-            {/* Mobile drag handle indicator */}
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line sm:hidden" aria-hidden="true" />
-
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
               <div>
-                <h2 id="bs-modal-title" className="font-display text-lg font-bold text-ink">
+                <h2 id="bs-modal-title" className="font-display text-lg font-semibold text-ink">
                   {title}
                 </h2>
                 {description && (
@@ -70,7 +65,7 @@ export function Modal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close dialog"
-                className="rounded-xl p-1.5 text-ink-muted hover:bg-canvas hover:text-ink transition-colors"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border border-transparent text-ink-muted hover:border-line hover:text-ink transition-colors"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -79,7 +74,7 @@ export function Modal({
             {children && <div className="mt-4">{children}</div>}
 
             {footer && (
-              <div className="mt-5 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                 {footer}
               </div>
             )}
@@ -126,11 +121,7 @@ export function ConfirmModal({
               onConfirm();
               onClose();
             }}
-            className={
-              destructive
-                ? 'inline-flex items-center justify-center gap-2 rounded-[0.625rem] border border-status-error-text bg-status-error-text px-4 py-2.5 text-sm font-bold text-white transition duration-100 active:scale-[0.97] hover:opacity-95 min-h-[44px]'
-                : 'bs-btn-primary'
-            }
+            className={destructive ? 'bs-btn-danger' : 'bs-btn-primary'}
           >
             {confirmLabel}
           </button>

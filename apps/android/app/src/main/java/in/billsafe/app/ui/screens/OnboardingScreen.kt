@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import `in`.billsafe.app.ui.theme.BillSafeRadius
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Description
@@ -91,15 +93,7 @@ fun OnboardingScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        BillSafeColors.GlowYellow.copy(alpha = 0.40f),
-                        BillSafeColors.Canvas,
-                        BillSafeColors.GlowGreen.copy(alpha = 0.30f)
-                    )
-                )
-            )
+            .background(BillSafeColors.Canvas)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -132,20 +126,16 @@ fun OnboardingScreen(
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(116.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(BillSafeColors.Secondary, BillSafeColors.Header)
-                                )
-                            ),
+                            .size(104.dp)
+                            .background(BillSafeColors.SurfaceMuted, RoundedCornerShape(BillSafeRadius.Card))
+                            .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(BillSafeRadius.Card)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = page.icon,
                             contentDescription = null,
                             tint = BillSafeColors.Ink,
-                            modifier = Modifier.size(48.dp)
+                            modifier = Modifier.size(40.dp)
                         )
                     }
                 }
@@ -184,9 +174,8 @@ fun OnboardingScreen(
                     )
                     Box(
                         modifier = Modifier
-                            .height(8.dp)
-                            .width(if (active) 24.dp else 8.dp)
-                            .clip(CircleShape)
+                            .height(3.dp)
+                            .width(if (active) 28.dp else 10.dp)
                             .background(color)
                     )
                 }
@@ -203,8 +192,8 @@ fun OnboardingScreen(
                         }
                     }
                 },
-                containerColor = BillSafeColors.Primary,
-                contentColor = BillSafeColors.Ink,
+                containerColor = BillSafeColors.Ink,
+                contentColor = Color.White,
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 15.dp)
             ) {

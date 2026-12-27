@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Scale, Sparkles } from 'lucide-react';
+import { Download, Scale } from 'lucide-react';
 import {
   ESCALATION_LADDER,
   calculateCpaJurisdiction,
@@ -72,99 +72,72 @@ export function ClaimsPage() {
   };
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-ink">
-          Claims &amp; Escalation
+    <div className="space-y-8">
+      <div className="border-b border-ink pb-5">
+        <p className="bs-eyebrow">Escalation &amp; Consumer Rights</p>
+        <h1 className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
+          Claims &amp; complaints
         </h1>
-        <p className="mt-0.5 text-sm text-ink-muted">
-          Move disputes from Seller → Brand → NCH 1915 → e-Jagriti with zero guesswork.
+        <p className="mt-1 text-sm text-ink-muted">
+          Track disputes from Seller → Brand → NCH 1915 → e-Jagriti with clear timestamps.
         </p>
       </div>
 
-      {/* Soft Violet Claim Rescue Pro Card */}
-      <StaggerItem index={0}>
-        <div className="rounded-2xl border border-control-border bg-secondary p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-ink text-primary">
-              <Sparkles className="h-5 w-5" />
-            </span>
-            <div>
-              <h2 className="font-display text-sm font-extrabold text-ink">
-                Claim Rescue Pro{' '}
-                <span className="font-sans text-xs font-bold text-ink-muted">
-                  · ₹299 one-time UPI
-                </span>
-              </h2>
-              <p className="mt-0.5 text-xs text-ink-muted leading-relaxed">
-                Free users get the Complaint Notice PDF below. Pro adds an e-Jagriti Filing Bundle:
-                List of Dates, paginated Annexures &amp; follow-up scripts.
-              </p>
-            </div>
-          </div>
-          <span className="self-start sm:self-center rounded-full border border-pop-violet/30 bg-white px-3 py-1 text-[11px] font-bold text-pop-violet whitespace-nowrap">
-            Coming in v1.1
-          </span>
-        </div>
-      </StaggerItem>
-
       {claims.length === 0 ? (
-        <div className="bento-card border-dashed p-10 text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-tint-violet text-pop-violet">
-            <Scale className="h-6 w-6" />
-          </span>
-          <p className="mt-3 font-display text-base font-extrabold text-ink">No active claims</p>
-          <p className="mt-1 text-xs text-ink-muted">
-            Open any asset inside Vault and tap “Start / Escalate Claim”.
+        <div className="rounded-[6px] border border-dashed border-line-strong bg-surface p-10 text-center">
+          <Scale className="mx-auto h-7 w-7 text-ink-muted" strokeWidth={1.5} />
+          <p className="mt-3 font-display text-base font-semibold text-ink">No active claims</p>
+          <p className="mt-1 text-xs text-ink-muted max-w-sm mx-auto leading-relaxed">
+            Open any item in your vault or use Something Broke to draft a notice and begin tracking.
           </p>
-          <Link to="/app/vault" className="mt-4 bs-btn-secondary !text-xs !py-2">
-            Open Vault
-          </Link>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+            <Link to="/app/something-broke" className="bs-btn-primary !text-xs">
+              Something broke
+            </Link>
+            <Link to="/app/vault" className="bs-btn-secondary !text-xs">
+              Open vault
+            </Link>
+          </div>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {claims.map((claim, idx) => {
             const asset = assets.find((a) => a.id === claim.asset_id);
             const jurisdiction = calculateCpaJurisdiction(asset?.amount_paise ?? 0);
             const pdfStatus = pdfStatusById[claim.id] ?? 'idle';
 
             return (
-              <StaggerItem key={claim.id} index={idx + 1}>
-                <div className="bento-card p-5 sm:p-6 space-y-4">
+              <StaggerItem key={claim.id} index={idx}>
+                <div className="bento-card p-6 space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="font-display text-lg font-extrabold text-ink">
-                        {asset?.name ?? 'Household Asset'}
+                      <h3 className="font-display text-lg font-semibold text-ink">
+                        {asset?.name ?? 'Household Item'}
                       </h3>
-                      <p className="mt-0.5 text-xs font-medium text-ink-muted tabular-nums">
+                      <p className="mt-1 font-mono text-xs text-ink-muted tabular-nums">
                         {asset ? formatInrFromPaise(asset.amount_paise) : '—'} · Ticket:{' '}
-                        {claim.prior_ticket_id ?? 'None yet'} ·{' '}
-                        <span className="font-bold text-pop-violet">
-                          {jurisdiction.level.toUpperCase()} fee: {jurisdiction.filingFeeLabel}
-                        </span>
+                        {claim.prior_ticket_id ?? 'None yet'} · {jurisdiction.level.toUpperCase()} fee:{' '}
+                        {jurisdiction.filingFeeLabel}
                       </p>
                     </div>
                     <MorphButton
                       status={pdfStatus}
                       idleLabel="Notice PDF"
                       loadingLabel="Building…"
-                      successLabel="PDF Ready!"
+                      successLabel="Ready"
                       idleIcon={<Download className="h-3.5 w-3.5" />}
                       onClick={() => handleDownloadPdf(claim.id)}
-                      className="bs-btn-dark !text-xs !py-2 !px-3.5 !rounded-2xl shrink-0"
+                      className="bs-btn-primary !text-xs !py-2 !px-3.5 shrink-0"
                     />
                   </div>
 
                   <p className="text-sm text-ink leading-relaxed">{claim.defect_summary}</p>
 
-                  {/* Silky Sliding Escalation Stage Stepper */}
-                  <div className="overflow-x-auto no-scrollbar -mx-1 px-1">
+                  <div className="overflow-x-auto no-scrollbar">
                     <SlidingPillGroup
                       items={STAGE_ITEMS}
                       value={claim.stage}
                       size="xs"
-                      pillClassName="bg-brand-700 shadow-xs"
-                      className="bg-canvas w-full sm:w-auto"
                       ariaLabel="Claim escalation stage"
                       onChange={(stage) => {
                         void updateClaimStage(claim.id, stage)
@@ -182,14 +155,12 @@ export function ClaimsPage() {
                   </div>
 
                   {claim.timeline_json.length > 0 && (
-                    <div className="border-t border-line pt-3.5">
-                      <div className="text-[10px] font-bold uppercase tracking-widest text-ink-subtle mb-2">
-                        Timeline
-                      </div>
-                      <ul className="space-y-1.5 text-xs">
+                    <div className="border-t border-line pt-4">
+                      <div className="bs-eyebrow mb-2.5">Timeline</div>
+                      <ul className="space-y-2 text-xs">
                         {claim.timeline_json.map((ev, i) => (
-                          <li key={`${ev.date}-${i}`} className="flex gap-2.5">
-                            <span className="font-mono font-semibold text-ink-subtle shrink-0 tabular-nums">
+                          <li key={`${ev.date}-${i}`} className="flex gap-3">
+                            <span className="font-mono text-ink-muted shrink-0 tabular-nums w-24">
                               {formatDisplayDate(ev.date)}
                             </span>
                             <span className="text-ink">{ev.note}</span>
@@ -205,23 +176,23 @@ export function ClaimsPage() {
         </div>
       )}
 
-      {/* Ladder Reference */}
-      <div className="bento-card p-5 sm:p-6">
-        <h2 className="font-display text-sm font-extrabold text-ink">
-          4-Step Consumer Escalation Ladder (India)
-        </h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 4-Step Escalation Ladder */}
+      <section className="rounded-[6px] border border-line bg-surface p-6">
+        <div className="border-b border-line pb-3">
+          <h2 className="bs-eyebrow">Consumer escalation ladder (India · CPA 2019)</h2>
+        </div>
+        <div className="mt-4 grid gap-px bg-line border border-line sm:grid-cols-2 lg:grid-cols-4">
           {ESCALATION_LADDER.map((s) => (
-            <div key={s.step} className="rounded-2xl bg-canvas p-4 border border-line/80">
-              <div className="inline-flex rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-800">
-                Step {s.step}
+            <div key={s.step} className="bg-surface p-4">
+              <div className="font-mono text-[11px] font-semibold text-vermilion-text tabular-nums">
+                0{s.step}
               </div>
-              <div className="mt-2 font-display text-sm font-extrabold text-ink">{s.title}</div>
-              <p className="mt-1 text-xs text-ink-muted">{s.channel}</p>
+              <div className="mt-2 font-display text-sm font-semibold text-ink">{s.title}</div>
+              <p className="mt-1 text-xs text-ink-muted leading-relaxed">{s.channel}</p>
             </div>
           ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

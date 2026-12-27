@@ -26,9 +26,9 @@ export function TopProgressBar({ active = false }: { active?: boolean }) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
-            className="h-full w-full bg-brand-100/40"
+            className="h-full w-full bg-line"
           >
-            <div className="animate-bs-progress h-full w-full bg-gradient-to-r from-brand-600 via-mint to-brand-500" />
+            <div className="animate-bs-progress h-full w-full bg-ink" />
           </m.div>
         )}
       </AnimatePresence>

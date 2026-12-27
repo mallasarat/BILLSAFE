@@ -1,5 +1,5 @@
 function Bone({ className = '' }: { className?: string }) {
-  return <div className={`skeleton-shimmer rounded-xl ${className}`} aria-hidden="true" />;
+  return <div className={`skeleton-shimmer rounded-[4px] ${className}`} aria-hidden="true" />;
 }
 
 export function HomeSkeleton() {
@@ -13,8 +13,8 @@ export function HomeSkeleton() {
         <Bone className="h-10 w-28 rounded-2xl" />
       </div>
 
-      {/* Hero dark-surface placeholder */}
-      <div className="rounded-3xl bg-ink/10 p-6">
+      {/* Hero placeholder */}
+      <div className="rounded-[6px] border border-line bg-surface p-6">
         <Bone className="h-3 w-36" />
         <Bone className="mt-3 h-7 w-64" />
         <Bone className="mt-3 h-4 w-80 max-w-full" />
