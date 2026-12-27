@@ -31,10 +31,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Card
@@ -671,7 +671,7 @@ fun WarrantyBadge(status: WarrantyStatus, label: String, modifier: Modifier = Mo
             BillSafeColors.UnknownSoft,
             BillSafeColors.UnknownBorder,
             BillSafeColors.UnknownText,
-            Icons.Rounded.HelpOutline
+            Icons.AutoMirrored.Rounded.HelpOutline
         )
     }
     PillBadge(

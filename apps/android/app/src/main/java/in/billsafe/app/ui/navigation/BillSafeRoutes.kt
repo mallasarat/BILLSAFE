@@ -1,8 +1,8 @@
 package `in`.billsafe.app.ui.navigation
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Assignment
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
@@ -48,6 +48,6 @@ val BOTTOM_NAV_ITEMS = listOf(
     BottomNavItem(BillSafeRoutes.HOME, "Home", Icons.Rounded.Home),
     BottomNavItem(BillSafeRoutes.VAULT, "Vault", Icons.Rounded.Folder),
     BottomNavItem(BillSafeRoutes.ADD, "Add", Icons.Rounded.Add),
-    BottomNavItem(BillSafeRoutes.CLAIMS, "Claims", Icons.Rounded.Assignment),
+    BottomNavItem(BillSafeRoutes.CLAIMS, "Claims", Icons.AutoMirrored.Rounded.Assignment),
     BottomNavItem(BillSafeRoutes.SETTINGS, "Settings", Icons.Rounded.Settings)
 )

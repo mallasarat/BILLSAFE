@@ -402,21 +402,31 @@ private fun BillSafeRootApp(
                             sharedPayload = sharedPayload,
                             capturedUri = capturedUri,
                             geminiApiKey = cloudConfig.geminiApiKey,
+                            remindersEnabled = state.profile.localPushReminders,
                             onConsumeCapturedUri = { viewModel.consumeCapturedUri() },
                             onOpenCameraScan = { navController.navigate(BillSafeRoutes.CAMERA_SCAN) },
                             onConsumeShare = { viewModel.consumeIncomingShare() },
                             onNotify = viewModel::showMessage,
                             onCheckDuplicate = viewModel::findDuplicateMatch,
-                            onSave = { name, brand, category, seller, invNo, gstin, pDate, amountPaise, wMonths, serial, notes, source, uri, rot, presetIds ->
+                            onEnableNotifications = {
+                                onRequestNotificationPermission()
+                                viewModel.toggleLocalPushReminders(true)
+                            },
+                            onOpenSavedAsset = { assetId ->
+                                navController.navigate(BillSafeRoutes.assetDetail(assetId)) {
+                                    popUpTo(BillSafeRoutes.VAULT)
+                                }
+                            },
+                            onUndoSavedAsset = { assetId, onUndone ->
+                                viewModel.deleteAsset(assetId) { onUndone() }
+                            },
+                            onSave = { name, brand, category, seller, invNo, gstin, pDate, amountPaise, wMonths, serial, notes, source, uri, rot, presetIds, onSavedId ->
                                 val presets = presetIds.mapNotNull { pid -> MaintenancePresets.ALL.firstOrNull { it.id == pid } }
                                 viewModel.addAsset(
                                     name, brand, category, seller, invNo, gstin, pDate, amountPaise,
                                     wMonths, serial, notes, source, uri, rot, presets
                                 ) { assetId ->
-                                    // Notification permission is requested ONLY when the user explicitly turns on a reminder.
-                                    navController.navigate(BillSafeRoutes.assetDetail(assetId)) {
-                                        popUpTo(BillSafeRoutes.VAULT)
-                                    }
+                                    onSavedId(assetId)
                                 }
                             }
                         )
@@ -449,7 +459,7 @@ private fun BillSafeRootApp(
                             onBack = { navController.popBackStack() },
                             onNotify = viewModel::showMessage,
                             onCheckDuplicate = viewModel::findDuplicateMatch,
-                            onSave = { name, brand, category, seller, invNo, gstin, pDate, amountPaise, wMonths, serial, notes, _, uri, rot, _ ->
+                            onSave = { name, brand, category, seller, invNo, gstin, pDate, amountPaise, wMonths, serial, notes, _, uri, rot, _, onSavedId ->
                                 viewModel.updateAsset(
                                     assetId = assetId,
                                     name = name,
@@ -466,6 +476,7 @@ private fun BillSafeRootApp(
                                     newAttachmentUri = uri,
                                     rotationDegrees = rot
                                 ) {
+                                    onSavedId(assetId)
                                     navController.popBackStack()
                                 }
                             }
@@ -524,6 +535,11 @@ private fun BillSafeRootApp(
                             onBack = { navController.popBackStack() },
                             onEdit = { id -> navController.navigate(BillSafeRoutes.editAsset(id)) },
                             onShowProof = { id -> navController.navigate(BillSafeRoutes.showProof(id)) },
+                            onSomethingBroke = { id -> navController.navigate(BillSafeRoutes.somethingBroke(id)) },
+                            onEnableNotifications = {
+                                onRequestNotificationPermission()
+                                viewModel.toggleLocalPushReminders(true)
+                            },
                             onDelete = { id -> viewModel.deleteAsset(id) { navController.popBackStack() } },
                             onDeleteAttachment = viewModel::deleteAttachment,
                             onToggleLifecycle = viewModel::toggleLifecycleDone,

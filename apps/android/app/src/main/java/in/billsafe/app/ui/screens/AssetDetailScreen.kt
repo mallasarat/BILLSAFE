@@ -1,6 +1,7 @@
 package `in`.billsafe.app.ui.screens
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,25 +22,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,29 +70,37 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import `in`.billsafe.app.core.BrandGuides
-import `in`.billsafe.app.core.ClaimReadinessEngine
 import `in`.billsafe.app.core.DateUtilsIst
+import `in`.billsafe.app.core.LifecycleKind
 import `in`.billsafe.app.core.LifespanEngine
 import `in`.billsafe.app.core.MoneyFormat
 import `in`.billsafe.app.core.RepairVerdict
 import `in`.billsafe.app.core.VaultState
 import `in`.billsafe.app.core.WarrantyStatus
-import `in`.billsafe.app.ui.components.AnimatedLifespanBar
-import `in`.billsafe.app.ui.components.ReadinessBadge
+import `in`.billsafe.app.ui.components.BillThumbnail
+import `in`.billsafe.app.ui.components.DarkHeroCard
+import `in`.billsafe.app.ui.components.PillBadge
+import `in`.billsafe.app.ui.components.PopButton
 import `in`.billsafe.app.ui.components.SectionCard
-import `in`.billsafe.app.ui.components.SignalHeaderCard
-import `in`.billsafe.app.ui.components.TintedIconBadge
 import `in`.billsafe.app.ui.components.WarrantyBadge
 import `in`.billsafe.app.ui.theme.BillSafeColors
+import `in`.billsafe.app.ui.theme.BillSafeRadius
+import `in`.billsafe.app.ui.theme.BillSafeSpacing
 import java.io.File
 import kotlin.math.roundToLong
 
+/**
+ * Calm, proof-first Item screen.
+ * Hierarchy: Status -> Proof -> Warranty timeline -> One main action -> Details -> Folded extras.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AssetDetailScreen(
@@ -92,6 +109,8 @@ fun AssetDetailScreen(
     onBack: () -> Unit,
     onEdit: (String) -> Unit,
     onShowProof: (String) -> Unit = {},
+    onSomethingBroke: (String) -> Unit = onShowProof,
+    onEnableNotifications: () -> Unit = {},
     onDelete: (String) -> Unit,
     onDeleteAttachment: (String) -> Unit,
     onToggleLifecycle: (String) -> Unit,
@@ -108,8 +127,10 @@ fun AssetDetailScreen(
     }
     var repairQuoteRs by remember(asset?.id) { mutableStateOf(defaultRepairQuote) }
     var repeatFailure by remember { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var previewImagePath by remember { mutableStateOf<String?>(null) }
+
     var showReturnDialog by remember { mutableStateOf(false) }
     var returnDateInput by remember { mutableStateOf("") }
     var showComplaintDialog by remember { mutableStateOf(false) }
@@ -119,17 +140,20 @@ fun AssetDetailScreen(
     var complaintNotesInput by remember { mutableStateOf("") }
     var defectInput by remember { mutableStateOf("") }
 
+    var showComplaintsSection by remember { mutableStateOf(false) }
+    var showRepairSection by remember { mutableStateOf(false) }
+
     if (showReturnDialog && asset != null) {
         AlertDialog(
             onDismissRequest = { showReturnDialog = false },
             containerColor = Color.White,
-            shape = RoundedCornerShape(12.dp),
-            title = { Text("Add return window date", style = MaterialTheme.typography.titleLarge) },
+            shape = RoundedCornerShape(BillSafeRadius.Card),
+            title = { Text("Add return date", style = MaterialTheme.typography.headlineMedium, color = BillSafeColors.Ink) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Enter the exact return-by date from your seller (DD-MM-YYYY or YYYY-MM-DD). Sellers' terms differ, so BillSafe never guesses this.",
-                        style = MaterialTheme.typography.bodySmall,
+                        "Enter the exact return-by date from the seller (DD-MM-YYYY or YYYY-MM-DD). Sellers have different rules, so BillSafe never guesses this.",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = BillSafeColors.InkMuted
                     )
                     OutlinedTextField(
@@ -138,6 +162,7 @@ fun AssetDetailScreen(
                         label = { Text("Return-by date") },
                         placeholder = { Text("DD-MM-YYYY") },
                         singleLine = true,
+                        shape = RoundedCornerShape(BillSafeRadius.Control),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -149,11 +174,15 @@ fun AssetDetailScreen(
                         onAddReturnWindow(asset.id, asset.name, returnDateInput)
                         returnDateInput = ""
                         showReturnDialog = false
-                    }
-                ) { Text("Save", color = BillSafeColors.Emerald, fontWeight = FontWeight.Bold) }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Save date", color = BillSafeColors.Emerald, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showReturnDialog = false }) { Text("Cancel", color = BillSafeColors.Ink) }
+                TextButton(
+                    onClick = { showReturnDialog = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Cancel", color = BillSafeColors.Ink) }
             }
         )
     }
@@ -162,8 +191,8 @@ fun AssetDetailScreen(
         AlertDialog(
             onDismissRequest = { showComplaintDialog = false },
             containerColor = Color.White,
-            shape = RoundedCornerShape(12.dp),
-            title = { Text("Log complaint & reply date", style = MaterialTheme.typography.titleLarge) },
+            shape = RoundedCornerShape(BillSafeRadius.Card),
+            title = { Text("Log a complaint", style = MaterialTheme.typography.headlineMedium, color = BillSafeColors.Ink) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -171,28 +200,33 @@ fun AssetDetailScreen(
                         onValueChange = { ticketInput = it },
                         label = { Text("Ticket number") },
                         singleLine = true,
+                        shape = RoundedCornerShape(BillSafeRadius.Control),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = contactDateInput,
                         onValueChange = { contactDateInput = it },
-                        label = { Text("Contact date (DD-MM-YYYY)") },
+                        label = { Text("Date you contacted them") },
+                        placeholder = { Text("DD-MM-YYYY") },
                         singleLine = true,
+                        shape = RoundedCornerShape(BillSafeRadius.Control),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = replyDueInput,
                         onValueChange = { replyDueInput = it },
-                        label = { Text("Promised reply date (DD-MM-YYYY)") },
+                        label = { Text("Promised reply date") },
                         placeholder = { Text("Leave blank if none given") },
                         singleLine = true,
+                        shape = RoundedCornerShape(BillSafeRadius.Control),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = defectInput,
                         onValueChange = { defectInput = it },
-                        label = { Text("Issue summary") },
+                        label = { Text("What went wrong?") },
                         singleLine = true,
+                        shape = RoundedCornerShape(BillSafeRadius.Control),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -200,6 +234,7 @@ fun AssetDetailScreen(
                         onValueChange = { complaintNotesInput = it },
                         label = { Text("Notes") },
                         minLines = 2,
+                        shape = RoundedCornerShape(BillSafeRadius.Control),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -209,11 +244,15 @@ fun AssetDetailScreen(
                     onClick = {
                         onSaveComplaint(asset.id, ticketInput, contactDateInput, replyDueInput, complaintNotesInput, defectInput)
                         showComplaintDialog = false
-                    }
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                 ) { Text("Save complaint", color = BillSafeColors.Emerald, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showComplaintDialog = false }) { Text("Cancel", color = BillSafeColors.Ink) }
+                TextButton(
+                    onClick = { showComplaintDialog = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Cancel", color = BillSafeColors.Ink) }
             }
         )
     }
@@ -226,7 +265,7 @@ fun AssetDetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(BillSafeRadius.Card))
                     .background(BillSafeColors.Ink)
                     .padding(12.dp)
             ) {
@@ -238,11 +277,12 @@ fun AssetDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 520.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(BillSafeRadius.Thumb))
                     )
                 } else {
                     Text(
-                        "Could not preview this image.",
+                        "We couldn't open this photo.",
+                        style = MaterialTheme.typography.bodyMedium,
                         color = Color.White,
                         modifier = Modifier.padding(24.dp)
                     )
@@ -251,10 +291,11 @@ fun AssetDetailScreen(
                     onClick = { previewImagePath = null },
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .clip(RoundedCornerShape(12.dp))
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(CircleShape)
                         .background(BillSafeColors.ScrimStrong)
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
+                    Icon(Icons.Rounded.Close, contentDescription = "Close preview", tint = Color.White)
                 }
             }
         }
@@ -264,48 +305,104 @@ fun AssetDetailScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = Color.White,
-            shape = RoundedCornerShape(12.dp),
-            title = { Text("Delete this bill?", style = MaterialTheme.typography.titleLarge) },
-            text = { Text("“${asset.name}” and its saved photo or PDF will be removed from this phone.", color = BillSafeColors.InkMuted) },
+            shape = RoundedCornerShape(BillSafeRadius.Card),
+            title = { Text("Delete this bill?", style = MaterialTheme.typography.headlineMedium, color = BillSafeColors.Ink) },
+            text = {
+                Text(
+                    "“${asset.name}” and its saved photo or PDF will be removed from this phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BillSafeColors.InkMuted
+                )
+            },
             confirmButton = {
-                TextButton(onClick = {
-                    showDeleteConfirm = false
-                    onDelete(asset.id)
-                }) { Text("Delete", color = BillSafeColors.RoseText, fontWeight = FontWeight.Bold) }
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete(asset.id)
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Delete", color = BillSafeColors.SignalRed, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Keep it", color = BillSafeColors.Ink) }
+                TextButton(
+                    onClick = { showDeleteConfirm = false },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Keep it", color = BillSafeColors.Ink) }
             }
         )
     }
 
     Scaffold(
-        containerColor = Color.Transparent,
+        containerColor = BillSafeColors.Canvas,
         topBar = {
             TopAppBar(
-                title = { Text("Bill Details", style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink) },
+                title = {
+                    Text(
+                        text = asset?.name ?: "Bill",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = BillSafeColors.Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = BillSafeColors.Ink)
                     }
                 },
                 actions = {
                     if (asset != null) {
-                        IconButton(onClick = { onEdit(asset.id) }) {
+                        IconButton(onClick = { onEdit(asset.id) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.Edit, contentDescription = "Edit bill", tint = BillSafeColors.Ink)
                         }
-                        IconButton(onClick = { showDeleteConfirm = true }) {
-                            Icon(Icons.Rounded.Delete, contentDescription = "Delete bill", tint = BillSafeColors.RoseText)
+                        Box {
+                            IconButton(onClick = { showOverflowMenu = true }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = BillSafeColors.Ink)
+                            }
+                            DropdownMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false },
+                                containerColor = Color.White
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Delete bill", color = BillSafeColors.SignalRed) },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = BillSafeColors.SignalRed)
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        showDeleteConfirm = true
+                                    }
+                                )
+                            }
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = BillSafeColors.HeaderGlass)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = BillSafeColors.Canvas)
             )
         }
     ) { innerPadding ->
         if (asset == null) {
-            Column(modifier = Modifier.padding(innerPadding).padding(20.dp)) {
-                Text("We couldn't find that bill.", style = MaterialTheme.typography.titleMedium)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(BillSafeSpacing.lg),
+                contentAlignment = Alignment.Center
+            ) {
+                SectionCard(contentPadding = 24.dp) {
+                    Text("We couldn't find this bill", style = MaterialTheme.typography.headlineMedium, color = BillSafeColors.Ink)
+                    Spacer(Modifier.height(BillSafeSpacing.sm))
+                    Text(
+                        "It may have been deleted from this phone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = BillSafeColors.InkMuted
+                    )
+                    Spacer(Modifier.height(BillSafeSpacing.md))
+                    PopButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+                        Text("Go back", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
             return@Scaffold
         }
@@ -322,11 +419,9 @@ fun AssetDetailScreen(
         }
         val assetAttachments = remember(state.attachments, asset.id) { state.attachments.filter { it.assetId == asset.id } }
         val assetLifecycles = remember(state.lifecycles, asset.id) { state.lifecycles.filter { it.assetId == asset.id } }
-        val readiness = remember(asset, assetAttachments) {
-            ClaimReadinessEngine.assess(
-                asset.sellerName, asset.invoiceNumber, asset.purchaseDate, asset.amountPaise,
-                asset.gstin, asset.serialNumber, assetAttachments.any { it.localPath != null && File(it.localPath).exists() }
-            )
+        val assetClaims = remember(state.claims, asset.id) { state.claims.filter { it.assetId == asset.id } }
+        val returnWindowLc = remember(assetLifecycles) {
+            assetLifecycles.firstOrNull { it.kind == LifecycleKind.RETURN_WINDOW }
         }
         val repairResult = remember(asset, repairQuoteRs, repeatFailure, health, ws) {
             LifespanEngine.evaluateRepairVsReplace(
@@ -339,194 +434,300 @@ fun AssetDetailScreen(
             )
         }
         val matchingGuide = remember(asset.brand) { BrandGuides.matchBrand(asset.brand) }
+        val firstExistingAtt = assetAttachments.firstOrNull { it.localPath != null && File(it.localPath).exists() }
+            ?: assetAttachments.firstOrNull()
+
+        val badgeLabel = when (ws.status) {
+            WarrantyStatus.COVERED -> "Active"
+            WarrantyStatus.EXPIRING_SOON -> "Ending soon"
+            WarrantyStatus.EXPIRED -> "Ended"
+            WarrantyStatus.UNKNOWN -> "Needs details"
+        }
+        val heroHeadline = when (ws.status) {
+            WarrantyStatus.COVERED -> asset.warrantyExpiresOn?.let { "Ends ${DateUtilsIst.formatDisplayDate(it)}" } ?: "Warranty active"
+            WarrantyStatus.EXPIRING_SOON -> when (val d = ws.daysRemaining) {
+                0L -> "Warranty ends today"
+                1L -> "Warranty ends tomorrow"
+                null -> "Warranty ending soon"
+                else -> "Warranty ends in $d days"
+            }
+            WarrantyStatus.EXPIRED -> asset.warrantyExpiresOn?.let { "Ended ${DateUtilsIst.formatDisplayDate(it)}" } ?: "Warranty ended"
+            WarrantyStatus.UNKNOWN -> "No warranty date yet"
+        }
 
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .navigationBarsPadding(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(
+                start = BillSafeSpacing.md,
+                end = BillSafeSpacing.md,
+                top = BillSafeSpacing.sm,
+                bottom = BillSafeSpacing.xl
+            ),
+            verticalArrangement = Arrangement.spacedBy(BillSafeSpacing.md)
         ) {
-            // Light Glass summary anchor card
-            item {
-                SignalHeaderCard(contentPadding = 20.dp) {
-                    Text(asset.name, style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink)
-                    Spacer(Modifier.height(4.dp))
+            // 1. STATUS + PROOF + ONE MAIN ACTION
+            item(key = "hero_proof") {
+                DarkHeroCard(cornerRadius = BillSafeRadius.Card, contentPadding = 20.dp) {
+                    WarrantyBadge(status = ws.status, label = badgeLabel)
+                    Spacer(Modifier.height(BillSafeSpacing.sm))
                     Text(
-                        "${asset.sellerName ?: "Store not added"} · Bought ${DateUtilsIst.formatDisplayDate(asset.purchaseDate)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BillSafeColors.InkMuted
+                        text = heroHeadline,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = BillSafeColors.Ink,
+                        modifier = Modifier.semantics { heading() }
                     )
-                    Spacer(Modifier.height(14.dp))
+                    if (ws.status == WarrantyStatus.UNKNOWN) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Add the purchase date or warranty length so we can track it for you.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = BillSafeColors.InkMuted
+                        )
+                    } else if (ws.daysRemaining != null && ws.status == WarrantyStatus.COVERED) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${ws.daysRemaining} days of cover left",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            color = BillSafeColors.InkMuted
+                        )
+                    }
+
+                    Spacer(Modifier.height(BillSafeSpacing.md))
+
+                    // Real proof preview block (tap to open zoomable proof)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(BillSafeRadius.Control))
+                            .background(BillSafeColors.SurfaceMuted)
+                            .border(1.dp, BillSafeColors.LineSoft, RoundedCornerShape(BillSafeRadius.Control))
+                            .clickable {
+                                if (firstExistingAtt != null) onShowProof(asset.id)
+                                else onEdit(asset.id)
+                            }
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        BillThumbnail(
+                            localPath = firstExistingAtt?.localPath,
+                            mimeType = firstExistingAtt?.mimeType,
+                            size = 64.dp
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (firstExistingAtt != null) firstExistingAtt.fileName else "No bill photo or PDF yet",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = BillSafeColors.Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (firstExistingAtt != null) {
+                                    "Tap to view full screen or share proof"
+                                } else {
+                                    "Tap to attach your bill photo or PDF"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BillSafeColors.InkMuted
+                            )
+                        }
+                        Icon(
+                            imageVector = if (firstExistingAtt != null) Icons.AutoMirrored.Rounded.ArrowForward else Icons.Rounded.Add,
+                            contentDescription = null,
+                            tint = BillSafeColors.Ink,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.height(BillSafeSpacing.md))
+
+                    // One clear primary action
+                    PopButton(
+                        onClick = { onShowProof(asset.id) },
+                        containerColor = BillSafeColors.Primary,
+                        contentColor = BillSafeColors.Ink,
+                        cornerRadius = BillSafeRadius.Control,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(BillSafeSpacing.sm))
+                        Text("Show proof", style = MaterialTheme.typography.labelLarge)
+                    }
+
+                    Spacer(Modifier.height(BillSafeSpacing.sm))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(BillSafeSpacing.sm)
+                    ) {
+                        TextButton(
+                            onClick = { onSomethingBroke(asset.id) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text("Something broke?", style = MaterialTheme.typography.labelLarge, color = BillSafeColors.Ink)
+                        }
+                        TextButton(
+                            onClick = { showReturnDialog = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text(
+                                if (returnWindowLc == null) "Add return date" else "Edit return date",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = BillSafeColors.InkMuted
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. WARRANTY TIMELINE
+            item(key = "timeline") {
+                SectionCard(contentPadding = 20.dp) {
+                    Text(
+                        text = "Warranty timeline",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = BillSafeColors.Ink,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Spacer(Modifier.height(BillSafeSpacing.md))
+                    TimelineStep(
+                        title = "Bought",
+                        subtitle = asset.purchaseDate?.let { DateUtilsIst.formatDisplayDate(it) } ?: "Date not added",
+                        filled = asset.purchaseDate != null,
+                        dotColor = if (asset.purchaseDate != null) BillSafeColors.Emerald else BillSafeColors.UnknownBorder,
+                        showLine = true
+                    )
+                    returnWindowLc?.let { ret ->
+                        TimelineStep(
+                            title = "Return by",
+                            subtitle = DateUtilsIst.formatDisplayDate(ret.dueDate),
+                            filled = ret.doneAtIso != null,
+                            dotColor = BillSafeColors.WarningText,
+                            showLine = true
+                        )
+                    }
+                    ws.extendedCutoffDate?.let { cutoff ->
+                        TimelineStep(
+                            title = "Check extra cover by",
+                            subtitle = DateUtilsIst.formatDisplayDate(cutoff),
+                            filled = false,
+                            dotColor = BillSafeColors.WarningText,
+                            showLine = true
+                        )
+                    }
+                    TimelineStep(
+                        title = "Warranty ends",
+                        subtitle = asset.warrantyExpiresOn?.let { DateUtilsIst.formatDisplayDate(it) } ?: "Not added yet",
+                        filled = ws.status == WarrantyStatus.EXPIRED,
+                        dotColor = when (ws.status) {
+                            WarrantyStatus.EXPIRED -> BillSafeColors.SignalRed
+                            WarrantyStatus.EXPIRING_SOON -> BillSafeColors.WarningText
+                            WarrantyStatus.COVERED -> BillSafeColors.Emerald
+                            WarrantyStatus.UNKNOWN -> BillSafeColors.UnknownBorder
+                        },
+                        showLine = false
+                    )
+                }
+            }
+
+            // 3. DETAILS (honest labels: Confirmed / Not added)
+            item(key = "details") {
+                SectionCard(contentPadding = 20.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            MoneyFormat.formatInrFromPaise(asset.amountPaise),
-                            style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
-                            color = BillSafeColors.Ink
+                            text = "Details",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = BillSafeColors.Ink,
+                            modifier = Modifier.semantics { heading() }
                         )
-                        WarrantyBadge(ws.status, ws.label)
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = asset.warrantyExpiresOn?.let {
-                            "Warranty ends ${DateUtilsIst.formatDisplayDate(it)}"
-                        } ?: "Warranty end date not set",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontFeatureSettings = "tnum"
-                        ),
-                        color = BillSafeColors.Ink
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Button(
-                        onClick = { onShowProof(asset.id) },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BillSafeColors.Ink,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Show Proof (Counter View & PDF)", fontWeight = FontWeight.Bold)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    AnimatedLifespanBar(
-                        percent = health.lifespanUsedPercent,
-                        height = 6.dp,
-                        trackColor = BillSafeColors.LineSoft,
-                        fillColor = when {
-                            health.lifespanUsedPercent >= 90 -> BillSafeColors.SignalRed
-                            health.lifespanUsedPercent >= 70 -> BillSafeColors.WarningText
-                            else -> BillSafeColors.Emerald
+                        TextButton(
+                            onClick = { onEdit(asset.id) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text("Edit", style = MaterialTheme.typography.labelLarge, color = BillSafeColors.Ink)
                         }
+                    }
+                    HorizontalDivider(color = BillSafeColors.LineSoft)
+                    DetailLine(
+                        label = "Price paid",
+                        value = if (asset.amountPaise > 0L) MoneyFormat.formatInrFromPaise(asset.amountPaise) else "Not added",
+                        confirmed = asset.amountPaise > 0L,
+                        isAmount = true
                     )
-                    Spacer(Modifier.height(8.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(
-                            "About ${health.remainingMonths} mo of typical life left",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = BillSafeColors.InkMuted
-                        )
-                        Text(
-                            health.healthBand.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BillSafeColors.Emerald
-                        )
+                    DetailLine(
+                        label = "Store",
+                        value = asset.sellerName?.takeIf { it.isNotBlank() } ?: "Not added",
+                        confirmed = !asset.sellerName.isNullOrBlank()
+                    )
+                    DetailLine(
+                        label = "Brand",
+                        value = asset.brand?.takeIf { it.isNotBlank() } ?: "Not added",
+                        confirmed = !asset.brand.isNullOrBlank()
+                    )
+                    DetailLine(
+                        label = "Bill number",
+                        value = asset.invoiceNumber?.takeIf { it.isNotBlank() } ?: "Not added",
+                        confirmed = !asset.invoiceNumber.isNullOrBlank()
+                    )
+                    DetailLine(
+                        label = "Serial / IMEI",
+                        value = asset.serialNumber?.takeIf { it.isNotBlank() } ?: "Not added",
+                        confirmed = !asset.serialNumber.isNullOrBlank()
+                    )
+                    DetailLine(
+                        label = "Shop GST",
+                        value = asset.gstin?.takeIf { it.isNotBlank() }?.let {
+                            "$it (${if (asset.gstinValid) "valid" else "check"})"
+                        } ?: "Not added",
+                        confirmed = !asset.gstin.isNullOrBlank() && asset.gstinValid
+                    )
+                    asset.notes?.takeIf { it.isNotBlank() }?.let { note ->
+                        Spacer(Modifier.height(BillSafeSpacing.sm))
+                        Text("Notes", style = MaterialTheme.typography.labelMedium, color = BillSafeColors.InkMuted)
+                        Spacer(Modifier.height(4.dp))
+                        Text(note, style = MaterialTheme.typography.bodyMedium, color = BillSafeColors.Ink)
                     }
                 }
             }
 
-            // Tinted metric pair
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionCard(
-                        modifier = Modifier.weight(1f),
-                        containerColor = BillSafeColors.TintMint,
-                        borderColor = BillSafeColors.EmeraldBorder,
-                        cornerRadius = 0.dp,
-                        contentPadding = 14.dp
-                    ) {
-                        Text("Cost per day", style = MaterialTheme.typography.labelSmall, color = BillSafeColors.EmeraldText)
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            MoneyFormat.formatInrFromPaise(health.costPerDayPaise),
-                            style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
-                            color = BillSafeColors.Ink
-                        )
-                        Text("est. ${MoneyFormat.formatInrFromPaise(health.projectedDailyCostAtLifespanPaise)}/day full life", style = MaterialTheme.typography.labelSmall, color = BillSafeColors.InkMuted)
-                    }
-                    SectionCard(
-                        modifier = Modifier.weight(1f),
-                        containerColor = BillSafeColors.TintViolet,
-                        borderColor = BillSafeColors.VioletBorder,
-                        cornerRadius = 0.dp,
-                        contentPadding = 14.dp
-                    ) {
-                        Text("Claim ready", style = MaterialTheme.typography.labelSmall, color = BillSafeColors.VioletText)
-                        Spacer(Modifier.height(6.dp))
-                        ReadinessBadge(readiness.status, readiness.score)
-                    }
-                }
-            }
-
-            // Missing details with direct Edit action
-            if (readiness.flags.isNotEmpty()) {
-                item {
-                    SectionCard(containerColor = BillSafeColors.TintCream, borderColor = BillSafeColors.AmberBorder, cornerRadius = 0.dp) {
+            // 4. SAVED FILES (view / share / remove)
+            if (assetAttachments.isNotEmpty()) {
+                item(key = "files") {
+                    SectionCard(contentPadding = 20.dp) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Missing details", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.AmberText)
-                            TextButton(onClick = { onEdit(asset.id) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                                Text("Edit bill", style = MaterialTheme.typography.labelMedium, color = BillSafeColors.Brand700)
+                            Text("Saved files", style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink)
+                            TextButton(
+                                onClick = { onEdit(asset.id) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text("Add file", style = MaterialTheme.typography.labelLarge, color = BillSafeColors.Ink)
                             }
                         }
-                        readiness.flags.forEach { flag ->
-                            Text("• ${flag.title}: ${flag.action}", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.Ink)
-                            Spacer(Modifier.height(3.dp))
-                        }
-                    }
-                }
-            }
-
-            // Bill details
-            item {
-                SectionCard(cornerRadius = 0.dp) {
-                    Text("Bill details", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
-                    Spacer(Modifier.height(8.dp))
-                    MetadataRow("Warranty ends", DateUtilsIst.formatDisplayDate(asset.warrantyExpiresOn))
-                    ws.extendedCutoffDate?.let {
-                        MetadataRow("Extended cover cutoff", DateUtilsIst.formatDisplayDate(it))
-                    }
-                    MetadataRow("Bill number", asset.invoiceNumber ?: "Not added", mono = asset.invoiceNumber != null)
-                    MetadataRow(
-                        "Shop GST",
-                        asset.gstin?.let { "$it ${if (asset.gstinValid) "✓" else "⚠"}" } ?: "Not added",
-                        mono = asset.gstin != null
-                    )
-                    MetadataRow("Serial / IMEI", asset.serialNumber ?: "Not added", mono = asset.serialNumber != null)
-                    asset.notes?.takeIf { it.isNotBlank() }?.let {
-                        Spacer(Modifier.height(8.dp))
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
-                    }
-                }
-            }
-
-            // Saved bill photo / PDF (tap to view/open, share, or remove!)
-            item {
-                SectionCard(cornerRadius = 0.dp) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Saved bill photo / PDF", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
-                        TextButton(onClick = { onEdit(asset.id) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                            Text(if (assetAttachments.isEmpty()) "Attach" else "Add file", style = MaterialTheme.typography.labelMedium, color = BillSafeColors.Brand700)
-                        }
-                    }
-                    if (assetAttachments.isEmpty()) {
-                        Text("No bill photo or PDF added yet.", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
-                    } else {
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(BillSafeSpacing.xs))
                         assetAttachments.forEach { att ->
                             val exists = att.localPath != null && File(att.localPath).exists()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(BillSafeColors.Canvas)
-                                    .border(1.dp, BillSafeColors.Line, RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(BillSafeRadius.Control))
+                                    .background(BillSafeColors.SurfaceMuted)
                                     .clickable(enabled = exists) {
                                         val path = att.localPath ?: return@clickable
                                         if (att.mimeType.startsWith("image/")) previewImagePath = path
@@ -535,40 +736,38 @@ fun AssetDetailScreen(
                                     .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                TintedIconBadge(
-                                    icon = Icons.Rounded.Description,
-                                    background = BillSafeColors.TintMint,
-                                    tint = BillSafeColors.Brand700,
-                                    size = 36.dp,
-                                    iconSize = 18.dp,
-                                    cornerRadius = 0.dp
-                                )
-                                Spacer(Modifier.width(10.dp))
+                                BillThumbnail(localPath = att.localPath, mimeType = att.mimeType, size = 44.dp)
+                                Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(att.fileName, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
                                     Text(
-                                        buildString {
-                                            if (exists) append("${att.sizeBytes / 1024} KB · tap to view")
-                                            else if (!att.storagePath.isNullOrBlank()) append("Sync to download from cloud")
-                                            else append("File missing on device")
-                                            append(if (!att.storagePath.isNullOrBlank()) " · Cloud" else " · Local")
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = when {
-                                            !exists && att.storagePath.isNullOrBlank() -> BillSafeColors.RoseText
-                                            !att.storagePath.isNullOrBlank() -> BillSafeColors.Brand700
-                                            else -> BillSafeColors.InkMuted
-                                        }
+                                        att.fileName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = BillSafeColors.Ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        if (exists) "${(att.sizeBytes / 1024).coerceAtLeast(1)} KB · Saved on phone"
+                                        else if (!att.storagePath.isNullOrBlank()) "Available in cloud backup"
+                                        else "File missing on this phone",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (!exists && att.storagePath.isNullOrBlank()) BillSafeColors.SignalRed else BillSafeColors.InkMuted
                                     )
                                 }
                                 if (exists) {
                                     val sharePath = att.localPath
-                                    IconButton(onClick = { onShareAttachment(sharePath, att.mimeType) }) {
-                                        Icon(Icons.Rounded.Share, contentDescription = "Share bill", tint = BillSafeColors.InkMuted, modifier = Modifier.size(18.dp))
+                                    IconButton(
+                                        onClick = { onShareAttachment(sharePath, att.mimeType) },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Share, contentDescription = "Share file", tint = BillSafeColors.Ink)
                                     }
                                 }
-                                IconButton(onClick = { onDeleteAttachment(att.id) }) {
-                                    Icon(Icons.Rounded.Delete, contentDescription = "Remove file", tint = BillSafeColors.RoseText, modifier = Modifier.size(18.dp))
+                                IconButton(
+                                    onClick = { onDeleteAttachment(att.id) },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Remove file", tint = BillSafeColors.SignalRed)
                                 }
                             }
                         }
@@ -576,93 +775,59 @@ fun AssetDetailScreen(
                 }
             }
 
-            // Deadlines & Complaints (user-entered return window, ticket #, contact date, reply date, notes)
-            item {
-                val assetClaims = state.claims.filter { it.assetId == asset.id }
-                SectionCard(cornerRadius = 0.dp) {
-                    Text("Return window & complaints", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
-                    Text(
-                        "Enter exact dates from your seller or support ticket — never guessed.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BillSafeColors.InkMuted
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { showReturnDialog = true },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Add return date", maxLines = 1) }
-                        OutlinedButton(
-                            onClick = {
-                                val existing = assetClaims.firstOrNull()
-                                ticketInput = existing?.priorTicketId.orEmpty()
-                                contactDateInput = existing?.contactDate.orEmpty()
-                                replyDueInput = existing?.replyDueDate.orEmpty()
-                                complaintNotesInput = existing?.notes.orEmpty()
-                                defectInput = existing?.defectSummary.orEmpty()
-                                showComplaintDialog = true
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) { Text(if (assetClaims.isEmpty()) "Log complaint" else "Edit complaint", maxLines = 1) }
-                    }
-                    if (assetClaims.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        assetClaims.forEach { cl ->
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(BillSafeColors.SurfaceMuted)
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = "Ticket: ${cl.priorTicketId?.ifBlank { "—" } ?: "—"}",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
-                                    color = BillSafeColors.Ink
-                                )
-                                cl.contactDate?.takeIf { it.isNotBlank() }?.let {
-                                    Text("Contacted: ${DateUtilsIst.formatDisplayDate(it)}", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
-                                }
-                                cl.replyDueDate?.takeIf { it.isNotBlank() }?.let {
-                                    Text("Reply due: ${DateUtilsIst.formatDisplayDate(it)}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = BillSafeColors.Emerald)
-                                }
-                                cl.notes.takeIf { it.isNotBlank() }?.let {
-                                    Text(it, style = MaterialTheme.typography.bodySmall, color = BillSafeColors.Ink)
-                                }
-                            }
+            // 5. REMINDERS (tap to toggle with Undo, plus opt-in notification permission)
+            item(key = "reminders") {
+                SectionCard(contentPadding = 20.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Reminders", style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink)
+                        TextButton(
+                            onClick = onEnableNotifications,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = BillSafeColors.Ink,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Allow alerts", style = MaterialTheme.typography.labelLarge, color = BillSafeColors.Ink)
                         }
                     }
-                }
-            }
-
-            // Reminders
-            if (assetLifecycles.isNotEmpty()) {
-                item {
-                    SectionCard(cornerRadius = 0.dp) {
-                        Text("Reminders", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
-                        Spacer(Modifier.height(6.dp))
+                    if (assetLifecycles.isEmpty()) {
+                        Text(
+                            "No reminders yet. Add a return date or warranty end date to get alerts.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = BillSafeColors.InkMuted
+                        )
+                    } else {
                         assetLifecycles.forEach { lc ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
                                     .clickable { onToggleLifecycle(lc.id) }
                                     .padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = if (lc.doneAtIso != null) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                    contentDescription = null,
-                                    tint = BillSafeColors.Brand600,
+                                    contentDescription = if (lc.doneAtIso != null) "Done" else "Mark done",
+                                    tint = if (lc.doneAtIso != null) BillSafeColors.Emerald else BillSafeColors.InkMuted,
                                     modifier = Modifier.size(22.dp)
                                 )
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(lc.title, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold))
-                                    Text(DateUtilsIst.formatDisplayDate(lc.dueDate), style = MaterialTheme.typography.labelSmall, color = BillSafeColors.InkMuted)
+                                    Text(lc.title, style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                                    Text(
+                                        DateUtilsIst.formatDisplayDate(lc.dueDate),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = BillSafeColors.InkMuted
+                                    )
                                 }
                             }
                         }
@@ -670,100 +835,266 @@ fun AssetDetailScreen(
                 }
             }
 
-            // Inline Fix or Buy New?
-            item {
-                val (verdictBg, verdictBorder, verdictColor) = when (repairResult.verdict) {
-                    RepairVerdict.REPAIR -> Triple(BillSafeColors.EmeraldBg, BillSafeColors.EmeraldBorder, BillSafeColors.EmeraldText)
-                    RepairVerdict.BORDERLINE -> Triple(BillSafeColors.AmberBg, BillSafeColors.AmberBorder, BillSafeColors.AmberText)
-                    RepairVerdict.REPLACE -> Triple(BillSafeColors.RoseBg, BillSafeColors.RoseBorder, BillSafeColors.RoseText)
-                }
-                SectionCard(cornerRadius = 0.dp) {
-                    Text("Fix or Buy New?", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
-                    Text(
-                        "Compared against your original price (${MoneyFormat.formatInrFromPaise(asset.amountPaise)}).",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BillSafeColors.InkMuted
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = repairQuoteRs,
-                        onValueChange = { repairQuoteRs = it },
-                        label = { Text("Repair quote (₹)") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color.White,
-                            unfocusedContainerColor = BillSafeColors.Canvas,
-                            focusedBorderColor = BillSafeColors.Ink,
-                            unfocusedBorderColor = BillSafeColors.Line
-                        ),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = repeatFailure,
-                            onCheckedChange = { repeatFailure = it },
-                            colors = CheckboxDefaults.colors(checkedColor = BillSafeColors.Brand600)
-                        )
-                        Text("Broke before in the last year?", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Box(
+            // 6. FOLDED COMPLAINTS
+            item(key = "complaints") {
+                SectionCard(contentPadding = 16.dp) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(verdictBg)
-                            .border(1.dp, verdictBorder, RoundedCornerShape(12.dp))
-                            .padding(12.dp)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable { showComplaintsSection = !showComplaintsSection },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text("${repairResult.verdict.label} — ${repairResult.headline}", style = MaterialTheme.typography.titleSmall, color = verdictColor)
-                            Spacer(Modifier.height(4.dp))
-                            repairResult.reasons.forEach { r ->
-                                Text("• $r", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.Ink)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Complaints", style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink)
+                            Text(
+                                if (assetClaims.isEmpty()) "None logged yet" else "${assetClaims.size} logged",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BillSafeColors.InkMuted
+                            )
+                        }
+                        Icon(
+                            imageVector = if (showComplaintsSection) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (showComplaintsSection) "Hide complaints" else "Show complaints",
+                            tint = BillSafeColors.Ink
+                        )
+                    }
+                    AnimatedVisibility(visible = showComplaintsSection) {
+                        Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            assetClaims.forEach { cl ->
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(BillSafeRadius.Thumb))
+                                        .background(BillSafeColors.SurfaceMuted)
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text("Ticket: ${cl.priorTicketId?.ifBlank { "Not added" } ?: "Not added"}", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                                    cl.contactDate?.takeIf { it.isNotBlank() }?.let {
+                                        Text("Contacted ${DateUtilsIst.formatDisplayDate(it)}", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
+                                    }
+                                    cl.replyDueDate?.takeIf { it.isNotBlank() }?.let {
+                                        Text("Reply promised by ${DateUtilsIst.formatDisplayDate(it)}", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.Emerald)
+                                    }
+                                    cl.notes.takeIf { it.isNotBlank() }?.let {
+                                        Text(it, style = MaterialTheme.typography.bodyMedium, color = BillSafeColors.Ink)
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val existing = assetClaims.firstOrNull()
+                                    ticketInput = existing?.priorTicketId.orEmpty()
+                                    contactDateInput = existing?.contactDate.orEmpty()
+                                    replyDueInput = existing?.replyDueDate.orEmpty()
+                                    complaintNotesInput = existing?.notes.orEmpty()
+                                    defectInput = existing?.defectSummary.orEmpty()
+                                    showComplaintDialog = true
+                                },
+                                shape = RoundedCornerShape(BillSafeRadius.Control),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(if (assetClaims.isEmpty()) "Log a complaint" else "Edit complaint", color = BillSafeColors.Ink)
                             }
                         }
                     }
                 }
             }
 
-            // Actions
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (matchingGuide != null) {
-                        OutlinedButton(
-                            onClick = { onOpenGuide(matchingGuide.slug) },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("${matchingGuide.brand} support & warranty tips")
+            // 7. FOLDED REPAIR CHECK
+            item(key = "repair_check") {
+                SectionCard(contentPadding = 16.dp) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable { showRepairSection = !showRepairSection },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Fix or buy new?", style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink)
+                            Text(
+                                "Compare a repair quote with what you paid",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BillSafeColors.InkMuted
+                            )
+                        }
+                        Icon(
+                            imageVector = if (showRepairSection) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = if (showRepairSection) "Hide repair check" else "Show repair check",
+                            tint = BillSafeColors.Ink
+                        )
+                    }
+                    AnimatedVisibility(visible = showRepairSection) {
+                        val (verdictBg, verdictBorder, verdictColor) = when (repairResult.verdict) {
+                            RepairVerdict.REPAIR -> Triple(BillSafeColors.EmeraldSoft, BillSafeColors.EmeraldBorder, BillSafeColors.Emerald)
+                            RepairVerdict.BORDERLINE -> Triple(BillSafeColors.WarningSoft, BillSafeColors.WarningBorder, BillSafeColors.WarningText)
+                            RepairVerdict.REPLACE -> Triple(BillSafeColors.SignalRedSoft, BillSafeColors.SignalRedBorder, BillSafeColors.SignalRed)
+                        }
+                        Column(modifier = Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = repairQuoteRs,
+                                onValueChange = { repairQuoteRs = it },
+                                label = { Text("Repair quote (₹)") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(BillSafeRadius.Control),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color.White,
+                                    unfocusedContainerColor = BillSafeColors.Canvas,
+                                    focusedBorderColor = BillSafeColors.Ink,
+                                    unfocusedBorderColor = BillSafeColors.LineSoft
+                                ),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable { repeatFailure = !repeatFailure }
+                            ) {
+                                Checkbox(
+                                    checked = repeatFailure,
+                                    onCheckedChange = { repeatFailure = it },
+                                    colors = CheckboxDefaults.colors(checkedColor = BillSafeColors.Ink)
+                                )
+                                Text("Broke before in the last year?", style = MaterialTheme.typography.bodyMedium, color = BillSafeColors.Ink)
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(BillSafeRadius.Control))
+                                    .background(verdictBg)
+                                    .border(1.dp, verdictBorder, RoundedCornerShape(BillSafeRadius.Control))
+                                    .padding(12.dp)
+                            ) {
+                                Text(
+                                    "${repairResult.verdict.label} — ${repairResult.headline}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = verdictColor
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                repairResult.reasons.forEach { r ->
+                                    Text("• $r", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.Ink)
+                                }
+                            }
                         }
                     }
-                    Text(
-                        text = "Tip: If there's a defect, just show this saved bill to your shopkeeper or brand desk for quick replacement or checkup.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BillSafeColors.InkMuted
-                    )
                 }
-                Spacer(Modifier.height(20.dp))
+            }
+
+            // 8. Brand support link (if matched)
+            if (matchingGuide != null) {
+                item(key = "brand_guide") {
+                    SectionCard(
+                        modifier = Modifier.clickable { onOpenGuide(matchingGuide.slug) },
+                        contentPadding = 16.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = BillSafeColors.Ink)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("${matchingGuide.brand} support contacts", style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+                                Text("Phone, email and warranty tips", style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = BillSafeColors.InkMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MetadataRow(label: String, value: String, mono: Boolean = false) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default
-            ),
-            color = BillSafeColors.Ink
-        )
+private fun TimelineStep(
+    title: String,
+    subtitle: String,
+    filled: Boolean,
+    dotColor: Color,
+    showLine: Boolean
+) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(24.dp)) {
+            Spacer(Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .background(if (filled) dotColor else Color.White, CircleShape)
+                    .border(2.dp, dotColor, CircleShape)
+            )
+            if (showLine) {
+                Box(
+                    modifier = Modifier
+                        .width(2.dp)
+                        .height(34.dp)
+                        .background(BillSafeColors.LineSoft)
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.padding(bottom = if (showLine) 12.dp else 0.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = BillSafeColors.Ink)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = BillSafeColors.InkMuted
+            )
+        }
     }
+}
+
+@Composable
+private fun DetailLine(
+    label: String,
+    value: String,
+    confirmed: Boolean,
+    isAmount: Boolean = false
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = BillSafeColors.InkMuted)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = if (isAmount && confirmed) {
+                    MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
+                } else {
+                    MaterialTheme.typography.bodyMedium
+                },
+                color = if (confirmed) BillSafeColors.Ink else BillSafeColors.InkMuted
+            )
+        }
+        if (confirmed) {
+            PillBadge(
+                text = "Saved",
+                background = BillSafeColors.EmeraldSoft,
+                border = BillSafeColors.EmeraldBorder,
+                contentColor = BillSafeColors.Emerald,
+                icon = Icons.Rounded.CheckCircle
+            )
+        } else {
+            PillBadge(
+                text = "Not added",
+                background = BillSafeColors.UnknownSoft,
+                border = BillSafeColors.UnknownBorder,
+                contentColor = BillSafeColors.UnknownText
+            )
+        }
+    }
+    HorizontalDivider(color = BillSafeColors.LineSoft)
 }

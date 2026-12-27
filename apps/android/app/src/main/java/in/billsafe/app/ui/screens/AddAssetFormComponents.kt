@@ -84,7 +84,7 @@ internal fun neoFieldColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = Color.White,
     unfocusedContainerColor = BillSafeColors.Canvas,
     focusedBorderColor = BillSafeColors.Ink,
-    unfocusedBorderColor = BillSafeColors.LineStrong
+    unfocusedBorderColor = BillSafeColors.ControlBorder.copy(alpha = 0.55f)
 )
 
 @Composable
@@ -202,21 +202,22 @@ internal fun DuplicateBillDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color.White,
-        shape = RoundedCornerShape(12.dp),
-        title = { Text("Likely duplicate bill", style = MaterialTheme.typography.titleLarge) },
+        shape = RoundedCornerShape(20.dp),
+        title = { Text("Already saved?", style = MaterialTheme.typography.headlineMedium, color = BillSafeColors.Ink) },
         text = {
             Text(
-                "You already have “${duplicate.name}” with the $reason. Save this one anyway?",
+                "You already have “${duplicate.name}” with the $reason. Save this one too?",
+                style = MaterialTheme.typography.bodyMedium,
                 color = BillSafeColors.InkMuted
             )
         },
         confirmButton = {
             TextButton(onClick = onConfirmSave) {
-                Text("Save anyway", color = BillSafeColors.Brand700, fontWeight = FontWeight.Bold)
+                Text("Save anyway", color = BillSafeColors.Ink, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = BillSafeColors.Ink) }
+            TextButton(onClick = onDismiss) { Text("Cancel", color = BillSafeColors.InkMuted) }
         }
     )
 }
