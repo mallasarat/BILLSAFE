@@ -73,6 +73,7 @@ import `in`.billsafe.app.ui.components.PopButton
 import `in`.billsafe.app.ui.components.SectionCard
 import `in`.billsafe.app.ui.components.SwissSectionHeader
 import `in`.billsafe.app.ui.components.WarrantyBadge
+import `in`.billsafe.app.ui.components.rememberTodayIso
 import `in`.billsafe.app.ui.theme.BillSafeColors
 import `in`.billsafe.app.ui.theme.BillSafeRadius
 import `in`.billsafe.app.ui.theme.BillSafeSpacing
@@ -102,7 +103,7 @@ fun HomeScreen(
     onSomethingBroke: (String?) -> Unit = { id -> if (id != null) onOpenAsset(id) }
 ) {
     val context = LocalContext.current
-    val today = remember(state.profile.timezone) { DateUtilsIst.todayIso(state.profile.timezone) }
+    val today = rememberTodayIso(state.profile.timezone)
     val notificationsOff = remember(state.profile.localPushReminders) {
         !state.profile.localPushReminders || !DeadlineReminderWorker.areNotificationsEnabled(context)
     }

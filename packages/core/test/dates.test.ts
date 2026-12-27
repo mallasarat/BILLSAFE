@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addMonths,
   computeWarrantyExpiry,
+  getExtendedWarrantyCutoffRule,
   getTodayIso,
   getWarrantySummary,
   isValidIsoDate,
@@ -41,18 +42,35 @@ describe('Date & warranty helpers', () => {
     expect(normalizeDateInput('not-a-date')).toBeNull();
   });
 
-  it('computes warranty expiry and Day-300 extended cutoff safely', () => {
+  it('applies brand/category extended-warranty cutoff rules and never guesses a universal Day-300', () => {
     const expiry = computeWarrantyExpiry('2026-01-01', 12);
     expect(expiry).toBe('2027-01-01');
     expect(computeWarrantyExpiry('2026-02-31', 12)).toBeNull();
 
-    const summary = getWarrantySummary('2026-01-01', expiry, '2026-12-20');
-    expect(summary.status).toBe('expiring_soon');
-    expect(summary.daysRemaining).toBe(12);
-    expect(summary.extendedCutoffDate).toBe('2026-10-28');
-    expect(summary.extendedCutoffDaysRemaining).toBeLessThan(0);
+    // Supported rules match Android MoneyAndDates.kt
+    expect(getExtendedWarrantyCutoffRule({ category: 'laptop', brand: 'Apple', warrantyMonths: 12 })?.days).toBe(60);
+    expect(getExtendedWarrantyCutoffRule({ category: 'smartphone', brand: 'Samsung', warrantyMonths: 12 })?.days).toBe(30);
+    expect(getExtendedWarrantyCutoffRule({ category: 'ac', brand: 'LG', warrantyMonths: 12 })?.days).toBe(300);
 
-    const invalid = getWarrantySummary('2026-02-31', '2027-02-31', '2026-12-20');
+    // Unsupported or long-warranty items return null (unknown — no universal cutoff!)
+    expect(getExtendedWarrantyCutoffRule({ category: 'ac', brand: 'LG', warrantyMonths: 36 })).toBeNull();
+    expect(getExtendedWarrantyCutoffRule({ category: 'ac', brand: 'LG', warrantyMonths: 0 })).toBeNull();
+    expect(getExtendedWarrantyCutoffRule({ category: 'tyres', brand: 'MRF', warrantyMonths: 12 })).toBeNull();
+    expect(getExtendedWarrantyCutoffRule({ category: 'other', brand: 'Generic', warrantyMonths: 12 })).toBeNull();
+
+    // Omitting cutoffDays leaves extendedCutoffDate null instead of assuming Day 300
+    const noCutoff = getWarrantySummary('2026-01-01', expiry, '2026-12-20');
+    expect(noCutoff.status).toBe('expiring_soon');
+    expect(noCutoff.daysRemaining).toBe(12);
+    expect(noCutoff.extendedCutoffDate).toBeNull();
+
+    // Passing explicit verified rule computes cutoff cleanly
+    const rule = getExtendedWarrantyCutoffRule({ category: 'ac', brand: 'LG', warrantyMonths: 12 });
+    const withRule = getWarrantySummary('2026-01-01', expiry, '2026-12-20', 30, rule?.days ?? null, rule?.label ?? null);
+    expect(withRule.extendedCutoffDate).toBe('2026-10-28');
+    expect(withRule.extendedCutoffDaysRemaining).toBeLessThan(0);
+
+    const invalid = getWarrantySummary('2026-02-31', '2027-02-31', '2026-12-20', 30, 300);
     expect(invalid.status).toBe('unknown');
     expect(invalid.expiresOn).toBeNull();
     expect(invalid.extendedCutoffDate).toBeNull();

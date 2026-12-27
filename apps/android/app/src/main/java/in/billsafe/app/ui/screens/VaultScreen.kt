@@ -68,6 +68,7 @@ import `in`.billsafe.app.ui.components.EmptyReceiptIllustration
 import `in`.billsafe.app.ui.components.PopButton
 import `in`.billsafe.app.ui.components.SectionCard
 import `in`.billsafe.app.ui.components.WarrantyBadge
+import `in`.billsafe.app.ui.components.rememberTodayIso
 import `in`.billsafe.app.ui.theme.BillSafeColors
 import `in`.billsafe.app.ui.theme.BillSafeRadius
 import `in`.billsafe.app.ui.theme.BillSafeSpacing
@@ -101,7 +102,7 @@ fun VaultScreen(
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(VaultFilter.ALL) }
     var sort by remember { mutableStateOf(VaultSort.NEWEST) }
-    val today = remember(state.profile.timezone) { DateUtilsIst.todayIso(state.profile.timezone) }
+    val today = rememberTodayIso(state.profile.timezone)
     val attachmentsByAsset = remember(state.attachments) { state.attachments.groupBy { it.assetId } }
 
     val enriched = remember(state.assets, today) {

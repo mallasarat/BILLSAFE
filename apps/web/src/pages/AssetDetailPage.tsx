@@ -9,6 +9,7 @@ import {
   evaluateRepairVsReplace,
   formatDisplayDate,
   formatInrFromPaise,
+  getExtendedWarrantyCutoffRule,
   getTodayIso,
   getWarrantySummary,
   rupeesToPaise,
@@ -58,7 +59,19 @@ export function AssetDetailPage() {
     );
   }
 
-  const ws = getWarrantySummary(asset.purchase_date, asset.warranty_expires_on, today);
+  const cutoffRule = getExtendedWarrantyCutoffRule({
+    category: asset.category,
+    brand: asset.brand,
+    warrantyMonths: asset.warranty_months,
+  });
+  const ws = getWarrantySummary(
+    asset.purchase_date,
+    asset.warranty_expires_on,
+    today,
+    30,
+    cutoffRule?.days ?? null,
+    cutoffRule?.label ?? null
+  );
   const health = calculateAssetHealth({
     amountPaise: asset.amount_paise,
     purchaseDate: asset.purchase_date,
@@ -144,8 +157,8 @@ export function AssetDetailPage() {
       urgent: false,
     },
     {
-      label: 'Day-300 extended warranty cutoff',
-      date: ws.extendedCutoffDate ? formatDisplayDate(ws.extendedCutoffDate) : 'Not set',
+      label: ws.extendedCutoffLabel ?? 'Extended warranty cutoff',
+      date: ws.extendedCutoffDate ? formatDisplayDate(ws.extendedCutoffDate) : 'Unknown / varies by brand',
       active: Boolean(ws.extendedCutoffDate),
       urgent: false,
     },
@@ -257,7 +270,10 @@ export function AssetDetailPage() {
               <LedgerRow label="Seller" value={asset.seller_name ?? 'Not recorded'} />
               <LedgerRow label="Purchased" value={formatDisplayDate(asset.purchase_date)} />
               <LedgerRow label="Warranty ends" value={formatDisplayDate(asset.warranty_expires_on)} />
-              <LedgerRow label="Day-300 cutoff" value={formatDisplayDate(ws.extendedCutoffDate)} />
+              <LedgerRow
+                label={ws.extendedCutoffLabel ?? 'Extended warranty cutoff'}
+                value={ws.extendedCutoffDate ? formatDisplayDate(ws.extendedCutoffDate) : 'Unknown / varies by brand'}
+              />
               <LedgerRow label="Invoice number" value={asset.invoice_number ?? 'Not set'} mono />
               <LedgerRow label="Serial / IMEI" value={asset.serial_number ?? 'Not set'} mono />
               <LedgerRow

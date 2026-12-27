@@ -152,12 +152,76 @@ export function formatDisplayDate(iso: string | null | undefined): string {
 
 export type WarrantyStatus = 'covered' | 'expiring_soon' | 'expired' | 'unknown';
 
+export interface ExtendedWarrantyCutoffRule {
+  days: number;
+  label: string;
+  source: string;
+  ruleVersion: string;
+}
+
+const SUPPORTED_DAY300_CATEGORIES = new Set([
+  'ac',
+  'refrigerator',
+  'washing_machine',
+  'tv',
+  'ro_purifier',
+  'water_heater',
+  'laptop',
+  'tablet',
+  'microwave',
+  'smartphone',
+]);
+
+/**
+ * Shared brand/category extended-warranty purchase cutoff policy (parity with Android MoneyAndDates.kt).
+ * Returns null when no verified rule applies so callers never guess a universal Day-300 deadline.
+ */
+export function getExtendedWarrantyCutoffRule(input: {
+  category?: string | null;
+  brand?: string | null;
+  warrantyMonths?: number | null;
+}): ExtendedWarrantyCutoffRule | null {
+  const warrantyMonths = Number(input.warrantyMonths ?? 0);
+  if (!Number.isFinite(warrantyMonths) || warrantyMonths <= 0 || warrantyMonths >= 36) {
+    return null;
+  }
+  const brand = (input.brand ?? '').trim().toLowerCase();
+  const category = (input.category ?? '').trim().toLowerCase();
+
+  if (brand.includes('apple')) {
+    return {
+      days: 60,
+      label: 'AppleCare+ enrollment window (Day 60)',
+      source: 'Apple India standard AppleCare+ policy (verify for exact model)',
+      ruleVersion: '2026-12-v1',
+    };
+  }
+  if (brand.includes('samsung') && category === 'smartphone') {
+    return {
+      days: 30,
+      label: 'Samsung Care+ enrollment window (Day 30)',
+      source: 'Samsung India standard Care+ window (verify for exact model)',
+      ruleVersion: '2026-12-v1',
+    };
+  }
+  if (SUPPORTED_DAY300_CATEGORIES.has(category)) {
+    return {
+      days: 300,
+      label: 'Extended warranty cutoff (Day 300)',
+      source: 'Common Indian retail extended-cover window (verify seller terms)',
+      ruleVersion: '2026-12-v1',
+    };
+  }
+  return null;
+}
+
 export interface WarrantySummary {
   status: WarrantyStatus;
   daysRemaining: number | null;
   expiresOn: string | null;
   extendedCutoffDate: string | null;
   extendedCutoffDaysRemaining: number | null;
+  extendedCutoffLabel: string | null;
   label: string;
 }
 
@@ -168,18 +232,25 @@ export function computeWarrantyExpiry(purchaseDate: string | null, warrantyMonth
 }
 
 /**
- * Computes warranty status and Indian retail Day-300 extended warranty eligibility cutoff.
+ * Computes warranty status and optional verified extended-warranty cutoff.
+ * Pass `extendedCutoffDays` from `getExtendedWarrantyCutoffRule(...)`; omitted/null leaves cutoff unknown
+ * instead of silently assuming Day 300 for every product.
  */
 export function getWarrantySummary(
   purchaseDate: string | null,
   warrantyExpiresOn: string | null,
   todayIso: string = getTodayIstIso(),
-  expiringWindowDays = 30
+  expiringWindowDays = 30,
+  extendedCutoffDays: number | null = null,
+  extendedCutoffLabel: string | null = null
 ): WarrantySummary {
   const validPurchase = normalizeDateInput(purchaseDate);
   const validExpiry = normalizeDateInput(warrantyExpiresOn);
   const validToday = normalizeDateInput(todayIso) ?? getTodayIstIso();
-  const extendedCutoffDate = validPurchase ? addDays(validPurchase, 300) : null;
+  const extendedCutoffDate =
+    validPurchase && typeof extendedCutoffDays === 'number' && extendedCutoffDays > 0
+      ? addDays(validPurchase, extendedCutoffDays)
+      : null;
   const extendedCutoffDaysRemaining = extendedCutoffDate ? diffDays(validToday, extendedCutoffDate) : null;
 
   if (!validExpiry) {
@@ -189,6 +260,7 @@ export function getWarrantySummary(
       expiresOn: null,
       extendedCutoffDate,
       extendedCutoffDaysRemaining,
+      extendedCutoffLabel: extendedCutoffDate ? extendedCutoffLabel : null,
       label: 'No expiry set',
     };
   }
@@ -201,6 +273,7 @@ export function getWarrantySummary(
       expiresOn: validExpiry,
       extendedCutoffDate,
       extendedCutoffDaysRemaining,
+      extendedCutoffLabel: extendedCutoffDate ? extendedCutoffLabel : null,
       label: `Expired ${Math.abs(daysRemaining)}d ago`,
     };
   }
@@ -211,6 +284,7 @@ export function getWarrantySummary(
       expiresOn: validExpiry,
       extendedCutoffDate,
       extendedCutoffDaysRemaining,
+      extendedCutoffLabel: extendedCutoffDate ? extendedCutoffLabel : null,
       label: 'Expires today',
     };
   }
@@ -221,6 +295,7 @@ export function getWarrantySummary(
       expiresOn: validExpiry,
       extendedCutoffDate,
       extendedCutoffDaysRemaining,
+      extendedCutoffLabel: extendedCutoffDate ? extendedCutoffLabel : null,
       label: `Expiring in ${daysRemaining}d`,
     };
   }
@@ -230,6 +305,7 @@ export function getWarrantySummary(
     expiresOn: validExpiry,
     extendedCutoffDate,
     extendedCutoffDaysRemaining,
+    extendedCutoffLabel: extendedCutoffDate ? extendedCutoffLabel : null,
     label: `Covered · ${daysRemaining}d left`,
   };
 }

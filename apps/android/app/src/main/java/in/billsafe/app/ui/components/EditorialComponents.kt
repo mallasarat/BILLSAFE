@@ -49,8 +49,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import `in`.billsafe.app.core.DateUtilsIst
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,6 +85,23 @@ import `in`.billsafe.app.ui.theme.BillSafeMotion
 import `in`.billsafe.app.ui.theme.BillSafeRadius
 import `in`.billsafe.app.ui.theme.SpaceGroteskFontFamily
 import `in`.billsafe.app.ui.theme.rememberReducedMotion
+
+/** Returns today's ISO date in the configured timezone, refreshing automatically on ON_RESUME (midnight rollover / travel). */
+@Composable
+fun rememberTodayIso(timezone: String?): String {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var today by remember(timezone) { mutableStateOf(DateUtilsIst.todayIso(timezone)) }
+    DisposableEffect(lifecycleOwner, timezone) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                today = DateUtilsIst.todayIso(timezone)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return today
+}
 
 /** Tracked uppercase editorial eyebrow label with optional Vermilion indicator dot. */
 @Composable

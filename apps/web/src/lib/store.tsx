@@ -4,6 +4,7 @@ import {
   addDays,
   buildDuplicateInvoiceKey,
   createDefaultProfileDoc,
+  getExtendedWarrantyCutoffRule,
   getTodayIso,
   validateGstin,
   type VaultV2Snapshot,
@@ -448,19 +449,26 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         });
       }
       if (asset.purchase_date) {
-        const d300 = addDays(asset.purchase_date, 300);
-        if (d300 > getTodayIso(new Date(), activeVault.profile.timezone)) {
-          newLcs.push({
-            id: `lc-${crypto.randomUUID()}`,
-            asset_id: asset.id,
-            kind: 'extended_warranty_cutoff',
-            title: `Extended warranty cutoff (Day 300) — ${asset.name}`,
-            due_date: d300,
-            repeat_interval_days: null,
-            last_completed_at: null,
-            remind_days: [30, 7, 1],
-            done_at: null,
-          });
+        const cutoffRule = getExtendedWarrantyCutoffRule({
+          category: asset.category,
+          brand: asset.brand,
+          warrantyMonths: asset.warranty_months,
+        });
+        if (cutoffRule) {
+          const cutoffDate = addDays(asset.purchase_date, cutoffRule.days);
+          if (cutoffDate > getTodayIso(new Date(), activeVault.profile.timezone)) {
+            newLcs.push({
+              id: `lc-${crypto.randomUUID()}`,
+              asset_id: asset.id,
+              kind: 'extended_warranty_cutoff',
+              title: `${cutoffRule.label} — ${asset.name}`,
+              due_date: cutoffDate,
+              repeat_interval_days: null,
+              last_completed_at: null,
+              remind_days: [30, 7, 1],
+              done_at: null,
+            });
+          }
         }
       }
       for (const ex of input.extraLifecycles ?? []) {
@@ -746,8 +754,17 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         dispatchDueWebNotifications(activeVault.profile, activeVault.lifecycles);
       }
     };
+    // Re-check hourly while tab stays open across a midnight date boundary.
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        dispatchDueWebNotifications(activeVault.profile, activeVault.lifecycles);
+      }
+    }, 60 * 60 * 1000);
     document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [vaultLoaded, activeVault.profile, activeVault.lifecycles]);
 
   const submitFeedback = useCallback(
@@ -765,7 +782,13 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           return;
         }
       }
-      const existing = JSON.parse(localStorage.getItem('billsafe_demo_feedback') ?? '[]') as unknown[];
+      let existing: unknown[] = [];
+      try {
+        const raw = JSON.parse(localStorage.getItem('billsafe_demo_feedback') ?? '[]');
+        if (Array.isArray(raw)) existing = raw;
+      } catch {
+        existing = [];
+      }
       existing.push({ ...entry, created_at: new Date().toISOString() });
       localStorage.setItem('billsafe_demo_feedback', JSON.stringify(existing));
     },

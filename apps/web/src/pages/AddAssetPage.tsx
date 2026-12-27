@@ -270,7 +270,7 @@ export function AddAssetPage() {
               Add your invoice or receipt
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
-              Digital PDFs are read on your device. Photos are compressed before saving.
+              Digital PDFs are read on your device. Photo OCR is not enabled on web — enter or confirm photo details manually.
             </p>
           </div>
 

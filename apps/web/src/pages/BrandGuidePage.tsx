@@ -8,9 +8,10 @@ import { useToast } from '../components/ui/Toast';
 export function BrandGuidePage() {
   const { brand } = useParams();
   const guide = getBrandGuideBySlug(brand ?? '');
-  const { submitFeedback } = useBillSafe();
+  const { submitFeedback, mode } = useBillSafe();
   const { showToast } = useToast();
   const [reported, setReported] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   if (!guide) {
     return (
@@ -26,13 +27,28 @@ export function BrandGuidePage() {
   }
 
   const handleReportOutdated = async () => {
-    await submitFeedback({
-      category: 'data_fix',
-      page_path: `/guides/warranties/${guide.slug}`,
-      message: `User flagged contact/warranty info as potentially outdated for ${guide.brand}.`,
-    });
-    setReported(true);
-    showToast('Thanks — flagged for review!');
+    if (submitting || reported) return;
+    setSubmitting(true);
+    try {
+      await submitFeedback({
+        category: 'data_fix',
+        page_path: `/guides/warranties/${guide.slug}`,
+        message: `User flagged contact/warranty info as potentially outdated for ${guide.brand}.`,
+      });
+      setReported(true);
+      showToast(
+        mode === 'supabase'
+          ? 'Thanks — flagged for review!'
+          : 'Saved locally on this device — sign in to send to the team.'
+      );
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'Could not save report. Please try again.',
+        tone: 'error',
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -164,12 +180,18 @@ export function BrandGuidePage() {
 
           <button
             type="button"
-            onClick={handleReportOutdated}
-            disabled={reported}
+            onClick={() => void handleReportOutdated()}
+            disabled={reported || submitting}
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-muted hover:text-ink disabled:text-brand-700"
           >
             <Flag className="h-3.5 w-3.5" />
-            {reported ? 'Thanks — flagged for review' : 'Info outdated? Report fix'}
+            {submitting
+              ? 'Saving report…'
+              : reported
+                ? mode === 'supabase'
+                  ? 'Thanks — flagged for review'
+                  : 'Saved locally (sign in to submit)'
+                : 'Info outdated? Report fix'}
           </button>
         </div>
       </div>

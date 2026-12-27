@@ -1,4 +1,4 @@
-import { addDays, computeWarrantyExpiry, getTodayIstIso } from './dates.js';
+import { addDays, computeWarrantyExpiry, getExtendedWarrantyCutoffRule, getTodayIstIso } from './dates.js';
 import { ASSET_BENCHMARKS, type AssetCategory } from './lifespan.js';
 import { buildDuplicateInvoiceKey } from './claimReadiness.js';
 
@@ -374,6 +374,12 @@ export async function processInboundEmailEvent(
       lastLifecycleAlertPercent: 0,
     };
 
+    const cutoffRule = getExtendedWarrantyCutoffRule({
+      category: typeof assetDoc.category === 'string' ? assetDoc.category : event.asset.category ?? null,
+      brand: typeof assetDoc.brand === 'string' ? assetDoc.brand : event.asset.brand ?? null,
+      warrantyMonths,
+    });
+    const cutoffDate = cutoffRule ? addDays(purchaseDate, cutoffRule.days) : null;
     const lifecycleInputs: InboundLifecyclePayload[] =
       event.lifecycles && event.lifecycles.length > 0
         ? event.lifecycles
@@ -381,12 +387,16 @@ export async function processInboundEmailEvent(
             ...(warrantyExpiresOn
               ? [{ kind: 'warranty' as const, title: `${assetDoc.name} warranty ends`, due_date: warrantyExpiresOn, remind_days: [30, 7, 1] }]
               : []),
-            {
-              kind: 'extended_warranty_cutoff' as const,
-              title: `Extended warranty cutoff (Day 300) — ${assetDoc.name}`,
-              due_date: addDays(purchaseDate, 300),
-              remind_days: [30, 7, 1],
-            },
+            ...(cutoffRule && cutoffDate
+              ? [
+                  {
+                    kind: 'extended_warranty_cutoff' as const,
+                    title: `${cutoffRule.label} — ${assetDoc.name}`,
+                    due_date: cutoffDate,
+                    remind_days: [30, 7, 1],
+                  },
+                ]
+              : []),
           ];
 
     const lifecycleDocs = lifecycleInputs
