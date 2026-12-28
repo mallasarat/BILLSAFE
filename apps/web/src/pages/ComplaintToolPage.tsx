@@ -3,6 +3,7 @@ import { Download, ExternalLink, FileText, Scale } from 'lucide-react';
 import {
   calculateCpaJurisdiction,
   ESCALATION_LADDER,
+  findUnsupportedComplaintScriptFields,
   generateComplaintPdfBytes,
   getTodayIstIso,
   rupeesToPaise,
@@ -32,6 +33,20 @@ export function ComplaintToolPage() {
 
   const amountPaise = rupeesToPaise(amountRs);
   const jurisdiction = useMemo(() => calculateCpaJurisdiction(amountPaise), [amountPaise]);
+  const unsupportedScriptFields = useMemo(
+    () =>
+      findUnsupportedComplaintScriptFields({
+        consumerName,
+        recipientName,
+        productName,
+        brand,
+        invoiceNumber,
+        serialNumber,
+        priorTicketId,
+        defectSummary,
+      }),
+    [consumerName, recipientName, productName, brand, invoiceNumber, serialNumber, priorTicketId, defectSummary]
+  );
 
   const handleDownload = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,6 +151,16 @@ export function ComplaintToolPage() {
               className="bs-input"
             />
           </div>
+
+          {unsupportedScriptFields.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-[4px] border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs font-medium text-status-warn-text leading-relaxed"
+            >
+              <strong>English-only PDF font:</strong> Non-Latin characters (such as Hindi or Telugu) in{' '}
+              <strong>{unsupportedScriptFields.join(', ')}</strong> will appear blank in the downloaded PDF. Please transliterate or write those fields in English before generating.
+            </div>
+          )}
 
           <MorphButton
             type="submit"

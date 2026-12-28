@@ -12,6 +12,7 @@ import {
   countSnapshotRecords,
   diffV2Snapshots,
   enqueueOutboxMutations,
+  filterWinningOutboxMutations,
   loadLocalV2Cache,
   loadOutbox,
   saveLocalV2Cache,
@@ -205,5 +206,31 @@ describe('vaultV2Sync cache, outbox, diff and adapters', () => {
     expect(roundTrip.assets[0]?.version).toBe(4);
     expect(roundTrip.assets[0]?.notes).toBe('Bedroom AC');
     expect(roundTrip.assets[0]?.lastLifecycleAlertPercent).toBe(0);
+  });
+
+  it('drops stale offline outbox mutations when remote has newer version or tombstone', () => {
+    const staleAsset = makeAsset({ id: 'a-stale', updatedAtMs: 1000, version: 1, name: 'Old offline edit' });
+    const winningAsset = makeAsset({ id: 'a-win', updatedAtMs: 3000, version: 3, name: 'Newer offline edit' });
+    const brandNewAsset = makeAsset({ id: 'a-new', updatedAtMs: 500, version: 1, name: 'Brand new offline item' });
+    const staleOverTomb = makeAsset({ id: 'a-del', updatedAtMs: 1000, version: 1, name: 'Resurrect attempt' });
+
+    const remoteMeta = new Map([
+      ['assets:a-stale', { id: 'a-stale', updatedAtMs: 2000, version: 2, deletedAtMs: null }],
+      ['assets:a-win', { id: 'a-win', updatedAtMs: 2000, version: 2, deletedAtMs: null }],
+      ['assets:a-del', { id: 'a-del', updatedAtMs: 2000, version: 2, deletedAtMs: 2000 }],
+    ]);
+
+    const { toPush, skippedStale } = filterWinningOutboxMutations(
+      [
+        { subcollection: 'assets', id: 'a-stale', payload: staleAsset, queuedAtMs: 1000 },
+        { subcollection: 'assets', id: 'a-win', payload: winningAsset, queuedAtMs: 3000 },
+        { subcollection: 'assets', id: 'a-new', payload: brandNewAsset, queuedAtMs: 500 },
+        { subcollection: 'assets', id: 'a-del', payload: staleOverTomb, queuedAtMs: 1000 },
+      ],
+      remoteMeta
+    );
+
+    expect(skippedStale).toBe(2);
+    expect(toPush.map((m) => m.id).sort()).toEqual(['a-new', 'a-win']);
   });
 });

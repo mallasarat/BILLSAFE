@@ -512,7 +512,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
                     )
                     PrivacySection(
                         "Optional AI bill scan",
-                        "AI Deep Scan (for Telugu, Hindi & handwritten bills) only contacts Google's Gemini API when you add your own key in Settings. Keys stay in private app preferences and are never included in exported ZIP backups."
+                        "AI Deep Scan (for Telugu, Hindi & handwritten bills) only contacts Google's Gemini API when you add your own key in Settings. When enabled, bill images — which may contain names, addresses, phone numbers and GSTINs — are sent to Google for reading. Keys stay in private app preferences and are never included in exported ZIP backups."
                     )
                     PrivacySection(
                         "No ads, no tracking",

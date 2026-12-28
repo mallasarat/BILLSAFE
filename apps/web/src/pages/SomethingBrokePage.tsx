@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   calculateCpaJurisdiction,
   findBrandGuideByName,
+  findUnsupportedComplaintScriptFields,
   formatDisplayDate,
   formatInr,
   generateComplaintPdfBytes,
@@ -101,7 +102,7 @@ export function SomethingBrokePage() {
   const handleDownloadPdf = async () => {
     if (!selectedAsset) return;
     try {
-      const bytes = await generateComplaintPdfBytes({
+      const payload = {
         consumerName: profile?.email?.split('@')[0] || 'Customer',
         consumerEmail: profile?.email,
         recipientName: brandGuide ? `${brandGuide.brand} Grievance Officer` : `${selectedAsset.seller_name ?? 'Seller'} Support`,
@@ -116,14 +117,23 @@ export function SomethingBrokePage() {
         defectSummary: defectSummary.trim() || 'Product stopped working properly during normal household use.',
         priorTicketId: priorTicketId.trim() || undefined,
         requestedRemedy: remedy,
-      });
+      };
+      const unsupportedFields = findUnsupportedComplaintScriptFields(payload);
+      const bytes = await generateComplaintPdfBytes(payload);
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       downloadBlob(
         new Blob([copy], { type: 'application/pdf' }),
         `BillSafe_Complaint_${selectedAsset.name.replace(/\s+/g, '_').slice(0, 32)}.pdf`
       );
-      showToast('Complaint PDF downloaded');
+      if (unsupportedFields.length > 0) {
+        showToast({
+          message: `PDF downloaded, but non-English script in ${unsupportedFields.join(', ')} will appear blank. Use English text for best results.`,
+          tone: 'info',
+        });
+      } else {
+        showToast('Complaint PDF downloaded');
+      }
     } catch {
       showToast({ message: 'Could not generate PDF', tone: 'error' });
     }

@@ -23,6 +23,38 @@ export interface ComplaintLetterInput {
   letterDate?: string;
 }
 
+const SAFE_CONVERTED_RE = /[₹“”‘’–—→]/g;
+const NON_ASCII_RE = /[^\x00-\x7F]/;
+
+/**
+ * Returns the list of field labels containing non-ASCII scripts (such as Telugu or Hindi)
+ * that standard PDF Helvetica WinAnsi fonts cannot render and would replace with spaces.
+ */
+export function findUnsupportedComplaintScriptFields(
+  input: Partial<ComplaintLetterInput>
+): string[] {
+  const candidates: Array<[string, string | undefined]> = [
+    ['Your name', input.consumerName],
+    ['Address', input.consumerAddress],
+    ['Recipient / Officer', input.recipientName],
+    ['Product name', input.productName],
+    ['Brand', input.brand],
+    ['Defect description', input.defectSummary],
+    ['Invoice number', input.invoiceNumber],
+    ['Serial / IMEI', input.serialNumber],
+    ['Prior ticket ID', input.priorTicketId],
+  ];
+  const affected: string[] = [];
+  for (const [label, value] of candidates) {
+    if (!value) continue;
+    const stripped = value.replace(SAFE_CONVERTED_RE, '');
+    if (NON_ASCII_RE.test(stripped)) {
+      affected.push(label);
+    }
+  }
+  return affected;
+}
+
 function sanitizeWinAnsi(text: string): string {
   // Standard PDF Helvetica supports WinAnsi only; replace ₹ / smart quotes cleanly for free English PDFs.
   return text

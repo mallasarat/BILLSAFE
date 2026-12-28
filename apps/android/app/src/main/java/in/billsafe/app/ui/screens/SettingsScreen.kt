@@ -605,7 +605,7 @@ fun SettingsScreen(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Only needed if you want extra help reading handwritten, Hindi or Telugu bills. Stored privately on this phone.",
+                    "Only needed if you want extra help reading handwritten, Hindi or Telugu bills. Your key stays in private storage on this phone (excluded from ZIP backups), but when a key is added, bill images — which may contain names, addresses, phone numbers and GSTINs — are sent to Google's Gemini API for reading.",
                     style = MaterialTheme.typography.bodySmall,
                     color = BillSafeColors.InkMuted
                 )

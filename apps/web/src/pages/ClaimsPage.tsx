@@ -4,6 +4,7 @@ import { Download, Scale } from 'lucide-react';
 import {
   ESCALATION_LADDER,
   calculateCpaJurisdiction,
+  findUnsupportedComplaintScriptFields,
   formatDisplayDate,
   formatInrFromPaise,
   generateComplaintPdfBytes,
@@ -39,7 +40,7 @@ export function ClaimsPage() {
     if (!claim || !asset) return;
     setPdfStatusById((prev) => ({ ...prev, [claimId]: 'loading' }));
     try {
-      const bytes = await generateComplaintPdfBytes({
+      const payload = {
         consumerName: profile?.email.split('@')[0] ?? 'Consumer',
         consumerEmail: profile?.email,
         recipientName: `${asset.brand ?? asset.seller_name ?? 'Brand'} Grievance Officer`,
@@ -53,7 +54,9 @@ export function ClaimsPage() {
         defectSummary: claim.defect_summary,
         priorTicketId: claim.prior_ticket_id ?? undefined,
         requestedRemedy: claim.requested_remedy,
-      });
+      };
+      const unsupportedFields = findUnsupportedComplaintScriptFields(payload);
+      const bytes = await generateComplaintPdfBytes(payload);
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       downloadBlob(
@@ -61,7 +64,14 @@ export function ClaimsPage() {
         `BillSafe_Claim_${asset.brand ?? 'Notice'}.pdf`
       );
       setPdfStatusById((prev) => ({ ...prev, [claimId]: 'success' }));
-      showToast('Complaint Notice PDF downloaded!');
+      if (unsupportedFields.length > 0) {
+        showToast({
+          message: `PDF downloaded, but non-English script in ${unsupportedFields.join(', ')} will appear blank. Use English text for best results.`,
+          tone: 'info',
+        });
+      } else {
+        showToast('Complaint Notice PDF downloaded!');
+      }
       window.setTimeout(() => {
         setPdfStatusById((prev) => ({ ...prev, [claimId]: 'idle' }));
       }, 2000);

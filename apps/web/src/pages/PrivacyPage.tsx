@@ -15,8 +15,12 @@ const SECTIONS = [
     body: 'Your account is authenticated with Supabase Auth (email and password), your vault metadata is stored in Supabase Postgres, and uploaded bill PDFs and photos are stored privately in Supabase Storage. Every table and Storage bucket enforces owner-only Row Level Security tied to auth.uid(), with server-side storage limits. The web app is served from Cloudflare static hosting.',
   },
   {
-    title: '4. Your Rights: Export & Self-Serve Deletion',
-    body: 'You can export your complete vault (JSON + CSV ZIP) or permanently delete your account, Postgres data, and all attached Storage files directly from Settings at any time.',
+    title: '4. Optional Google Gemini AI Bill Reading (Android Only)',
+    body: 'BillSafe works fully offline without AI. Only if you manually add your own Gemini API key in Android Settings will bill images be sent to Google’s Gemini API to read handwritten, Hindi, or Telugu bills. Because bill images can contain personal details such as names, addresses, phone numbers, and GSTINs, only enable this if you are comfortable sending those images to Google under Google’s API terms. Your API key stays in private app storage on your phone and is excluded from ZIP backups.',
+  },
+  {
+    title: '5. Your Rights: Export & Self-Serve Deletion',
+    body: 'You can export your complete vault (including real invoice files in ZIP format) or permanently delete your account, Postgres data, and all attached Storage files directly from Settings at any time.',
   },
 ];
 
@@ -44,7 +48,7 @@ export function PrivacyPage() {
 
         <section className="bento-card-dark p-5 sm:p-6">
           <h2 className="font-display text-base font-extrabold text-ink">
-            5. Grievance &amp; Data Fiduciary Contact
+            6. Grievance &amp; Data Fiduciary Contact
           </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
             Email us at{' '}

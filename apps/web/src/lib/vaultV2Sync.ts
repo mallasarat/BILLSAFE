@@ -7,6 +7,7 @@ import {
   createTombstone,
   filterActiveRecords,
   mergeRecordSets,
+  resolveRecordConflict,
   type SyncMetadata,
   type VaultAssetDoc,
   type VaultAttachmentDoc,
@@ -128,8 +129,12 @@ export function countSnapshotRecords(snap: VaultV2Snapshot): number {
 
 // ==================== Postgres Row <-> Canonical Doc Mappers ====================
 
-function profileToRow(p: VaultProfileDoc, uid: string): Record<string, unknown> {
-  return {
+function profileToRow(
+  p: VaultProfileDoc,
+  uid: string,
+  options: { includePlanTier?: boolean } = {}
+): Record<string, unknown> {
+  const row: Record<string, unknown> = {
     user_id: uid,
     schema_version: VAULT_SCHEMA_VERSION,
     email: p.email,
@@ -138,7 +143,6 @@ function profileToRow(p: VaultProfileDoc, uid: string): Record<string, unknown> 
     inbound_email_token: p.inboundEmailToken,
     last_verification_code: p.lastVerificationCode,
     last_verification_at: p.lastVerificationAt,
-    plan_tier: p.planTier,
     email_reminders: p.emailReminders,
     push_reminders: p.pushReminders,
     local_push_reminders: p.localPushReminders,
@@ -147,6 +151,10 @@ function profileToRow(p: VaultProfileDoc, uid: string): Record<string, unknown> 
     updated_at_ms: p.updatedAtMs,
     version: p.version,
   };
+  if (options.includePlanTier) {
+    row.plan_tier = 'free';
+  }
+  return row;
 }
 
 function rowToProfile(
@@ -361,10 +369,71 @@ function rowToClaim(row: Record<string, unknown>, uid: string): VaultClaimDoc {
 
 // ==================== Supabase PostgREST Sync ====================
 
+export interface RemoteRecordMeta {
+  id: string;
+  updatedAtMs: number;
+  version: number;
+  deletedAtMs: number | null;
+}
+
+/**
+ * Compares queued offline mutations against current remote row metadata using
+ * the exact same conflict rule as Android (`resolveRecordConflict`).
+ * Only mutations that strictly beat remote (or do not exist remotely yet) are returned.
+ */
+export function filterWinningOutboxMutations(
+  pending: readonly OutboxMutation[],
+  remoteMetaByKey: ReadonlyMap<string, RemoteRecordMeta>
+): { toPush: OutboxMutation[]; skippedStale: number } {
+  const toPush: OutboxMutation[] = [];
+  let skippedStale = 0;
+
+  for (const m of pending) {
+    const key = `${m.subcollection}:${m.id}`;
+    const remote = remoteMetaByKey.get(key);
+    if (!remote) {
+      toPush.push(m);
+      continue;
+    }
+
+    if (m.subcollection === 'profile') {
+      const localProfile = m.payload as VaultProfileDoc;
+      if (
+        localProfile.updatedAtMs > remote.updatedAtMs ||
+        (localProfile.updatedAtMs === remote.updatedAtMs && localProfile.version > remote.version)
+      ) {
+        toPush.push(m);
+      } else {
+        skippedStale++;
+      }
+      continue;
+    }
+
+    const localMeta = m.payload as SyncMetadata;
+    const remoteMeta: SyncMetadata = {
+      id: remote.id,
+      uid: localMeta.uid,
+      schemaVersion: VAULT_SCHEMA_VERSION,
+      updatedAtMs: remote.updatedAtMs,
+      deletedAtMs: remote.deletedAtMs,
+      version: remote.version,
+    };
+    const res = resolveRecordConflict(localMeta, remoteMeta);
+    if (res.changedRemote) {
+      toPush.push(m);
+    } else {
+      skippedStale++;
+    }
+  }
+
+  return { toPush, skippedStale };
+}
+
 export async function writeV2Mutations(
   supabase: SupabaseClient,
   uid: string,
-  mutations: OutboxMutation[]
+  mutations: OutboxMutation[],
+  options: { includePlanTierOnProfile?: boolean } = {}
 ): Promise<void> {
   if (mutations.length === 0) return;
 
@@ -380,7 +449,11 @@ export async function writeV2Mutations(
     }
     switch (m.subcollection) {
       case 'profile':
-        profiles.push(profileToRow(m.payload as VaultProfileDoc, uid));
+        profiles.push(
+          profileToRow(m.payload as VaultProfileDoc, uid, {
+            includePlanTier: options.includePlanTierOnProfile,
+          })
+        );
         break;
       case VAULT_SUBCOLLECTIONS.assets:
         assets.push(assetToRow(m.payload as VaultAssetDoc, uid));
@@ -424,9 +497,72 @@ export async function flushOutbox(supabase: SupabaseClient, uid: string): Promis
     saveOutbox(uid, []);
     throw new Error('Discarded mismatched offline queue entries to protect your account.');
   }
-  await writeV2Mutations(supabase, uid, pending);
+
+  // Fetch remote version metadata before pushing so stale offline edits never overwrite newer cloud data.
+  const remoteMetaByKey = new Map<string, RemoteRecordMeta>();
+  const idsFor = (sub: OutboxMutation['subcollection']) =>
+    pending.filter((m) => m.subcollection === sub).map((m) => m.id);
+
+  const profilePending = pending.some((m) => m.subcollection === 'profile');
+  const tableChecks: Array<{
+    sub: OutboxMutation['subcollection'];
+    table: string;
+    ids: string[];
+  }> = [
+    { sub: VAULT_SUBCOLLECTIONS.assets, table: 'assets', ids: idsFor(VAULT_SUBCOLLECTIONS.assets) },
+    { sub: VAULT_SUBCOLLECTIONS.attachments, table: 'attachments', ids: idsFor(VAULT_SUBCOLLECTIONS.attachments) },
+    { sub: VAULT_SUBCOLLECTIONS.lifecycles, table: 'lifecycles', ids: idsFor(VAULT_SUBCOLLECTIONS.lifecycles) },
+    { sub: VAULT_SUBCOLLECTIONS.claims, table: 'claims', ids: idsFor(VAULT_SUBCOLLECTIONS.claims) },
+  ];
+
+  if (profilePending) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('user_id, updated_at_ms, version')
+      .eq('user_id', uid)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (data) {
+      remoteMetaByKey.set(`profile:${uid}`, {
+        id: uid,
+        updatedAtMs: Number((data as Record<string, unknown>).updated_at_ms ?? 0),
+        version: Math.max(1, Number((data as Record<string, unknown>).version ?? 1)),
+        deletedAtMs: null,
+      });
+    }
+  }
+
+  await Promise.all(
+    tableChecks
+      .filter((t) => t.ids.length > 0)
+      .map(async ({ sub, table, ids }) => {
+        const { data, error } = await supabase
+          .from(table)
+          .select('id, updated_at_ms, version, deleted_at_ms')
+          .eq('user_id', uid)
+          .in('id', ids);
+        if (error) throw new Error(error.message);
+        for (const raw of (data ?? []) as Record<string, unknown>[]) {
+          const id = String(raw.id);
+          remoteMetaByKey.set(`${sub}:${id}`, {
+            id,
+            updatedAtMs: Number(raw.updated_at_ms ?? 0),
+            version: Math.max(1, Number(raw.version ?? 1)),
+            deletedAtMs:
+              raw.deleted_at_ms === null || raw.deleted_at_ms === undefined
+                ? null
+                : Number(raw.deleted_at_ms),
+          });
+        }
+      })
+  );
+
+  const { toPush } = filterWinningOutboxMutations(pending, remoteMetaByKey);
+  if (toPush.length > 0) {
+    await writeV2Mutations(supabase, uid, toPush);
+  }
   saveOutbox(uid, []);
-  return pending.length;
+  return toPush.length;
 }
 
 export interface LoadV2Result {
@@ -473,9 +609,12 @@ export async function loadV2VaultFromSupabase(params: {
     );
   } else {
     profile = createDefaultProfileDoc(uid, email, generateInboundToken());
-    await writeV2Mutations(supabase, uid, [
-      { subcollection: 'profile', id: uid, payload: profile, queuedAtMs: Date.now() },
-    ]);
+    await writeV2Mutations(
+      supabase,
+      uid,
+      [{ subcollection: 'profile', id: uid, payload: profile, queuedAtMs: Date.now() }],
+      { includePlanTierOnProfile: true }
+    );
   }
 
   let snapshot: VaultV2Snapshot = {
