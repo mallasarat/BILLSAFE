@@ -43,6 +43,8 @@ export interface AttachmentRecord {
   size_bytes: number;
   data_url?: string; // Local preview / demo mode only
   storage_path?: string;
+  digest_sha256?: string; // SHA-256 verification digest of stored bytes
+  is_original?: boolean; // false for legacy compressed WebP image copies
   kind: 'invoice' | 'warranty' | 'service_bill' | 'photo';
   created_at: string;
 }

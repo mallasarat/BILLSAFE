@@ -4,25 +4,25 @@
   /* BillSafe Design System — Japanese-Swiss Editorial
    * Mirrored 1:1 from packages/core/src/designTokens.ts
    */
-  --color-canvas: #F3F1EB;
-  --color-surface: #FCFBF8;
+  --color-canvas: #F7F7F5;
+  --color-surface: #FFFFFF;
   --color-surface-pure: #FFFFFF;
-  --color-surface-muted: #E9E6DE;
-  --color-surface-subtle: #F7F5F0;
-  --color-dark: #171614;
-  --color-dark-elevated: #22201D;
-  --color-dark-border: #35322D;
-  --color-stone: #D9D6CE;
-  --color-warm-grey: #8D8981;
-  --color-line: #D9D6CE;
-  --color-line-strong: #B7B2A8;
-  --color-control-border: #6E6961;
+  --color-surface-muted: #EFEFED;
+  --color-surface-subtle: #F9F9F7;
+  --color-dark: #181818;
+  --color-dark-elevated: #222322;
+  --color-dark-border: #343634;
+  --color-stone: #E5E5E3;
+  --color-warm-grey: #8C8C86;
+  --color-line: #E5E5E3;
+  --color-line-strong: #C8C8C3;
+  --color-control-border: #6E6E68;
 
-  --color-ink: #171614;
-  --color-ink-hover: #2B2926;
-  --color-ink-muted: #5E5A53;
-  --color-ink-subtle: #6E6961;
-  --color-ink-on-dark: #FCFBF8;
+  --color-ink: #181818;
+  --color-ink-hover: #2C2C2A;
+  --color-ink-muted: #62625E;
+  --color-ink-subtle: #6E6E68;
+  --color-ink-on-dark: #F5F5F5;
 
   --color-primary: #171614;
   --color-primary-hover: #2B2926;
@@ -123,23 +123,25 @@
 
 /* Warm charcoal dark theme (opt-in via Settings -> Appearance) */
 :root[data-theme="dark"] {
-  --color-canvas: #121110;
-  --color-surface: #1B1A18;
-  --color-surface-pure: #22201D;
-  --color-surface-muted: #262420;
-  --color-surface-subtle: #1F1D1A;
-  --color-line: #34312C;
-  --color-line-strong: #4B463F;
-  --color-control-border: #6B655D;
-  --color-ink: #F3F1EB;
+  --color-canvas: #101110;
+  --color-surface: #1B1C1B;
+  --color-surface-pure: #222322;
+  --color-surface-muted: #262726;
+  --color-surface-subtle: #1E1F1E;
+  --color-line: #343634;
+  --color-line-strong: #4B4E4B;
+  --color-control-border: #6B6F6B;
+  --color-ink: #F5F5F5;
   --color-ink-hover: #FFFFFF;
-  --color-ink-muted: #B7B2A8;
-  --color-ink-subtle: #9A958B;
-  --color-ink-on-dark: #F3F1EB;
-  --color-header: #121110;
-  --color-secondary: #1B1A18;
-  --color-secondary-hover: #262420;
-  --color-secondary-text: #F3F1EB;
+  --color-ink-muted: #B5B5B0;
+  --color-ink-subtle: #9A9A94;
+  --color-ink-on-dark: #F5F5F5;
+  --color-header: #101110;
+  --color-secondary: #1B1C1B;
+  --color-secondary-hover: #262726;
+  --color-secondary-text: #F5F5F5;
+  --color-accent: #FF7048;
+  --color-vermilion: #FF7048;
   --color-status-ok-bg: #24221E;
   --color-status-ok-border: #4B463F;
   --color-status-ok-text: #F3F1EB;

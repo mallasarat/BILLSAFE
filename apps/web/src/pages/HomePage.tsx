@@ -433,9 +433,12 @@ export function HomePage() {
             <h2 id="review-heading" className="bs-eyebrow text-status-warn-text">
               Needs details
             </h2>
-            <span className="font-mono text-xs text-status-warn-text tabular-nums">
-              {atRiskEntries.length} incomplete
-            </span>
+            <Link
+              to="/app/inbox"
+              className="font-mono text-xs text-status-warn-text tabular-nums underline underline-offset-4"
+            >
+              {atRiskEntries.length} in Inbox →
+            </Link>
           </div>
           <ul className="divide-y divide-status-warn-border border border-t-0 border-status-warn-border rounded-b-[6px] overflow-hidden bg-status-warn-row">
             {atRiskEntries.slice(0, 4).map(({ asset: a, report }) => (

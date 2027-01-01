@@ -1,7 +1,11 @@
 /**
- * Persistent owner-scoped attachment upload queue with exponential backoff.
- * Ensures offline or interrupted invoice uploads resume cleanly across restarts
- * without creating duplicate uploads or marking incomplete records as backed up.
+ * Persistent owner-scoped attachment upload queue with exponential backoff,
+ * per-account single-flight worker lock, and latest-queue reconciliation.
+ *
+ * Guarantees:
+ * - An invoice B enqueued while invoice A is uploading is NEVER overwritten or lost.
+ * - An invoice C deleted while uploading stays deleted (never resurrected).
+ * - Concurrent flush calls for the same account share one active in-flight run.
  */
 
 export interface PendingAttachmentUpload {
@@ -19,6 +23,8 @@ export interface PendingAttachmentUpload {
 
 const MAX_BACKOFF_MS = 5 * 60 * 1000; // 5 minutes
 const BASE_BACKOFF_MS = 2_000;
+
+const activeFlushesByUid = new Map<string, Promise<FlushAttachmentQueueResult>>();
 
 function queueKey(uid: string): string {
   return `billsafe_att_queue_v1_${uid}`;
@@ -95,69 +101,116 @@ export function clearAttachmentQueue(uid: string): void {
 
 export interface FlushAttachmentQueueResult {
   uploadedPaths: Map<string, string>;
+  deletedDuringUploadPaths: string[];
   missingLocalIds: string[];
   failedCount: number;
   remainingCount: number;
 }
 
+function reconcileQueueItem(
+  uid: string,
+  attachmentId: string,
+  updater: (current: PendingAttachmentUpload) => PendingAttachmentUpload | null
+): { existed: boolean; remainingCount: number } {
+  const latest = loadAttachmentQueue(uid);
+  const idx = latest.findIndex((i) => i.attachmentId === attachmentId);
+  if (idx === -1) {
+    return { existed: false, remainingCount: latest.length };
+  }
+  const updated = updater(latest[idx]!);
+  if (updated === null) {
+    latest.splice(idx, 1);
+  } else {
+    latest[idx] = updated;
+  }
+  saveAttachmentQueue(uid, latest);
+  return { existed: true, remainingCount: latest.length };
+}
+
 /**
- * Uploads all due queued attachments using injectable blob lookup and uploader functions
- * so the retry/backoff/dedupe logic is 100% unit-testable.
+ * Uploads all due queued attachments using a per-account single-flight lock and
+ * reconciles each result against the LATEST persisted queue so concurrent enqueues
+ * or deletions are never overwritten.
  */
-export async function flushAttachmentUploadQueue(params: {
+export function flushAttachmentUploadQueue(params: {
   uid: string;
   nowMs?: number;
   forceAll?: boolean;
   readLocalBlob: (attachmentId: string) => Promise<{ bytes: Uint8Array; mimeType: string; fileName: string } | null>;
-  uploadBlob: (item: PendingAttachmentUpload, blob: { bytes: Uint8Array; mimeType: string; fileName: string }) => Promise<string>;
+  uploadBlob: (
+    item: PendingAttachmentUpload,
+    blob: { bytes: Uint8Array; mimeType: string; fileName: string }
+  ) => Promise<string>;
 }): Promise<FlushAttachmentQueueResult> {
-  const { uid, readLocalBlob, uploadBlob, forceAll = false } = params;
-  const nowMs = params.nowMs ?? Date.now();
-  const queue = loadAttachmentQueue(uid);
-  const uploadedPaths = new Map<string, string>();
-  const missingLocalIds: string[] = [];
-  const nextQueue: PendingAttachmentUpload[] = [];
-  let failedCount = 0;
+  const existing = activeFlushesByUid.get(params.uid);
+  if (existing) return existing;
 
-  for (const item of queue) {
-    if (!forceAll && item.nextRetryAtMs > nowMs) {
-      nextQueue.push(item);
-      continue;
+  const run = (async (): Promise<FlushAttachmentQueueResult> => {
+    const { uid, readLocalBlob, uploadBlob, forceAll = false } = params;
+    const nowMs = params.nowMs ?? Date.now();
+    const initialSnapshot = loadAttachmentQueue(uid);
+    const uploadedPaths = new Map<string, string>();
+    const deletedDuringUploadPaths: string[] = [];
+    const missingLocalIds: string[] = [];
+    let failedCount = 0;
+
+    for (const snapshotItem of initialSnapshot) {
+      // Re-check latest queue before starting each item in case it was removed mid-run.
+      const currentItem = loadAttachmentQueue(uid).find(
+        (i) => i.attachmentId === snapshotItem.attachmentId
+      );
+      if (!currentItem) continue;
+      if (!forceAll && currentItem.nextRetryAtMs > nowMs) continue;
+
+      const blob = await readLocalBlob(currentItem.attachmentId);
+      if (!blob || blob.bytes.byteLength === 0) {
+        const res = reconcileQueueItem(uid, currentItem.attachmentId, (latest) => ({
+          ...latest,
+          attempts: latest.attempts + 1,
+          nextRetryAtMs: nowMs + computeBackoffDelayMs(latest.attempts + 1),
+          lastError: 'Local copy missing on this device. Re-attach original file.',
+        }));
+        if (res.existed) {
+          missingLocalIds.push(currentItem.attachmentId);
+          failedCount += 1;
+        }
+        continue;
+      }
+
+      try {
+        const storagePath = await uploadBlob(currentItem, blob);
+        const res = reconcileQueueItem(uid, currentItem.attachmentId, () => null);
+        if (res.existed) {
+          uploadedPaths.set(currentItem.attachmentId, storagePath);
+        } else {
+          // Item was deleted while upload was in flight — report path so caller can clean up remote file.
+          deletedDuringUploadPaths.push(storagePath);
+        }
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Upload failed. Will retry.';
+        const res = reconcileQueueItem(uid, currentItem.attachmentId, (latest) => ({
+          ...latest,
+          attempts: latest.attempts + 1,
+          nextRetryAtMs: nowMs + computeBackoffDelayMs(latest.attempts + 1),
+          lastError: errorMsg,
+        }));
+        if (res.existed) {
+          failedCount += 1;
+        }
+      }
     }
 
-    const blob = await readLocalBlob(item.attachmentId);
-    if (!blob || blob.bytes.byteLength === 0) {
-      missingLocalIds.push(item.attachmentId);
-      nextQueue.push({
-        ...item,
-        attempts: item.attempts + 1,
-        nextRetryAtMs: nowMs + computeBackoffDelayMs(item.attempts + 1),
-        lastError: 'Local copy missing on this device. Re-attach original file.',
-      });
-      failedCount += 1;
-      continue;
-    }
+    return {
+      uploadedPaths,
+      deletedDuringUploadPaths,
+      missingLocalIds,
+      failedCount,
+      remainingCount: loadAttachmentQueue(uid).length,
+    };
+  })().finally(() => {
+    activeFlushesByUid.delete(params.uid);
+  });
 
-    try {
-      const storagePath = await uploadBlob(item, blob);
-      uploadedPaths.set(item.attachmentId, storagePath);
-    } catch (err) {
-      const attempts = item.attempts + 1;
-      failedCount += 1;
-      nextQueue.push({
-        ...item,
-        attempts,
-        nextRetryAtMs: nowMs + computeBackoffDelayMs(attempts),
-        lastError: err instanceof Error ? err.message : 'Upload failed. Will retry.',
-      });
-    }
-  }
-
-  saveAttachmentQueue(uid, nextQueue);
-  return {
-    uploadedPaths,
-    missingLocalIds,
-    failedCount,
-    remainingCount: nextQueue.length,
-  };
+  activeFlushesByUid.set(params.uid, run);
+  return run;
 }

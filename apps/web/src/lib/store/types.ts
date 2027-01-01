@@ -44,6 +44,8 @@ export interface AddAssetInput {
     size_bytes: number;
     data_url?: string;
     extracted_text?: string;
+    is_original?: boolean;
+    digest_sha256?: string;
   };
   extraLifecycles?: Array<{
     kind: LifecycleRecord['kind'];

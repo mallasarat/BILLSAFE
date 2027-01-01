@@ -101,13 +101,12 @@ export function AddAssetPage() {
   const [uncertainFields, setUncertainFields] = useState<string[]>([]);
   const [rawFile, setRawFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [compressedBlob, setCompressedBlob] = useState<Blob | null>(null);
-  const [compressedSize, setCompressedSize] = useState<number | null>(null);
   const [rotation, setRotation] = useState<0 | 90 | 180 | 270>(0);
   const [extractedText, setExtractedText] = useState('');
   const [extracting, setExtracting] = useState(false);
   const [extractNote, setExtractNote] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [quickSaving, setQuickSaving] = useState(false);
 
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -230,8 +229,6 @@ export function AddAssetPage() {
     setUncertainFields([]);
     setRawFile(null);
     setPreviewUrl(null);
-    setCompressedBlob(null);
-    setCompressedSize(null);
     setExtractedText('');
     setExtractNote(null);
     setFormError(null);
@@ -247,8 +244,6 @@ export function AddAssetPage() {
 
     if (file.type === 'application/pdf') {
       setPreviewUrl(null);
-      setCompressedBlob(file);
-      setCompressedSize(file.size);
       setExtracting(true);
       try {
         const text = await extractPdfText(file);
@@ -302,23 +297,68 @@ export function AddAssetPage() {
     }
 
     const compressed = await compressAndRotateImage(file, 0);
-    setCompressedBlob(compressed.blob);
-    setCompressedSize(compressed.sizeBytes);
     setPreviewUrl(compressed.dataUrl);
     setUncertainFields(['name', 'amount', 'serial']);
     setExtractNote(
-      `Photo attached (${(compressed.sizeBytes / 1024).toFixed(0)} KB). Enter or confirm the highlighted details below.`
+      `Original photo preserved (${(file.size / 1024).toFixed(0)} KB). Preview generated at ${(compressed.sizeBytes / 1024).toFixed(0)} KB. Enter or confirm details below.`
     );
     setStep(2);
+  };
+
+  const handleQuickSave = async (file: File) => {
+    setQuickSaving(true);
+    setFormError(null);
+    try {
+      const bm = ASSET_BENCHMARKS.other;
+      let localPreview: string | undefined;
+      if (file.type.startsWith('image/')) {
+        const compressed = await compressAndRotateImage(file, 0);
+        localPreview = compressed.dataUrl;
+      }
+      const cleanTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      const { asset } = await addAsset({
+        name: cleanTitle || 'Receipt (needs review)',
+        brand: null,
+        category: 'other',
+        seller_name: null,
+        invoice_number: null,
+        gstin: null,
+        purchase_date: null,
+        amount_paise: 0,
+        warranty_months: 0,
+        warranty_expires_on: null,
+        expected_lifespan_months: bm.expectedLifespanMonths,
+        serial_number: null,
+        ingest_source: file.type.startsWith('image/') ? 'camera' : 'upload',
+        notes: 'Quick-saved — review details in Inbox.',
+        attachment: {
+          file,
+          file_name: file.name,
+          mime_type: file.type || 'application/octet-stream',
+          size_bytes: file.size,
+          data_url: localPreview,
+          is_original: true,
+        },
+      });
+      clearAddDraft(draftStorageKey);
+      showToast('Saved on this device — review later in Inbox');
+      navigate(`/app/inbox?saved=${encodeURIComponent(asset.id)}`);
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'Could not quick-save this file.',
+        tone: 'error',
+      });
+    } finally {
+      setQuickSaving(false);
+    }
   };
 
   const handleRotate = async () => {
     if (!rawFile || rawFile.type === 'application/pdf') return;
     const nextRot = ((rotation + 90) % 360) as 0 | 90 | 180 | 270;
     setRotation(nextRot);
+    // Only rotates the preview thumbnail — original saved file bytes stay immutable.
     const compressed = await compressAndRotateImage(rawFile, nextRot);
-    setCompressedBlob(compressed.blob);
-    setCompressedSize(compressed.sizeBytes);
     setPreviewUrl(compressed.dataUrl);
   };
 
@@ -382,21 +422,21 @@ export function AddAssetPage() {
           ? 'camera'
           : 'upload',
         notes: notes.trim() || null,
-        attachment:
-          rawFile && compressedBlob
-            ? {
-                file: compressedBlob,
-                file_name:
-                  rawFile.type === 'application/pdf'
-                    ? rawFile.name
-                    : `${rawFile.name.replace(/\.[^.]+$/, '')}.webp`,
-                mime_type:
-                  rawFile.type === 'application/pdf' ? 'application/pdf' : 'image/webp',
-                size_bytes: compressedSize ?? compressedBlob.size,
-                data_url: previewUrl ?? undefined,
-                extracted_text: extractedText,
-              }
-            : undefined,
+        attachment: rawFile
+          ? {
+              file: rawFile,
+              file_name: rawFile.name,
+              mime_type:
+                rawFile.type ||
+                (rawFile.name.toLowerCase().endsWith('.pdf')
+                  ? 'application/pdf'
+                  : 'application/octet-stream'),
+              size_bytes: rawFile.size,
+              data_url: previewUrl ?? undefined,
+              extracted_text: extractedText,
+              is_original: true,
+            }
+          : undefined,
         extraLifecycles,
       });
 
@@ -482,6 +522,21 @@ export function AddAssetPage() {
                 capture="environment"
                 className="hidden"
                 onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
+              />
+            </label>
+
+            <label className={`cursor-pointer bs-btn-accent w-full sm:w-auto ${quickSaving ? 'opacity-60 pointer-events-none' : ''}`}>
+              {quickSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {quickSaving ? 'Saving original…' : 'Quick Save (review later)'}
+              <input
+                type="file"
+                accept="application/pdf,image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) void handleQuickSave(f);
+                }}
               />
             </label>
 

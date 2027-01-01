@@ -44,6 +44,7 @@ import {
   removeAttachmentFromQueue,
 } from './attachmentQueue';
 import { retrieveAttachmentDocument, type RetrievedDocument } from './documentRetrieval';
+import { computeSha256Hex } from './fileDigest';
 import {
   deleteLocalBlob,
   deleteOwnerLocalBlobs,
@@ -146,6 +147,9 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           },
         });
         uploadedPaths = flushedAtts.uploadedPaths;
+        for (const orphanPath of flushedAtts.deletedDuringUploadPaths) {
+          await deleteBillFromSupabase(user, orphanPath).catch(() => {});
+        }
       }
 
       const v2 = await loadV2VaultFromSupabase({
@@ -271,6 +275,11 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           });
         },
       });
+      if (attResult.deletedDuringUploadPaths.length > 0) {
+        for (const orphanPath of attResult.deletedDuringUploadPaths) {
+          await deleteBillFromSupabase(sbUser, orphanPath).catch(() => {});
+        }
+      }
       if (attResult.uploadedPaths.size > 0 && sbV2Snapshot) {
         const patchedAtts = sbV2Snapshot.attachments.map((att) => {
           const uploadedPath = attResult.uploadedPaths.get(att.id);
@@ -584,51 +593,57 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       };
 
       let storagePath: string | undefined;
+      let digestSha256: string | undefined = input.attachment?.digest_sha256;
       const attId = `att-${crypto.randomUUID()}`;
-      if (usingSupabase && sbUser && input.attachment) {
-        // Persist file bytes locally in IndexedDB BEFORE remote upload and CHECK boolean result.
+      if (input.attachment) {
         const rawBytes = new Uint8Array(await input.attachment.file.arrayBuffer());
-        const savedLocally = await putLocalBlob({
-          ownerUid: sbUser.id,
-          attachmentId: attId,
-          fileName: input.attachment.file_name,
-          mimeType: input.attachment.mime_type,
-          bytes: rawBytes,
-        });
-        if (!savedLocally) {
-          throw new Error(
-            'Could not save this invoice file on your device storage. Free up browser space and try again.'
-          );
+        if (!digestSha256) {
+          digestSha256 = (await computeSha256Hex(rawBytes)) ?? undefined;
         }
-        try {
-          storagePath = await uploadBillToSupabase(sbUser, {
-            assetId: asset.id,
+        if (usingSupabase && sbUser) {
+          // Persist original file bytes locally in IndexedDB BEFORE remote upload and CHECK boolean result.
+          const savedLocally = await putLocalBlob({
+            ownerUid: sbUser.id,
             attachmentId: attId,
             fileName: input.attachment.file_name,
             mimeType: input.attachment.mime_type,
-            file: input.attachment.file,
-            sizeBytes: input.attachment.size_bytes,
+            bytes: rawBytes,
           });
-        } catch (err) {
-          const reason = err instanceof Error ? err.message : 'Upload interrupted';
-          enqueueAttachmentUpload(
-            {
-              ownerUid: sbUser.id,
+          if (!savedLocally) {
+            throw new Error(
+              'Could not save this invoice file on your device storage. Free up browser space and try again.'
+            );
+          }
+          try {
+            storagePath = await uploadBillToSupabase(sbUser, {
               assetId: asset.id,
               attachmentId: attId,
               fileName: input.attachment.file_name,
               mimeType: input.attachment.mime_type,
+              file: input.attachment.file,
               sizeBytes: rawBytes.byteLength,
-            },
-            reason
-          );
-          syncPendingCounts(sbUser.id);
-          setSyncState('pending');
-          setLastSyncError(
-            isOfflineError(err)
-              ? 'File saved on this device. Waiting for internet to back up.'
-              : `File saved locally. Backup queued to retry (${reason}).`
-          );
+            });
+          } catch (err) {
+            const reason = err instanceof Error ? err.message : 'Upload interrupted';
+            enqueueAttachmentUpload(
+              {
+                ownerUid: sbUser.id,
+                assetId: asset.id,
+                attachmentId: attId,
+                fileName: input.attachment.file_name,
+                mimeType: input.attachment.mime_type,
+                sizeBytes: rawBytes.byteLength,
+              },
+              reason
+            );
+            syncPendingCounts(sbUser.id);
+            setSyncState('pending');
+            setLastSyncError(
+              isOfflineError(err)
+                ? 'File saved on this device. Waiting for internet to back up.'
+                : `File saved locally. Backup queued to retry (${reason}).`
+            );
+          }
         }
       }
 
@@ -642,6 +657,8 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
               size_bytes: input.attachment.size_bytes,
               data_url: usingSupabase ? undefined : input.attachment.data_url,
               storage_path: storagePath,
+              digest_sha256: digestSha256,
+              is_original: input.attachment.is_original ?? true,
               kind: 'invoice',
               created_at: new Date().toISOString(),
             },

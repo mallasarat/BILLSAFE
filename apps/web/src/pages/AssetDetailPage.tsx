@@ -32,6 +32,7 @@ import {
   shareDocumentFile,
   type RetrievedDocument,
 } from '../lib/documentRetrieval';
+import { formatShortDigest } from '../lib/fileDigest';
 import { ReadinessBadge, WarrantyBadge } from '../components/Badges';
 import { ConfirmModal } from '../components/ui/Modal';
 import { ScaleBar, SlidingPillGroup } from '../components/ui/MotionPrimitives';
@@ -504,11 +505,25 @@ export function AssetDetailPage() {
                     <div key={att.id} className="rounded-[4px] border border-line bg-canvas p-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold text-ink truncate">{att.file_name}</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold text-ink truncate">{att.file_name}</p>
+                            {att.is_original === true ? (
+                              <span className="rounded-[3px] border border-status-ok-border bg-status-ok-bg px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-status-ok-text">
+                                Original file
+                              </span>
+                            ) : att.mime_type === 'image/webp' ? (
+                              <span className="rounded-[3px] border border-status-warn-border bg-status-warn-bg px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-status-warn-text">
+                                Saved image copy
+                              </span>
+                            ) : null}
+                          </div>
                           <p className="text-[11px] text-ink-muted tabular-nums">
                             {(att.size_bytes / 1024).toFixed(0)} KB
                             {state && typeof state === 'object'
                               ? ` · Source: ${state.doc.source === 'indexeddb' ? 'Device offline cache' : state.doc.source === 'cloud' ? 'Cloud storage' : 'Local'}`
+                              : ''}
+                            {formatShortDigest(att.digest_sha256)
+                              ? ` · SHA-256 ${formatShortDigest(att.digest_sha256)}`
                               : ''}
                           </p>
                         </div>

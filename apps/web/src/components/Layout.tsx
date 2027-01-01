@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   FileText,
   Home,
+  Inbox,
   Plus,
   Scale,
   Settings,
@@ -175,11 +176,14 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 
 const APP_NAV = [
   { to: '/app', label: 'Overview', icon: Home, end: true },
+  { to: '/app/inbox', label: 'Inbox', icon: Inbox, end: false },
   { to: '/app/vault', label: 'Vault', icon: Wallet, end: false },
   { to: '/app/add', label: 'Add Bill', icon: Plus, end: false, isPrimary: true },
   { to: '/app/claims', label: 'Claims', icon: Scale, end: false },
   { to: '/app/settings', label: 'Settings', icon: Settings, end: false },
 ];
+
+const MOBILE_NAV = APP_NAV.filter((item) => item.to !== '/app/inbox');
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const { mode, syncState, pendingOutboxCount, pendingAttachmentCount, assets, profile } = useBillSafe();
@@ -322,6 +326,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </Link>
           <div className="flex items-center gap-3">
             <Link
+              to="/app/inbox"
+              className="text-xs font-medium text-ink-muted hover:text-ink"
+            >
+              Inbox
+            </Link>
+            <Link
               to="/guides/warranties"
               className="text-xs font-medium text-ink-muted hover:text-ink"
             >
@@ -357,7 +367,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         aria-label="Mobile navigation"
         className="md:hidden fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 bs-bottom-bar pb-[env(safe-area-inset-bottom)]"
       >
-        {APP_NAV.map((item) => {
+        {MOBILE_NAV.map((item) => {
           const Icon = item.icon;
           const active = item.end
             ? location.pathname === item.to

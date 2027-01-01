@@ -21,6 +21,7 @@ const BrandGuidePage = lazy(() => import('./pages/BrandGuidePage').then((m) => (
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
 const AuthPage = lazy(() => import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })));
 const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const InboxPage = lazy(() => import('./pages/InboxPage').then((m) => ({ default: m.InboxPage })));
 const VaultPage = lazy(() => import('./pages/VaultPage').then((m) => ({ default: m.VaultPage })));
 const AddAssetPage = lazy(() => import('./pages/AddAssetPage').then((m) => ({ default: m.AddAssetPage })));
 const AssetDetailPage = lazy(() => import('./pages/AssetDetailPage').then((m) => ({ default: m.AssetDetailPage })));
@@ -142,6 +143,7 @@ function AppShell() {
 
           {/* Authenticated App Routes */}
           <Route path="/app" element={<AppLockGate><ProtectedApp><HomePage /></ProtectedApp></AppLockGate>} />
+          <Route path="/app/inbox" element={<AppLockGate><ProtectedApp><InboxPage /></ProtectedApp></AppLockGate>} />
           <Route path="/app/vault" element={<AppLockGate><ProtectedApp><VaultPage /></ProtectedApp></AppLockGate>} />
           <Route path="/app/add" element={<AppLockGate><ProtectedApp><AddAssetPage /></ProtectedApp></AppLockGate>} />
           <Route path="/app/assets/:id" element={<AppLockGate><ProtectedApp><AssetDetailPage /></ProtectedApp></AppLockGate>} />
