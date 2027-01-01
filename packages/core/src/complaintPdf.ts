@@ -283,7 +283,7 @@ export async function generateComplaintPdfBytes(input: ComplaintLetterInput): Pr
 
   drawWrapped('REMEDY SOUGHT:', fontBold, 10, emerald, 14);
   drawWrapped(
-    `Under the Consumer Protection Act, 2019, I kindly request you to provide a ${REMEDY_TEXT[input.requestedRemedy]} within ${deadlineDays} days of receiving this notice, along with written confirmation of the resolution.`,
+    `Under the product warranty and purchase terms, I kindly request you to provide a ${REMEDY_TEXT[input.requestedRemedy]} within ${deadlineDays} days of receiving this notice, along with written confirmation of the resolution.`,
     fontRegular,
     10.5
   );
@@ -291,12 +291,10 @@ export async function generateComplaintPdfBytes(input: ComplaintLetterInput): Pr
 
   drawWrapped('NEXT ESCALATION STEPS IF UNRESOLVED:', fontBold, 10, emerald, 14);
   drawWrapped(
-    `If this grievance is not satisfactorily resolved within ${deadlineDays} days, I reserve the right to escalate the matter without further notice to:\n` +
-      `1. National Consumer Helpline (NCH) - Call 1915 or register online at consumerhelpline.gov.in\n` +
-      (jurisdiction
-        ? `2. ${jurisdiction.commissionName} via the e-Jagriti Portal (e-jagriti.gov.in).\n` +
-          `Reference: ${jurisdiction.slabLabel}; indicative statutory e-filing fee: ${jurisdiction.filingFeeLabel} (verify current portal fee before filing).`
-        : `2. The appropriate Consumer Disputes Redressal Commission via e-Jagriti Portal (e-jagriti.gov.in).`),
+    `If this issue is not satisfactorily resolved within ${deadlineDays} days, I intend to escalate the matter to:\n` +
+      `1. The store manager or authorized marketplace grievance desk\n` +
+      `2. Senior brand customer care / regional service manager with all prior ticket IDs` +
+      (jurisdiction ? `\nReference value tier: ${jurisdiction.slabLabel}.` : ''),
     fontRegular,
     9.8,
     ink,

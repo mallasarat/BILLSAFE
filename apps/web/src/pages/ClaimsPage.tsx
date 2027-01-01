@@ -26,8 +26,8 @@ type ClaimStage = 'seller' | 'brand' | 'nch' | 'ejagriti' | 'resolved';
 const STAGE_ITEMS: ReadonlyArray<{ value: ClaimStage; label: string }> = [
   { value: 'seller', label: 'Seller' },
   { value: 'brand', label: 'Brand' },
-  { value: 'nch', label: 'NCH 1915' },
-  { value: 'ejagriti', label: 'e-Jagriti' },
+  { value: 'nch', label: 'Follow-Up' },
+  { value: 'ejagriti', label: 'Escalated' },
   { value: 'resolved', label: 'Resolved' },
 ];
 
@@ -153,7 +153,7 @@ export function ClaimsPage() {
           Claims &amp; complaints
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Track disputes from Seller → Brand → NCH 1915 → e-Jagriti with clear timestamps.
+          Track disputes from Seller → Brand → Follow-Up → Escalated with clear timestamps.
         </p>
       </div>
 
@@ -190,8 +190,12 @@ export function ClaimsPage() {
                       </h3>
                       <p className="mt-1 font-mono text-xs text-ink-muted tabular-nums">
                         {asset ? formatInrFromPaise(asset.amount_paise) : '—'} · Ticket:{' '}
-                        {claim.prior_ticket_id ?? 'None yet'} · {jurisdiction.level.toUpperCase()} fee:{' '}
-                        {jurisdiction.filingFeeLabel}
+                        {claim.prior_ticket_id ?? 'None yet'} ·{' '}
+                        {jurisdiction.level === 'national'
+                          ? 'High-value'
+                          : jurisdiction.level === 'state'
+                            ? 'Mid-tier'
+                            : 'Standard'}
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2 shrink-0">
@@ -227,7 +231,15 @@ export function ClaimsPage() {
                       onChange={(stage) => {
                         void updateClaimStage(claim.id, stage)
                           .then(() => {
-                            showToast(`Stage updated → ${stage === 'ejagriti' ? 'e-Jagriti' : stage}`);
+                            showToast(
+                              `Stage updated → ${
+                                stage === 'ejagriti'
+                                  ? 'Escalated'
+                                  : stage === 'nch'
+                                    ? 'Follow-Up'
+                                    : stage
+                              }`
+                            );
                           })
                           .catch((err) => {
                             showToast({
@@ -292,7 +304,7 @@ export function ClaimsPage() {
       {/* 4-Step Escalation Ladder */}
       <section className="rounded-[6px] border border-line bg-surface p-6">
         <div className="border-b border-line pb-3">
-          <h2 className="bs-eyebrow">Consumer escalation ladder (India · CPA 2019)</h2>
+          <h2 className="bs-eyebrow">Support escalation ladder</h2>
         </div>
         <div className="mt-4 grid gap-px bg-line border border-line sm:grid-cols-2 lg:grid-cols-4">
           {ESCALATION_LADDER.map((s) => (

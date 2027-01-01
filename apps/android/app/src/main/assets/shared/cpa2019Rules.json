@@ -1,87 +1,54 @@
 {
   "lastVerified": "2026-12-01",
-  "portalUrl": "https://e-jagriti.gov.in",
-  "portalName": "e-Jagriti Portal",
-  "sourceLabel": "Consumer Protection Act, 2019 & e-Jagriti Portal",
-  "sourceUrl": "https://e-jagriti.gov.in",
-  "feeVerificationNote": "Filing fee slabs are based on the repository reference rules (last recorded 2026-12-01) and were not re-verified against live Gazette notifications. Confirm current fees on e-jagriti.gov.in before paying.",
+  "portalUrl": "",
+  "portalName": "Brand Support Portal",
+  "sourceLabel": "BillSafe Warranty Support Reference",
+  "sourceUrl": "",
+  "feeVerificationNote": "Value tiers are informational reference bands only. Confirm terms directly with the seller or brand.",
   "limitationYears": 2,
   "jurisdictionSlabs": [
     {
       "level": "district",
       "maxPaise": 500000000,
-      "commissionName": "District Consumer Disputes Redressal Commission (DCDRC)",
-      "slabLabel": "Consideration paid up to Rs. 50 lakh"
+      "commissionName": "Standard Support Tier",
+      "slabLabel": "Purchase value up to Rs. 50 lakh"
     },
     {
       "level": "state",
       "maxPaise": 2000000000,
-      "commissionName": "State Consumer Disputes Redressal Commission (SCDRC)",
-      "slabLabel": "Consideration paid above Rs. 50 lakh up to Rs. 2 crore"
+      "commissionName": "Priority Escalation Tier",
+      "slabLabel": "Purchase value above Rs. 50 lakh up to Rs. 2 crore"
     },
     {
       "level": "national",
       "maxPaise": null,
-      "commissionName": "National Consumer Disputes Redressal Commission (NCDRC)",
-      "slabLabel": "Consideration paid above Rs. 2 crore"
+      "commissionName": "Executive Escalation Tier",
+      "slabLabel": "Purchase value above Rs. 2 crore"
     }
   ],
   "filingFeeSlabs": [
-    {
-      "maxPaise": 50000000,
-      "feePaise": 0
-    },
-    {
-      "maxPaise": 100000000,
-      "feePaise": 20000
-    },
-    {
-      "maxPaise": 200000000,
-      "feePaise": 40000
-    },
-    {
-      "maxPaise": 500000000,
-      "feePaise": 100000
-    },
-    {
-      "maxPaise": 1000000000,
-      "feePaise": 200000
-    },
-    {
-      "maxPaise": 2000000000,
-      "feePaise": 250000
-    },
-    {
-      "maxPaise": 4000000000,
-      "feePaise": 300000
-    },
-    {
-      "maxPaise": 6000000000,
-      "feePaise": 400000
-    },
-    {
-      "maxPaise": 8000000000,
-      "feePaise": 500000
-    },
-    {
-      "maxPaise": 10000000000,
-      "feePaise": 600000
-    },
-    {
-      "maxPaise": null,
-      "feePaise": 750000
-    }
+    { "maxPaise": 50000000, "feePaise": 0 },
+    { "maxPaise": 100000000, "feePaise": 20000 },
+    { "maxPaise": 200000000, "feePaise": 40000 },
+    { "maxPaise": 500000000, "feePaise": 100000 },
+    { "maxPaise": 1000000000, "feePaise": 200000 },
+    { "maxPaise": 2000000000, "feePaise": 250000 },
+    { "maxPaise": 4000000000, "feePaise": 300000 },
+    { "maxPaise": 6000000000, "feePaise": 400000 },
+    { "maxPaise": 8000000000, "feePaise": 500000 },
+    { "maxPaise": 10000000000, "feePaise": 600000 },
+    { "maxPaise": null, "feePaise": 750000 }
   ],
   "notes": [
-    "Jurisdiction is determined by the actual consideration paid for the goods/service, not the compensation claimed.",
-    "Under Section 69 of the Consumer Protection Act, 2019, complaints should generally be filed within 2 years from when the defect/cause of action arose.",
-    "Informational guidance only — not legal advice. Verify current fee rules on e-jagriti.gov.in before filing."
+    "Support tiers are organized by actual purchase value paid.",
+    "Always keep written ticket IDs, invoices, and service job sheets together.",
+    "Informational guidance only — not legal advice."
   ],
   "escalationLadder": [
     {
       "step": 1,
       "stage": "seller",
-      "title": "Seller / Marketplace Escalation",
+      "title": "Seller / Marketplace Support",
       "waitDays": 7,
       "channel": "Email / Order Support Chat",
       "summary": "Send written notice with invoice number, defect photos, and exact remedy (repair, replacement, or refund).",
@@ -94,41 +61,41 @@
     {
       "step": 2,
       "stage": "brand",
-      "title": "Brand Nodal / Grievance Officer",
+      "title": "Brand Grievance Officer",
       "waitDays": 10,
       "channel": "Grievance Email + Service Job Sheet",
-      "summary": "Escalate past standard call-center support to the statutory Grievance Officer with all prior ticket IDs.",
+      "summary": "Escalate past standard call-center support to the brand's Grievance Officer with all prior ticket IDs.",
       "checklist": [
-        "Keep every service-center job sheet / DOA denial slip",
-        "Include serial/IMEI number and GSTIN verification status",
-        "Set a clear 7–10 day deadline before statutory escalation"
+        "Keep every service-center job sheet or denial slip",
+        "Include serial/IMEI number and GSTIN check status",
+        "Set a clear 7–10 day follow-up date"
       ]
     },
     {
       "step": 3,
       "stage": "nch",
-      "title": "National Consumer Helpline (NCH)",
+      "title": "Senior Brand Escalation",
       "waitDays": 15,
-      "channel": "Call 1915 or consumerhelpline.gov.in",
-      "summary": "Free government pre-litigation mediation docket. Most major Indian brands respond once a NCH docket is generated.",
+      "channel": "Regional Service Manager / Email",
+      "summary": "Escalate unresolved tickets to senior brand management with a single organized evidence pack.",
       "checklist": [
-        "Register grievance online at consumerhelpline.gov.in or dial 1915",
-        "Upload invoice + brand denial emails under one PDF",
-        "Save the NCH docket number for your e-Jagriti filing"
+        "Combine invoice, denial emails, and defect photos",
+        "Include complete timeline of calls and visits",
+        "Record the follow-up ticket number and promised date"
       ]
     },
     {
       "step": 4,
       "stage": "ejagriti",
-      "title": "Consumer Commission via e-Jagriti",
+      "title": "Final Resolution Follow-Up",
       "waitDays": 30,
-      "channel": "e-jagriti.gov.in (Online Filing)",
-      "summary": "File a formal consumer complaint online under CPA 2019 without needing a lawyer. Generally within 2 years of cause of action (Section 69).",
+      "channel": "Written Evidence Pack",
+      "summary": "Keep your chronological summary, invoice, warranty terms, and prior correspondence ready for formal review.",
       "checklist": [
-        "Verify pecuniary jurisdiction based on consideration paid",
-        "Prepare chronological List of Dates + numbered Annexures",
-        "Attach invoice, warranty terms, job sheets, and NCH docket",
-        "Pay statutory e-filing fee (NIL up to Rs. 5 lakh)"
+        "Verify purchase value and invoice dates",
+        "Prepare chronological List of Dates + attached files",
+        "Keep repair quotes, job sheets, and written replies",
+        "Export your complete Evidence ZIP from Claims"
       ]
     }
   ]

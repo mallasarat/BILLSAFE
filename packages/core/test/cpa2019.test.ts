@@ -6,7 +6,7 @@ describe('CPA 2019 jurisdiction & fee engine', () => {
     const res = calculateCpaJurisdiction(5_00_000 * 100);
     expect(res.level).toBe('district');
     expect(res.filingFeePaise).toBe(0);
-    expect(res.portalUrl).toBe('https://e-jagriti.gov.in');
+    expect(res.portalUrl).toBe('');
   });
 
   it('calculates District fees above Rs. 5 lakh up to Rs. 50 lakh', () => {

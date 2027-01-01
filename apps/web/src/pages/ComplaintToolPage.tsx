@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, ExternalLink, FileText, Scale } from 'lucide-react';
+import { Download, FileText, ShieldCheck } from 'lucide-react';
 import {
-  calculateCpaJurisdiction,
   ComplaintPdfError,
   ESCALATION_LADDER,
   findUnsupportedComplaintScriptFields,
@@ -39,10 +38,16 @@ export function ComplaintToolPage() {
   const amountPaise = hasAmount ? rupeesToPaise(amountRs) : 0;
   const normalizedPurchaseDate = normalizeDateInput(purchaseDate);
   const purchaseDateInvalid = Boolean(purchaseDate.trim()) && !normalizedPurchaseDate;
-  const jurisdiction = useMemo(
-    () => (hasAmount ? calculateCpaJurisdiction(amountPaise) : null),
-    [hasAmount, amountPaise]
-  );
+  const supportTier = useMemo(() => {
+    if (!hasAmount) return null;
+    if (amountPaise >= 100_000_00) {
+      return { label: 'Senior Escalation Care', note: 'High-value purchase — keep invoice, photos, and written job sheets together.' };
+    }
+    if (amountPaise >= 25_000_00) {
+      return { label: 'Brand Support Desk', note: 'Request a written ticket ID and confirmed inspection date.' };
+    }
+    return { label: 'Seller / Store Support', note: 'Start directly with seller or authorized service center support.' };
+  }, [hasAmount, amountPaise]);
   const unsupportedScriptFields = useMemo(
     () =>
       findUnsupportedComplaintScriptFields({
@@ -131,13 +136,13 @@ export function ComplaintToolPage() {
     <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14 sm:px-6 space-y-6">
       <div>
         <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-line bg-surface-muted px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-          <FileText className="h-3.5 w-3.5" /> Free PDF Generator + CPA 2019 Calculator
+          <FileText className="h-3.5 w-3.5" /> Free PDF Generator · Offline
         </div>
         <h1 className="mt-3 font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-ink">
-          Consumer Complaint Letter Builder
+          Warranty Complaint Letter Builder
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-ink-muted">
-          Generate a formal Grievance Notice PDF directly in your browser (nothing leaves your device) with automatic CPA 2019 jurisdiction and e-Jagriti filing fees.
+          Generate a formal Warranty &amp; Service Notice PDF directly in your browser (nothing leaves your device) with a structured support escalation checklist.
         </p>
       </div>
 
@@ -240,64 +245,32 @@ export function ComplaintToolPage() {
         <div className="lg:col-span-5 space-y-4">
           <div className="bento-card-dark p-5 sm:p-6">
             <div className="flex items-center gap-2 text-ink font-display font-extrabold text-sm">
-              <Scale className="h-4 w-4 text-status-ok-text" /> CPA 2019 Jurisdiction &amp; Fees
+              <ShieldCheck className="h-4 w-4 text-status-ok-text" /> Recommended Support Channel
             </div>
-            {jurisdiction ? (
+            {supportTier ? (
               <>
                 <p className="mt-1.5 text-xs text-ink-muted tabular-nums">
-                  Based on consideration paid (₹{Number(amountRs || 0).toLocaleString('en-IN')}).
+                  Based on invoice value (₹{Number(amountRs || 0).toLocaleString('en-IN')}).
                 </p>
-                <div className="mt-4 rounded-xl bg-white border border-line p-4 text-ink space-y-3 text-sm">
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
-                      Commission
-                    </div>
-                    <div className="font-display font-extrabold text-ink mt-0.5">
-                      {jurisdiction.commissionName}
-                    </div>
+                <div className="mt-4 rounded-xl bg-white border border-line p-4 text-ink space-y-2 text-sm">
+                  <div className="font-display font-extrabold text-ink">
+                    {supportTier.label}
                   </div>
-                  <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-line">
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
-                        Statutory Fee
-                      </div>
-                      <div className="font-display font-extrabold tabular-nums text-status-ok-text mt-0.5">
-                        {jurisdiction.filingFeeLabel}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
-                        Limitation
-                      </div>
-                      <div className="font-display font-extrabold text-ink mt-0.5">
-                        {jurisdiction.limitationYears} yrs (Sec. 69)
-                      </div>
-                    </div>
-                  </div>
-                  <a
-                    href={jurisdiction.portalUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-bold text-ink hover:underline pt-1"
-                  >
-                    Open e-Jagriti Portal <ExternalLink className="h-3 w-3" />
-                  </a>
+                  <p className="text-xs text-ink-muted leading-relaxed">
+                    {supportTier.note}
+                  </p>
                 </div>
-                <p className="mt-3 text-[11px] text-ink-muted">
-                  Source: {jurisdiction.sourceLabel} · Last recorded: {jurisdiction.lastVerified}
-                </p>
-                <p className="mt-1 text-[11px] font-semibold text-status-warn-text">{jurisdiction.feeVerificationNote}</p>
               </>
             ) : (
               <p className="mt-3 rounded-[4px] border border-line bg-white p-4 text-xs text-ink-muted leading-relaxed">
-                Enter the confirmed amount paid on your invoice to calculate the applicable Consumer Commission and indicative e-Jagriti filing fee.
+                Enter the confirmed amount paid on your invoice for recommended support guidance.
               </p>
             )}
           </div>
 
           <div className="bento-card p-5 sm:p-6">
             <h3 className="font-display text-sm font-extrabold text-ink">
-              4-Step Indian Escalation Ladder
+              4-Step Escalation Ladder
             </h3>
             <ol className="mt-4 space-y-3.5">
               {ESCALATION_LADDER.map((s) => (

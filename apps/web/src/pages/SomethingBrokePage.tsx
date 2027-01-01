@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  calculateCpaJurisdiction,
   ComplaintPdfError,
   findBrandGuideByName,
   findUnsupportedComplaintScriptFields,
@@ -55,11 +54,6 @@ export function SomethingBrokePage() {
   const sourceMeta = useMemo(
     () => (brandGuide ? getBrandContactSourceMeta(brandGuide) : null),
     [brandGuide]
-  );
-
-  const jurisdiction = useMemo(
-    () => calculateCpaJurisdiction(selectedAsset?.amount_paise ?? 0),
-    [selectedAsset]
   );
 
   const draftPayload = useMemo(() => {
@@ -237,21 +231,8 @@ export function SomethingBrokePage() {
                   : 'Warranty end date is not recorded.'}
               </p>
               <p className="text-xs text-ink-muted">
-                Jurisdiction if escalated: {jurisdiction.commissionName} · Filing fee: {jurisdiction.filingFeeLabel}
+                Keep your invoice, serial number, and written ticket ID ready when contacting seller or brand support.
               </p>
-              <p className="text-[11px] text-ink-muted">
-                Source:{' '}
-                <a
-                  href={jurisdiction.sourceUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="underline hover:text-ink"
-                >
-                  {jurisdiction.sourceLabel}
-                </a>{' '}
-                · Last recorded: {jurisdiction.lastVerified}
-              </p>
-              <p className="text-[11px] text-status-warn-text">{jurisdiction.feeVerificationNote}</p>
             </section>
 
             <section className="space-y-2 border-b border-line pb-5">

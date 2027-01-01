@@ -166,14 +166,9 @@ fun SomethingBrokeScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "If escalated: ${jurisdiction.commissionName} · Fee: ${jurisdiction.filingFeeLabel}",
+                            "Keep your invoice, serial number, and written ticket ID ready when contacting seller or brand support.",
                             style = MaterialTheme.typography.bodySmall,
                             color = BillSafeColors.InkMuted
-                        )
-                        Text(
-                            "Source: Consumer Protection Act, 2019 & e-Jagriti · Last recorded ${jurisdiction.lastVerified}. Confirm current fees before paying.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = BillSafeColors.InkSubtle
                         )
                     }
                 }

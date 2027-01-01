@@ -182,7 +182,7 @@ function packZipArchive(
         format: 'billsafe-backup',
         version: 2,
         exported_at: exportedAt,
-        source: 'BillSafe Web Backup (DPDP Act 2023 Data Portability Export)',
+        source: 'BillSafe Web Backup',
         counts: {
           assets: data.assets.length,
           attachments: data.attachments.length,

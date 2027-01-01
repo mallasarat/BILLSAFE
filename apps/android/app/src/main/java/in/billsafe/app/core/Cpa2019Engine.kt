@@ -13,9 +13,9 @@ enum class RequestedRemedy(val label: String) {
 }
 
 enum class CommissionLevel(val shortLabel: String) {
-    DISTRICT("DCDRC"),
-    STATE("SCDRC"),
-    NATIONAL("NCDRC")
+    DISTRICT("Standard"),
+    STATE("Priority"),
+    NATIONAL("Executive")
 }
 
 data class CpaJurisdictionResult(
@@ -70,9 +70,9 @@ private data class SharedEscalationStep(
 private data class SharedCpaRulesPayload(
     val lastVerified: String,
     val portalUrl: String,
-    val portalName: String = "e-Jagriti Portal",
-    val sourceLabel: String = "Consumer Protection Act, 2019 & e-Jagriti Portal",
-    val sourceUrl: String = "https://e-jagriti.gov.in",
+    val portalName: String = "Brand Support Portal",
+    val sourceLabel: String = "BillSafe Warranty Support Reference",
+    val sourceUrl: String = "",
     val feeVerificationNote: String = "",
     val limitationYears: Int = 2,
     val jurisdictionSlabs: List<SharedJurisdictionSlab>,

@@ -56,7 +56,7 @@ const DARK_PILLARS = [
     index: '03',
     icon: Scale,
     title: 'Get Support',
-    body: 'Reference 16 Indian brand escalation contacts and export CPA 2019 complaint notices in PDF.',
+    body: 'Reference 16 Indian brand support contacts and export warranty complaint notices in PDF.',
   },
 ];
 
@@ -74,7 +74,7 @@ const BROKEN_FLOW = [
   {
     index: '03',
     title: 'Structured escalation',
-    body: 'Track ticket numbers, promised reply dates, and escalate cleanly from Seller → Brand → NCH 1915 → e-Jagriti.',
+    body: 'Track ticket numbers, promised reply dates, and escalate cleanly from Seller → Brand → Senior Support → Final Escalation.',
   },
 ];
 

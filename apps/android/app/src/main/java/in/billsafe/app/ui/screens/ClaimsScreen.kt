@@ -293,13 +293,13 @@ fun ClaimsScreen(
         // 4-Step Consumer Escalation Ladder (CPA 2019 · India)
         item(key = "escalation_ladder") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                EditorialSectionRule(title = "Escalation ladder · CPA 2019")
+                EditorialSectionRule(title = "Support escalation ladder")
                 SectionCard(contentPadding = 0.dp) {
                     listOf(
                         Triple("01", "Seller / Marketplace", "Order support chat & return window"),
                         Triple("02", "Brand Grievance Officer", "Written email + service job sheet"),
-                        Triple("03", "National Consumer Helpline", "Call 1915 or consumerhelpline.gov.in"),
-                        Triple("04", "Consumer Commission", "File online via e-jagriti.gov.in")
+                        Triple("03", "Senior Brand Support", "Regional manager with ticket history"),
+                        Triple("04", "Final Escalation", "Keep complete evidence pack & timeline")
                     ).forEachIndexed { idx, (num, title, channel) ->
                         Row(
                             modifier = Modifier
@@ -383,8 +383,8 @@ private fun stageBadgeStyle(stage: ClaimStage): StageBadge = when (stage) {
     ClaimStage.RESOLVED -> StageBadge("Resolved", BillSafeColors.EmeraldSoft, BillSafeColors.EmeraldBorder, BillSafeColors.Emerald, Icons.Rounded.CheckCircle)
     ClaimStage.SELLER -> StageBadge("With seller", BillSafeColors.WarningSoft, BillSafeColors.WarningBorder, BillSafeColors.WarningText, Icons.Rounded.Schedule)
     ClaimStage.BRAND -> StageBadge("With brand", BillSafeColors.WarningSoft, BillSafeColors.WarningBorder, BillSafeColors.WarningText, Icons.Rounded.Schedule)
-    ClaimStage.NCH -> StageBadge("Helpline 1915", BillSafeColors.SignalRedSoft, BillSafeColors.SignalRedBorder, BillSafeColors.SignalRed, Icons.Rounded.ErrorOutline)
-    ClaimStage.EJAGRITI -> StageBadge("Consumer portal", BillSafeColors.SignalRedSoft, BillSafeColors.SignalRedBorder, BillSafeColors.SignalRed, Icons.Rounded.ErrorOutline)
+    ClaimStage.NCH -> StageBadge("Follow-up", BillSafeColors.SignalRedSoft, BillSafeColors.SignalRedBorder, BillSafeColors.SignalRed, Icons.Rounded.ErrorOutline)
+    ClaimStage.EJAGRITI -> StageBadge("Escalated", BillSafeColors.SignalRedSoft, BillSafeColors.SignalRedBorder, BillSafeColors.SignalRed, Icons.Rounded.ErrorOutline)
 }
 
 private fun nextStepForClaim(claim: ClaimRecord, todayIso: String): String {
@@ -393,8 +393,8 @@ private fun nextStepForClaim(claim: ClaimRecord, todayIso: String): String {
         claim.stage == ClaimStage.RESOLVED -> "Resolved. Keep the bill and ticket notes for future reference."
         overdueReply -> "Their promised reply date has passed. Follow up with your ticket number or escalate to the brand."
         claim.stage == ClaimStage.SELLER -> "Keep your proof ready and ask the seller for a written ticket number and reply date."
-        claim.stage == ClaimStage.BRAND -> "Wait for the brand reply date. If unresolved, call the National Consumer Helpline (1915)."
-        claim.stage == ClaimStage.NCH -> "Keep your 1915 docket number safe and note any brand response."
+        claim.stage == ClaimStage.BRAND -> "Wait for the brand reply date. If unresolved, escalate to senior brand support with your ticket history."
+        claim.stage == ClaimStage.NCH -> "Keep your follow-up ticket number safe and note any brand response."
         else -> "Keep copies of your bill, emails and ticket numbers ready for review."
     }
 }

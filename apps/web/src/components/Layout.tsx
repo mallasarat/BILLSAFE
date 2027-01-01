@@ -120,7 +120,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               <ul className="mt-4 space-y-2.5 text-sm text-[#D9D6CE]">
                 <li>
                   <Link to="/tools/complaint-letter" className="hover:text-white hover:underline underline-offset-4">
-                    Complaint Letter PDF &amp; CPA 2019 Fees
+                    Complaint Letter PDF Builder
                   </Link>
                 </li>
                 <li>
@@ -141,32 +141,22 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               </ul>
             </div>
             <div className="sm:col-span-3">
-              <h3 className="bs-eyebrow-dark">Official Portals</h3>
+              <h3 className="bs-eyebrow-dark">Privacy &amp; Info</h3>
               <ul className="mt-4 space-y-2.5 text-sm text-[#D9D6CE]">
                 <li>
                   <Link to="/privacy" className="hover:text-white hover:underline underline-offset-4">
-                    Privacy Notice (DPDP Act 2023)
+                    Privacy Notice
                   </Link>
                 </li>
                 <li>
-                  <a
-                    href="https://consumerhelpline.gov.in"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="hover:text-white hover:underline underline-offset-4"
-                  >
-                    National Consumer Helpline (1915)
-                  </a>
+                  <Link to="/guides/warranties" className="hover:text-white hover:underline underline-offset-4">
+                    Support Contacts
+                  </Link>
                 </li>
                 <li>
-                  <a
-                    href="https://e-jagriti.gov.in"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="hover:text-white hover:underline underline-offset-4"
-                  >
-                    e-Jagriti Consumer Portal
-                  </a>
+                  <Link to="/tools/complaint-letter" className="hover:text-white hover:underline underline-offset-4">
+                    Service Request Builder
+                  </Link>
                 </li>
               </ul>
             </div>

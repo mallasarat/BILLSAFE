@@ -29,7 +29,7 @@ export function PrivacyPage() {
     <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
       <div className="inline-flex items-center gap-1.5 rounded-full bg-tint-mint border border-brand-200 px-3 py-1 text-xs font-bold text-brand-800">
         <ShieldCheck className="h-3.5 w-3.5 text-brand-600" />
-        DPDP Act, 2023 Aligned
+        Private &amp; Local-First
       </div>
       <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-ink">
         Privacy Notice
@@ -55,7 +55,7 @@ export function PrivacyPage() {
             <a className="font-bold text-status-ok-text hover:underline" href={`mailto:${SUPPORT_EMAIL}`}>
               {SUPPORT_EMAIL}
             </a>
-            . Target response window: 2–3 business days (priority handling for DPDP erasure requests).
+            . Target response window: 2–3 business days (priority handling for data deletion requests).
           </p>
         </section>
       </div>

@@ -738,7 +738,7 @@ export function SettingsPage() {
       {/* Portability & Danger Zone */}
       <section className="bento-card p-5 sm:p-6 space-y-4">
         <h2 className="font-display text-base font-extrabold text-ink">
-          Data Portability &amp; Account (DPDP Act 2023)
+          Data Portability &amp; Account
         </h2>
         <div className="flex flex-wrap gap-2.5">
           <MorphButton

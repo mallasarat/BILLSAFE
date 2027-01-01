@@ -30,12 +30,12 @@ Store your invoices offline-first, track verified warranties & brand-specific ex
 
 ```text
 packages/core/         @billsafe/core — Pure TypeScript engines + Vitest
-                       (GSTIN checksum, CPA 2019 slabs/fees, Lifespan/Repair-vs-Replace,
+                       (GSTIN checksum, value tiers, Lifespan/Repair-vs-Replace,
                         Indian invoice parser, Maintenance presets, v2 vault schema,
                         IST reminders, lazy pdf-lib Complaint Notice generator)
 packages/core/data/    Single source of truth JSON for both Web and Android:
                        - brandGuides.json (16 Indian brand warranty & escalation guides)
-                       - cpa2019Rules.json (CPA 2019 slabs, filing fees & escalation steps)
+                       - cpa2019Rules.json (value tiers & escalation ladder)
 scripts/               sync-shared-data.mjs (syncs JSON -> generated TS + Android assets)
 supabase/              Migrations (0002_supabase_only_auth_uid.sql) & Edge Functions
                        (delete-account, health)
