@@ -163,3 +163,23 @@ describe('attachmentQueue', () => {
     expect(loadAttachmentQueue('user-a')).toHaveLength(0);
   });
 });
+
+it('retains invoices queued during an upload and coalesces overlapping retries', async () => {
+  store.clear();
+  const first = {ownerUid:'u',assetId:'1',attachmentId:'a',fileName:'bill.pdf',mimeType:'application/pdf',sizeBytes:1};
+  enqueueAttachmentUpload(first);
+  let calls = 0;
+  const options = {
+    uid:'u', forceAll:true,
+    readLocalBlob:async()=>({...first,bytes:new Uint8Array([1])}),
+    uploadBlob:async()=>{
+      calls++;
+      enqueueAttachmentUpload({...first,assetId:'2',attachmentId:'b'});
+      return 'u/a.pdf';
+    }
+  };
+  const [result] = await Promise.all([flushAttachmentUploadQueue(options),flushAttachmentUploadQueue(options)]);
+  expect(calls).toBe(1);
+  expect(result.remainingCount).toBe(1);
+  expect(loadAttachmentQueue('u').map(x=>x.attachmentId)).toEqual(['b']);
+});
