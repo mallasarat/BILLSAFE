@@ -23,10 +23,12 @@ export function PageTransition({
   children: React.ReactNode;
   className?: string;
 }) {
+  const reduced = useReducedMotion();
+  if (reduced) return <div className={className}>{children}</div>;
   return (
     <m.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={{ opacity: 0.65, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2, ease: BS_EASE }}
       className={className}
@@ -86,7 +88,7 @@ export function ScrollReveal({
     <m.div
       initial={{ opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.16 }}
+      viewport={{ once: true, amount: "some" }}
       transition={{ duration: 0.56, delay, ease: BS_EASE }}
       className={className}
     >
@@ -308,14 +310,15 @@ export function ScaleBar({
   inView?: boolean;
 }) {
   const clamped = Math.max(0, Math.min(100, percent)) / 100;
+  const reduced = useReducedMotion();
   return (
     <div className={`w-full overflow-hidden rounded-[1px] ${trackClass} ${heightClass}`}>
       <m.div
-        initial={{ scaleX: 0 }}
+        initial={{ scaleX: reduced ? clamped : 0 }}
         animate={inView ? undefined : { scaleX: clamped }}
         whileInView={inView ? { scaleX: clamped } : undefined}
         viewport={inView ? { once: true, amount: 0.4 } : undefined}
-        transition={{ duration: 0.52, delay, ease: BS_EASE }}
+        transition={{ duration: reduced ? 0 : 0.48, delay: reduced ? 0 : delay, ease: BS_EASE }}
         style={{ transformOrigin: '0% 50%' }}
         className={`h-full w-full ${colorClass}`}
       />
