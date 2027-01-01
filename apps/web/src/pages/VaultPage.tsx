@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowUpDown, PackageOpen, Plus, Search, X } from 'lucide-react';
 import {
   ASSET_BENCHMARKS,
@@ -15,13 +15,33 @@ import { ReadinessBadge, WarrantyBadge } from '../components/Badges';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { SlidingPillGroup } from '../components/ui/MotionPrimitives';
 
-type FilterChip = 'all' | 'covered' | 'expiring' | 'expired' | 'needs_review';
+type FilterChip = 'all' | 'covered' | 'expiring' | 'expired' | 'needs_review' | 'missing_file';
 type SortKey = 'date_desc' | 'date_asc' | 'amount_desc' | 'name_asc';
+
+const VALID_FILTERS = new Set<FilterChip>([
+  'all',
+  'covered',
+  'expiring',
+  'expired',
+  'needs_review',
+  'missing_file',
+]);
 
 export function VaultPage() {
   const { assets, attachments, profile } = useBillSafe();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawFilter = searchParams.get('filter') as FilterChip | null;
+  const filter: FilterChip = rawFilter && VALID_FILTERS.has(rawFilter) ? rawFilter : 'all';
+  const setFilter = (next: FilterChip) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === 'all') {
+      params.delete('filter');
+    } else {
+      params.set('filter', next);
+    }
+    setSearchParams(params, { replace: true });
+  };
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<FilterChip>('all');
   const [sortBy, setSortBy] = useState<SortKey>('date_desc');
   const today = getTodayIso(new Date(), profile?.timezone);
 
@@ -45,7 +65,7 @@ export function VaultPage() {
           serialNumber: asset.serial_number,
           hasAttachment,
         });
-        return { asset, ws, health, readiness };
+        return { asset, ws, health, readiness, hasAttachment };
       }),
     [assets, attachments, today]
   );
@@ -57,25 +77,30 @@ export function VaultPage() {
       expiring: enriched.filter((e) => e.ws.status === 'expiring_soon').length,
       expired: enriched.filter((e) => e.ws.status === 'expired').length,
       needs_review: enriched.filter((e) => e.readiness.status !== 'ready').length,
+      missing_file: enriched.filter((e) => !e.hasAttachment).length,
     }),
     [enriched]
   );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = enriched.filter(({ asset, ws, readiness }) => {
+    const list = enriched.filter(({ asset, ws, readiness, hasAttachment }) => {
       if (filter === 'covered' && ws.status !== 'covered') return false;
       if (filter === 'expiring' && ws.status !== 'expiring_soon') return false;
       if (filter === 'expired' && ws.status !== 'expired') return false;
       if (filter === 'needs_review' && readiness.status === 'ready') return false;
+      if (filter === 'missing_file' && hasAttachment) return false;
 
       if (!q) return true;
+      const categoryLabel = ASSET_BENCHMARKS[asset.category]?.label?.toLowerCase() ?? '';
       return (
         asset.name.toLowerCase().includes(q) ||
         (asset.brand ?? '').toLowerCase().includes(q) ||
         (asset.seller_name ?? '').toLowerCase().includes(q) ||
         (asset.invoice_number ?? '').toLowerCase().includes(q) ||
-        (asset.serial_number ?? '').toLowerCase().includes(q)
+        (asset.serial_number ?? '').toLowerCase().includes(q) ||
+        (asset.notes ?? '').toLowerCase().includes(q) ||
+        categoryLabel.includes(q)
       );
     });
 
@@ -99,6 +124,7 @@ export function VaultPage() {
     { value: 'expiring', label: '≤30d', count: counts.expiring },
     { value: 'expired', label: 'Expired', count: counts.expired },
     { value: 'needs_review', label: 'Review', count: counts.needs_review },
+    { value: 'missing_file', label: 'No file', count: counts.missing_file },
   ];
 
   return (

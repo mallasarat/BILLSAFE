@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Download, ExternalLink, FileText, Scale } from 'lucide-react';
 import {
   calculateCpaJurisdiction,
+  ComplaintPdfError,
   ESCALATION_LADDER,
   findUnsupportedComplaintScriptFields,
   generateComplaintPdfBytes,
-  getTodayIstIso,
+  normalizeDateInput,
   rupeesToPaise,
 } from '@billsafe/core';
 import { downloadBlob } from '../components/Badges';
@@ -14,25 +16,33 @@ import { useToast } from '../components/ui/Toast';
 
 export function ComplaintToolPage() {
   const { showToast } = useToast();
+  const [params] = useSearchParams();
   const [consumerName, setConsumerName] = useState('');
   const [consumerEmail, setConsumerEmail] = useState('');
   const [consumerPhone, setConsumerPhone] = useState('');
-  const [recipientName, setRecipientName] = useState('');
-  const [recipientEmail, setRecipientEmail] = useState('');
-  const [productName, setProductName] = useState('');
-  const [brand, setBrand] = useState('');
-  const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [gstin, setGstin] = useState('');
-  const [serialNumber, setSerialNumber] = useState('');
-  const [purchaseDate, setPurchaseDate] = useState(getTodayIstIso());
-  const [amountRs, setAmountRs] = useState('39990');
+  const [recipientName, setRecipientName] = useState(() => params.get('recipient') ?? '');
+  const [recipientEmail, setRecipientEmail] = useState(() => params.get('email') ?? '');
+  const [productName, setProductName] = useState(() => params.get('product') ?? '');
+  const [brand, setBrand] = useState(() => params.get('brand') ?? '');
+  const [invoiceNumber, setInvoiceNumber] = useState(() => params.get('invoice') ?? '');
+  const [gstin, setGstin] = useState(() => params.get('gstin') ?? '');
+  const [serialNumber, setSerialNumber] = useState(() => params.get('serial') ?? '');
+  const [purchaseDate, setPurchaseDate] = useState(() => params.get('date') ?? '');
+  const [amountRs, setAmountRs] = useState(() => params.get('amount') ?? '');
   const [priorTicketId, setPriorTicketId] = useState('');
   const [remedy, setRemedy] = useState<'repair' | 'replacement' | 'refund'>('replacement');
   const [defectSummary, setDefectSummary] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
   const [pdfStatus, setPdfStatus] = useState<MorphStatus>('idle');
 
-  const amountPaise = rupeesToPaise(amountRs);
-  const jurisdiction = useMemo(() => calculateCpaJurisdiction(amountPaise), [amountPaise]);
+  const hasAmount = amountRs.trim() !== '' && Number(amountRs) > 0;
+  const amountPaise = hasAmount ? rupeesToPaise(amountRs) : 0;
+  const normalizedPurchaseDate = normalizeDateInput(purchaseDate);
+  const purchaseDateInvalid = Boolean(purchaseDate.trim()) && !normalizedPurchaseDate;
+  const jurisdiction = useMemo(
+    () => (hasAmount ? calculateCpaJurisdiction(amountPaise) : null),
+    [hasAmount, amountPaise]
+  );
   const unsupportedScriptFields = useMemo(
     () =>
       findUnsupportedComplaintScriptFields({
@@ -50,39 +60,70 @@ export function ComplaintToolPage() {
 
   const handleDownload = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+    if (!consumerName.trim()) {
+      setFormError('Enter your full name.');
+      return;
+    }
+    if (!productName.trim()) {
+      setFormError('Enter the product name.');
+      return;
+    }
+    if (!hasAmount) {
+      setFormError('Enter the confirmed amount paid (greater than ₹0).');
+      return;
+    }
+    if (purchaseDateInvalid) {
+      setFormError('Enter a valid calendar purchase date or leave it blank.');
+      return;
+    }
+    if (!defectSummary.trim()) {
+      setFormError('Describe the defect or issue in your own words. BillSafe does not invent complaint facts.');
+      return;
+    }
+    if (unsupportedScriptFields.length > 0) {
+      setFormError(
+        `PDF export is blocked because non-Latin characters in ${unsupportedScriptFields.join(', ')} would appear blank in this English-only font.`
+      );
+      return;
+    }
+
     setPdfStatus('loading');
     try {
       const bytes = await generateComplaintPdfBytes({
-        consumerName: consumerName || 'Consumer',
-        consumerEmail,
-        consumerPhone,
-        recipientName: recipientName || `${brand || 'Seller'} Grievance Officer`,
-        recipientEmail,
-        productName: productName || 'Defective Product',
-        brand,
-        invoiceNumber,
-        gstin,
-        serialNumber,
-        purchaseDate,
+        consumerName: consumerName.trim(),
+        consumerEmail: consumerEmail.trim() || undefined,
+        consumerPhone: consumerPhone.trim() || undefined,
+        recipientName: recipientName.trim() || `${brand.trim() || 'Seller'} Grievance Officer`,
+        recipientEmail: recipientEmail.trim() || undefined,
+        productName: productName.trim(),
+        brand: brand.trim() || undefined,
+        invoiceNumber: invoiceNumber.trim() || undefined,
+        gstin: gstin.trim() || undefined,
+        serialNumber: serialNumber.trim() || undefined,
+        purchaseDate: normalizedPurchaseDate ?? undefined,
         amountPaise,
-        defectSummary:
-          defectSummary ||
-          'Product stopped working properly within the warranty period and service support has delayed resolution.',
-        priorTicketId,
+        defectSummary: defectSummary.trim(),
+        priorTicketId: priorTicketId.trim() || undefined,
         requestedRemedy: remedy,
       });
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       downloadBlob(
         new Blob([copy], { type: 'application/pdf' }),
-        `BillSafe_Complaint_Notice_${(brand || 'Product').replace(/\s+/g, '_')}.pdf`
+        `BillSafe_Complaint_Notice_${(brand.trim() || 'Product').replace(/\s+/g, '_')}.pdf`
       );
       setPdfStatus('success');
       showToast('Complaint Notice PDF downloaded!');
       window.setTimeout(() => setPdfStatus('idle'), 2000);
-    } catch {
+    } catch (err) {
       setPdfStatus('idle');
-      showToast({ message: 'Could not generate PDF', tone: 'error' });
+      const msg =
+        err instanceof ComplaintPdfError
+          ? err.message
+          : 'Could not generate PDF. Check your entries and try again.';
+      setFormError(msg);
+      showToast({ message: msg, tone: 'error' });
     }
   };
 
@@ -108,7 +149,7 @@ export function ComplaintToolPage() {
             <Field label="Your Full Name *" value={consumerName} onChange={setConsumerName} placeholder="Arjun Rao" required />
             <Field label="Your Phone" value={consumerPhone} onChange={setConsumerPhone} placeholder="+91 98XXXXXXXX" />
             <Field label="Your Email" value={consumerEmail} onChange={setConsumerEmail} placeholder="arjun@email.com" type="email" />
-            <Field label="Amount Paid (₹) *" value={amountRs} onChange={setAmountRs} placeholder="39990" type="number" required />
+            <Field label="Amount Paid (₹) *" value={amountRs} onChange={setAmountRs} placeholder="Enter invoice total" type="number" required />
           </div>
 
           <div className="grid gap-3.5 sm:grid-cols-2">
@@ -117,6 +158,12 @@ export function ComplaintToolPage() {
             <Field label="Seller / Grievance Officer" value={recipientName} onChange={setRecipientName} placeholder="LG Grievance Officer" />
             <Field label="Recipient Email" value={recipientEmail} onChange={setRecipientEmail} placeholder="grievance.officer@lge.com" type="email" />
           </div>
+
+          {params.get('brand') && (
+            <div className="rounded-[4px] border border-line bg-surface-subtle px-3.5 py-2.5 text-xs text-ink-muted">
+              Prefilled recipient context from the <strong className="text-ink">{params.get('brand')}</strong> guide. Verify contact details before sending.
+            </div>
+          )}
 
           <div className="grid gap-3.5 sm:grid-cols-3">
             <Field label="Purchase Date" value={purchaseDate} onChange={setPurchaseDate} type="date" />
@@ -145,9 +192,13 @@ export function ComplaintToolPage() {
             <label className="block text-xs font-bold text-ink mb-1.5">Summary of Defect / Denial *</label>
             <textarea
               rows={4}
+              required
               value={defectSummary}
-              onChange={(e) => setDefectSummary(e.target.value)}
-              placeholder="Describe when the defect started, service visits, and why the seller/brand response is unsatisfactory."
+              onChange={(e) => {
+                setDefectSummary(e.target.value);
+                setFormError(null);
+              }}
+              placeholder="Describe in your own words when the defect started, service visits, and why the seller/brand response is unsatisfactory."
               className="bs-input"
             />
           </div>
@@ -155,24 +206,34 @@ export function ComplaintToolPage() {
           {unsupportedScriptFields.length > 0 && (
             <div
               role="alert"
-              className="rounded-[4px] border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs font-medium text-status-warn-text leading-relaxed"
+              className="rounded-[4px] border border-status-error-border bg-status-error-bg px-4 py-3 text-xs font-medium text-status-error-text leading-relaxed"
             >
-              <strong>English-only PDF font:</strong> Non-Latin characters (such as Hindi or Telugu) in{' '}
-              <strong>{unsupportedScriptFields.join(', ')}</strong> will appear blank in the downloaded PDF. Please transliterate or write those fields in English before generating.
+              <strong>Download blocked — English-only PDF font:</strong> Non-Latin characters (such as Hindi or Telugu) in{' '}
+              <strong>{unsupportedScriptFields.join(', ')}</strong> would appear blank in the exported PDF. Transliterate or enter those fields in English to download.
+            </div>
+          )}
+
+          {formError && unsupportedScriptFields.length === 0 && (
+            <div
+              role="alert"
+              className="rounded-[4px] border border-status-error-border bg-status-error-bg px-4 py-3 text-xs font-medium text-status-error-text"
+            >
+              {formError}
             </div>
           )}
 
           <MorphButton
             type="submit"
+            disabled={unsupportedScriptFields.length > 0}
             status={pdfStatus}
-            idleLabel="Download Free Complaint Notice PDF"
+            idleLabel="Download Complaint Notice PDF"
             loadingLabel="Generating PDF…"
             successLabel="PDF Downloaded!"
             idleIcon={<Download className="h-4 w-4" />}
-            className="bs-btn-dark w-full !py-3.5 !rounded-2xl"
+            className="bs-btn-dark w-full !py-3.5 !rounded-2xl disabled:opacity-50 disabled:cursor-not-allowed"
           />
           <p className="text-[11px] text-ink-subtle text-center">
-            Informational template only — not legal advice. Generated 100% locally in your browser.
+            Draft template only — verify all facts before sending. Generated 100% locally in your browser.
           </p>
         </form>
 
@@ -181,49 +242,57 @@ export function ComplaintToolPage() {
             <div className="flex items-center gap-2 text-ink font-display font-extrabold text-sm">
               <Scale className="h-4 w-4 text-status-ok-text" /> CPA 2019 Jurisdiction &amp; Fees
             </div>
-            <p className="mt-1.5 text-xs text-ink-muted tabular-nums">
-              Based on consideration paid (₹{Number(amountRs || 0).toLocaleString('en-IN')}).
-            </p>
-            <div className="mt-4 rounded-xl bg-white border border-line p-4 text-ink space-y-3 text-sm">
-              <div>
-                <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
-                  Commission
-                </div>
-                <div className="font-display font-extrabold text-ink mt-0.5">
-                  {jurisdiction.commissionName}
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-line">
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
-                    Statutory Fee
+            {jurisdiction ? (
+              <>
+                <p className="mt-1.5 text-xs text-ink-muted tabular-nums">
+                  Based on consideration paid (₹{Number(amountRs || 0).toLocaleString('en-IN')}).
+                </p>
+                <div className="mt-4 rounded-xl bg-white border border-line p-4 text-ink space-y-3 text-sm">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
+                      Commission
+                    </div>
+                    <div className="font-display font-extrabold text-ink mt-0.5">
+                      {jurisdiction.commissionName}
+                    </div>
                   </div>
-                  <div className="font-display font-extrabold tabular-nums text-status-ok-text mt-0.5">
-                    {jurisdiction.filingFeeLabel}
+                  <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-line">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
+                        Statutory Fee
+                      </div>
+                      <div className="font-display font-extrabold tabular-nums text-status-ok-text mt-0.5">
+                        {jurisdiction.filingFeeLabel}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
+                        Limitation
+                      </div>
+                      <div className="font-display font-extrabold text-ink mt-0.5">
+                        {jurisdiction.limitationYears} yrs (Sec. 69)
+                      </div>
+                    </div>
                   </div>
+                  <a
+                    href={jurisdiction.portalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-ink hover:underline pt-1"
+                  >
+                    Open e-Jagriti Portal <ExternalLink className="h-3 w-3" />
+                  </a>
                 </div>
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-ink-muted">
-                    Limitation
-                  </div>
-                  <div className="font-display font-extrabold text-ink mt-0.5">
-                    {jurisdiction.limitationYears} yrs (Sec. 69)
-                  </div>
-                </div>
-              </div>
-              <a
-                href={jurisdiction.portalUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-bold text-ink hover:underline pt-1"
-              >
-                Open e-Jagriti Portal <ExternalLink className="h-3 w-3" />
-              </a>
-            </div>
-            <p className="mt-3 text-[11px] text-ink-muted">
-              Source: {jurisdiction.sourceLabel} · Last recorded: {jurisdiction.lastVerified}
-            </p>
-            <p className="mt-1 text-[11px] font-semibold text-status-warn-text">{jurisdiction.feeVerificationNote}</p>
+                <p className="mt-3 text-[11px] text-ink-muted">
+                  Source: {jurisdiction.sourceLabel} · Last recorded: {jurisdiction.lastVerified}
+                </p>
+                <p className="mt-1 text-[11px] font-semibold text-status-warn-text">{jurisdiction.feeVerificationNote}</p>
+              </>
+            ) : (
+              <p className="mt-3 rounded-[4px] border border-line bg-white p-4 text-xs text-ink-muted leading-relaxed">
+                Enter the confirmed amount paid on your invoice to calculate the applicable Consumer Commission and indicative e-Jagriti filing fee.
+              </p>
+            )}
           </div>
 
           <div className="bento-card p-5 sm:p-6">

@@ -51,6 +51,13 @@ export function BrandGuidePage() {
     }
   };
 
+  const sourceMeta = getBrandContactSourceMeta(guide);
+  const complaintParams = new URLSearchParams({
+    brand: guide.brand,
+    recipient: `${guide.brand} Grievance Officer`,
+    ...(guide.grievanceEmail ? { email: guide.grievanceEmail } : {}),
+  });
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:py-12 sm:px-6 space-y-5">
       <Link
@@ -75,7 +82,16 @@ export function BrandGuidePage() {
           </span>
         </div>
         <p className="text-xs text-amber-800">
-          {getBrandContactSourceMeta(guide).verificationNote}
+          Source:{' '}
+          <a
+            href={sourceMeta.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="underline hover:text-ink"
+          >
+            {sourceMeta.sourceLabel}
+          </a>{' '}
+          · Last recorded: {sourceMeta.lastVerified} — {sourceMeta.verificationNote}
         </p>
 
         <div className="grid gap-3.5 sm:grid-cols-2">
@@ -170,7 +186,10 @@ export function BrandGuidePage() {
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t border-line pt-5">
           <div className="flex flex-wrap gap-2.5">
-            <Link to="/tools/complaint-letter" className="bs-btn-dark !rounded-2xl !text-xs sm:!text-sm">
+            <Link
+              to={`/tools/complaint-letter?${complaintParams.toString()}`}
+              className="bs-btn-dark !rounded-2xl !text-xs sm:!text-sm"
+            >
               <FileText className="h-4 w-4 text-mint" /> Generate {guide.brand} PDF
             </Link>
             <Link to="/auth" className="bs-btn-secondary !rounded-2xl !text-xs sm:!text-sm">

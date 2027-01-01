@@ -13,8 +13,20 @@ import { useBillSafe } from '../lib/store';
 import { useToast } from '../components/ui/Toast';
 
 export function HomePage() {
-  const { profile, assets, attachments, lifecycles, claims, toggleLifecycleDone, mode } =
-    useBillSafe();
+  const {
+    profile,
+    assets,
+    attachments,
+    lifecycles,
+    claims,
+    toggleLifecycleDone,
+    mode,
+    syncState,
+    pendingOutboxCount,
+    lastSyncedAtIso,
+    lastSyncError,
+    retrySync,
+  } = useBillSafe();
   const { showToast } = useToast();
   const [showAllDeadlines, setShowAllDeadlines] = useState(false);
 
@@ -111,7 +123,7 @@ export function HomePage() {
         </div>
         <div className="flex flex-wrap gap-2.5 shrink-0">
           <Link to="/app/something-broke" className="bs-btn-secondary">
-            Something broke
+            Get claim help
           </Link>
           <Link to="/app/add" className="bs-btn-accent">
             <Plus className="h-4 w-4" strokeWidth={2.2} /> Add bill
@@ -162,50 +174,98 @@ export function HomePage() {
             </div>
           </div>
 
-          <dl className="lg:col-span-5 grid grid-cols-3 lg:grid-cols-1 gap-px bg-line border border-line rounded-[6px] overflow-hidden">
-            <div className="bg-surface px-4 py-4 flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
-              <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
-                Total items
-              </dt>
-              <dd className="font-display text-2xl font-bold text-ink tabular-nums">
+          <div className="lg:col-span-5 grid grid-cols-2 gap-px bg-line border border-line rounded-[6px] overflow-hidden">
+            <Link
+              to="/app/vault"
+              className="bg-surface px-4 py-4 flex flex-col justify-between gap-1 hover:bg-surface-subtle transition-colors"
+            >
+              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
+                Total purchases
+              </span>
+              <span className="font-display text-2xl font-bold text-ink tabular-nums">
                 {assets.length}
-              </dd>
-            </div>
-            <div className="bg-surface px-4 py-4 flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
-              <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
-                Active cover
-              </dt>
-              <dd className="font-display text-2xl font-bold text-ink tabular-nums">
+              </span>
+            </Link>
+            <Link
+              to="/app/vault?filter=covered"
+              className="bg-surface px-4 py-4 flex flex-col justify-between gap-1 hover:bg-surface-subtle transition-colors"
+            >
+              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
+                Active warranties
+              </span>
+              <span className="font-display text-2xl font-bold text-ink tabular-nums">
                 {coveredCount}
-              </dd>
-            </div>
-            <div className="bg-surface px-4 py-4 flex flex-col lg:flex-row lg:items-baseline lg:justify-between gap-1">
-              <dt className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
-                Expired
-              </dt>
-              <dd
+              </span>
+            </Link>
+            <Link
+              to="/app/vault?filter=expiring"
+              className="bg-surface px-4 py-4 flex flex-col justify-between gap-1 hover:bg-surface-subtle transition-colors"
+            >
+              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
+                Expiring soon
+              </span>
+              <span
                 className={`font-display text-2xl font-bold tabular-nums ${
-                  expiredCount > 0 ? 'text-vermilion-text' : 'text-ink'
+                  expiringSoonCount > 0 ? 'text-status-warn-text' : 'text-ink'
                 }`}
               >
-                {expiredCount}
-              </dd>
-            </div>
-          </dl>
+                {expiringSoonCount}
+              </span>
+            </Link>
+            <Link
+              to={openClaimsCount > 0 ? '/app/claims' : '/app/vault?filter=expired'}
+              className="bg-surface px-4 py-4 flex flex-col justify-between gap-1 hover:bg-surface-subtle transition-colors"
+            >
+              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
+                {openClaimsCount > 0 ? 'Open claims' : 'Expired'}
+              </span>
+              <span
+                className={`font-display text-2xl font-bold tabular-nums ${
+                  (openClaimsCount > 0 ? openClaimsCount : expiredCount) > 0
+                    ? 'text-vermilion-text'
+                    : 'text-ink'
+                }`}
+              >
+                {openClaimsCount > 0 ? openClaimsCount : expiredCount}
+              </span>
+            </Link>
+          </div>
         </section>
       )}
 
-      {/* Empty State */}
+      {/* Empty State: First-visit checklist */}
       {assets.length === 0 ? (
-        <section className="rounded-[6px] border border-line bg-surface p-8 sm:p-10">
-          <p className="bs-eyebrow">Empty file</p>
-          <h2 className="mt-2 font-display text-xl font-bold text-ink">No bills filed yet</h2>
-          <p className="mt-2 text-sm text-ink-muted max-w-md leading-relaxed">
-            Upload a receipt photo or invoice PDF to track warranty dates, Day-300 extended warranty cutoffs, and service reminders.
-          </p>
-          <div className="mt-6">
+        <section className="rounded-[6px] border border-line bg-surface p-8 sm:p-10 space-y-6">
+          <div>
+            <p className="bs-eyebrow">First-visit checklist</p>
+            <h2 className="mt-2 font-display text-xl font-bold text-ink">
+              Start with one bill in under a minute
+            </h2>
+            <p className="mt-2 text-sm text-ink-muted max-w-md leading-relaxed">
+              Save an invoice PDF or photo so BillSafe can keep proof ready for service centers and warranty claims.
+            </p>
+          </div>
+          <ol className="divide-y divide-line border border-line rounded-[4px] bg-surface-subtle text-sm">
+            <li className="flex items-center justify-between gap-3 px-4 py-3">
+              <span className="font-semibold text-ink">1. Save your first bill</span>
+              <Link to="/app/add" className="text-xs font-semibold text-vermilion-text underline underline-offset-4">
+                Add bill →
+              </Link>
+            </li>
+            <li className="flex items-center justify-between gap-3 px-4 py-3 text-ink-muted">
+              <span>2. Confirm purchase date &amp; warranty coverage</span>
+              <span className="font-mono text-[11px]">No guessed dates</span>
+            </li>
+            <li className="flex items-center justify-between gap-3 px-4 py-3 text-ink-muted">
+              <span>3. Set reminder alerts</span>
+              <Link to="/app/settings" className="text-xs font-semibold text-ink underline underline-offset-4">
+                Settings →
+              </Link>
+            </li>
+          </ol>
+          <div>
             <Link to="/app/add" className="bs-btn-accent">
-              <Plus className="h-4 w-4" strokeWidth={2.2} /> Add your first bill
+              <Plus className="h-4 w-4" strokeWidth={2.2} /> Save your first bill
             </Link>
           </div>
         </section>
@@ -398,31 +458,62 @@ export function HomePage() {
         </section>
       )}
 
-      {/* Quiet Sync & Backup Status Bar */}
+      {/* Honest Sync & Backup Status Bar */}
       <section className="rounded-[6px] border border-line bg-surface-subtle p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs font-semibold text-ink">
             <span
               className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                mode === 'demo' ? 'bg-warm-grey' : 'bg-ink'
+                syncState === 'error'
+                  ? 'bg-vermilion'
+                  : syncState === 'pending' || syncState === 'syncing'
+                    ? 'bg-status-warn-text'
+                    : mode === 'demo'
+                      ? 'bg-warm-grey'
+                      : 'bg-ink'
               }`}
               aria-hidden="true"
             />
             <span>
-              {mode === 'demo' ? 'Local demo file' : 'Synced'} · {assets.length} item
-              {assets.length === 1 ? '' : 's'}
+              {mode === 'demo'
+                ? 'Saved on this device (local demo)'
+                : syncState === 'syncing'
+                  ? 'Backing up…'
+                  : syncState === 'pending'
+                    ? `Waiting for internet (${pendingOutboxCount} queued)`
+                    : syncState === 'error'
+                      ? 'Backup failed. Retry'
+                      : syncState === 'synced'
+                        ? 'Backed up successfully'
+                        : 'Saved on this device'}{' '}
+              · {assets.length} item{assets.length === 1 ? '' : 's'}
             </span>
           </div>
           <p className="mt-1 text-xs text-ink-muted">
-            Export a full ZIP backup with your invoice files anytime from Settings.
+            {lastSyncError
+              ? lastSyncError
+              : lastSyncedAtIso
+                ? `Last backed up at ${new Date(lastSyncedAtIso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}. Export a full ZIP backup anytime from Settings.`
+                : 'Export a full ZIP backup with your invoice files anytime from Settings.'}
           </p>
         </div>
-        <Link
-          to="/app/settings"
-          className="bs-btn-row !min-h-[38px] !px-3.5 shrink-0"
-        >
-          Backup &amp; settings →
-        </Link>
+        <div className="flex items-center gap-2 shrink-0">
+          {mode === 'supabase' && (syncState === 'pending' || syncState === 'error') && (
+            <button
+              type="button"
+              onClick={() => void retrySync()}
+              className="bs-btn-row !min-h-[38px] !px-3.5"
+            >
+              Retry
+            </button>
+          )}
+          <Link
+            to="/app/settings"
+            className="bs-btn-row !min-h-[38px] !px-3.5 shrink-0"
+          >
+            Backup &amp; settings →
+          </Link>
+        </div>
       </section>
     </div>
   );

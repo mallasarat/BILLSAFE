@@ -66,7 +66,9 @@ export function GstinToolPage() {
                     result.valid ? 'text-ink' : 'text-vermilion-text'
                   }`}
                 >
-                  {result.valid ? 'Valid GSTIN Structure & Checksum' : 'GSTIN Verification Failed'}
+                  {result.valid
+                    ? 'GSTIN Structure & Checksum Valid (Not Live Seller Verification)'
+                    : 'GSTIN Structure Check Failed'}
                 </p>
                 {result.issues.length > 0 && (
                   <ul className="mt-1.5 list-disc pl-4 text-xs text-vermilion-text space-y-1">

@@ -98,11 +98,43 @@ const REMEDY_TEXT: Record<ComplaintLetterInput['requestedRemedy'], string> = {
   refund: 'full refund of the invoice amount paid to my original payment method',
 };
 
+export class ComplaintPdfError extends Error {
+  readonly code: 'MISSING_DEFECT' | 'UNSUPPORTED_SCRIPT';
+  readonly fields?: string[];
+
+  constructor(
+    code: 'MISSING_DEFECT' | 'UNSUPPORTED_SCRIPT',
+    message: string,
+    fields?: string[]
+  ) {
+    super(message);
+    this.name = 'ComplaintPdfError';
+    this.code = code;
+    this.fields = fields;
+  }
+}
+
 /**
  * Generates a free English Consumer Complaint Notice PDF using pdf-lib.
- * (No external font download required — works offline/client-side and in Edge Functions.)
+ * Blocks export if defect details are missing or if fields contain non-Latin scripts
+ * that Helvetica WinAnsi would silently drop.
  */
 export async function generateComplaintPdfBytes(input: ComplaintLetterInput): Promise<Uint8Array> {
+  if (!input.defectSummary?.trim()) {
+    throw new ComplaintPdfError(
+      'MISSING_DEFECT',
+      'Please describe the defect or issue in your own words before generating the complaint PDF.'
+    );
+  }
+  const unsupportedFields = findUnsupportedComplaintScriptFields(input);
+  if (unsupportedFields.length > 0) {
+    throw new ComplaintPdfError(
+      'UNSUPPORTED_SCRIPT',
+      `PDF export is blocked because non-English characters in ${unsupportedFields.join(', ')} cannot be rendered by this font. Please write those fields in English so no text is dropped.`,
+      unsupportedFields
+    );
+  }
+
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const pdfDoc = await PDFDocument.create();
   const pageWidth = 595.28; // A4
@@ -141,8 +173,10 @@ export async function generateComplaintPdfBytes(input: ComplaintLetterInput): Pr
 
   const letterDate = input.letterDate ?? getTodayIstIso();
   const deadlineDays = input.deadlineDays ?? 7;
-  const amountRs = (Math.max(0, input.amountPaise) / 100).toLocaleString('en-IN');
-  const jurisdiction = calculateCpaJurisdiction(input.amountPaise);
+  const hasAmount = Number.isFinite(input.amountPaise) && input.amountPaise > 0;
+  const amountRs = hasAmount ? (input.amountPaise / 100).toLocaleString('en-IN') : null;
+  const purchaseDateLabel = input.purchaseDate ? formatDisplayDate(input.purchaseDate) : 'Not provided';
+  const jurisdiction = hasAmount ? calculateCpaJurisdiction(input.amountPaise) : null;
 
   // Header accent bar
   page.drawRectangle({
@@ -202,8 +236,8 @@ export async function generateComplaintPdfBytes(input: ComplaintLetterInput): Pr
   // Purchase Summary Box
   const detailsRows = [
     ['Product / Asset', `${input.productName}${input.brand ? ` (${input.brand})` : ''}`],
-    ['Purchase Date', formatDisplayDate(input.purchaseDate)],
-    ['Amount Paid', `Rs. ${amountRs}`],
+    ['Purchase Date', purchaseDateLabel],
+    ['Amount Paid', amountRs ? `Rs. ${amountRs}` : 'Not provided'],
     ['Invoice Number', input.invoiceNumber || 'Not specified'],
     ['Seller GSTIN', input.gstin || 'Not provided'],
     ['Serial / IMEI', input.serialNumber || 'Not provided'],
@@ -234,20 +268,17 @@ export async function generateComplaintPdfBytes(input: ComplaintLetterInput): Pr
   drawWrapped('Dear Sir / Madam,', fontRegular, 10.5);
   y -= 6;
   drawWrapped(
-    `I, ${input.consumerName || 'the undersigned consumer'}, purchased the above-mentioned product on ${formatDisplayDate(
-      input.purchaseDate
-    )} for a consideration of Rs. ${amountRs}. This notice is being issued in respect of a defect / deficiency in service experienced with the product.`,
+    `I, ${input.consumerName.trim() || 'the undersigned consumer'}, purchased the above-mentioned product` +
+      (input.purchaseDate ? ` on ${purchaseDateLabel}` : '') +
+      (amountRs ? ` for a consideration of Rs. ${amountRs}` : '') +
+      '. This notice is being issued in respect of the issue described below.',
     fontRegular,
     10.5
   );
   y -= 8;
 
   drawWrapped('SUMMARY OF DEFECT / ISSUE:', fontBold, 10, emerald, 14);
-  drawWrapped(
-    input.defectSummary || 'The product developed a functional defect within the expected warranty/service period.',
-    fontRegular,
-    10.5
-  );
+  drawWrapped(input.defectSummary.trim(), fontRegular, 10.5);
   y -= 8;
 
   drawWrapped('REMEDY SOUGHT:', fontBold, 10, emerald, 14);
@@ -262,8 +293,10 @@ export async function generateComplaintPdfBytes(input: ComplaintLetterInput): Pr
   drawWrapped(
     `If this grievance is not satisfactorily resolved within ${deadlineDays} days, I reserve the right to escalate the matter without further notice to:\n` +
       `1. National Consumer Helpline (NCH) - Call 1915 or register online at consumerhelpline.gov.in\n` +
-      `2. ${jurisdiction.commissionName} via the e-Jagriti Portal (e-jagriti.gov.in).\n` +
-      `Reference: ${jurisdiction.slabLabel}; statutory e-filing fee: ${jurisdiction.filingFeeLabel}.`,
+      (jurisdiction
+        ? `2. ${jurisdiction.commissionName} via the e-Jagriti Portal (e-jagriti.gov.in).\n` +
+          `Reference: ${jurisdiction.slabLabel}; indicative statutory e-filing fee: ${jurisdiction.filingFeeLabel} (verify current portal fee before filing).`
+        : `2. The appropriate Consumer Disputes Redressal Commission via e-Jagriti Portal (e-jagriti.gov.in).`),
     fontRegular,
     9.8,
     ink,

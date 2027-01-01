@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Camera, Check, FileUp, Loader2, RotateCw } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AlertTriangle, Camera, Check, FileUp, Loader2, RotateCw } from 'lucide-react';
 import {
   ASSET_BENCHMARKS,
   type AssetCategory,
   addDays,
   computeWarrantyExpiry,
+  findLikelyDuplicateAsset,
   formatDisplayDate,
   getPresetsForCategory,
   getTodayIso,
@@ -21,10 +22,46 @@ import { useToast } from '../components/ui/Toast';
 
 type AddStep = 1 | 2 | 3;
 
+const ADD_DRAFT_STORAGE_KEY = 'billsafe_add_draft_v1';
+
+interface SavedAddDraft {
+  step?: AddStep;
+  name?: string;
+  brand?: string;
+  category?: AssetCategory | '';
+  sellerName?: string;
+  invoiceNumber?: string;
+  gstin?: string;
+  purchaseDate?: string;
+  amountRs?: string;
+  warrantyMonths?: string;
+  serialNumber?: string;
+  notes?: string;
+}
+
+function loadAddDraft(): SavedAddDraft | null {
+  try {
+    const raw = sessionStorage.getItem(ADD_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as SavedAddDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearAddDraft(): void {
+  try {
+    sessionStorage.removeItem(ADD_DRAFT_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function AddAssetPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { addAsset, profile } = useBillSafe();
+  const { addAsset, assets, profile } = useBillSafe();
   const { showToast } = useToast();
   const activeTimezone = profile?.timezone;
 
@@ -32,19 +69,24 @@ export function AddAssetPage() {
   const sharedTitle = params.get('title') ?? '';
   const sharedText = params.get('text') ?? '';
 
-  const [step, setStep] = useState<AddStep>(isFromShare ? 2 : 1);
-  const [name, setName] = useState(sharedTitle);
-  const [brand, setBrand] = useState('');
-  const [category, setCategory] = useState<AssetCategory>('ac');
-  const [sellerName, setSellerName] = useState('');
-  const [invoiceNumber, setInvoiceNumber] = useState('');
-  const [gstin, setGstin] = useState('');
-  const [purchaseDate, setPurchaseDate] = useState(() => getTodayIso(new Date(), activeTimezone));
-  const [amountRs, setAmountRs] = useState('');
-  const [warrantyMonths, setWarrantyMonths] = useState('12');
-  const [serialNumber, setSerialNumber] = useState('');
-  const [notes, setNotes] = useState(sharedText);
+  const initialDraft = useMemo(() => (isFromShare ? null : loadAddDraft()), [isFromShare]);
+
+  const [step, setStep] = useState<AddStep>(
+    isFromShare ? 2 : initialDraft?.step === 2 || initialDraft?.step === 3 ? initialDraft.step : 1
+  );
+  const [name, setName] = useState(sharedTitle || initialDraft?.name || '');
+  const [brand, setBrand] = useState(initialDraft?.brand ?? '');
+  const [category, setCategory] = useState<AssetCategory | ''>(initialDraft?.category ?? '');
+  const [sellerName, setSellerName] = useState(initialDraft?.sellerName ?? '');
+  const [invoiceNumber, setInvoiceNumber] = useState(initialDraft?.invoiceNumber ?? '');
+  const [gstin, setGstin] = useState(initialDraft?.gstin ?? '');
+  const [purchaseDate, setPurchaseDate] = useState(initialDraft?.purchaseDate ?? '');
+  const [amountRs, setAmountRs] = useState(initialDraft?.amountRs ?? '');
+  const [warrantyMonths, setWarrantyMonths] = useState(initialDraft?.warrantyMonths ?? '');
+  const [serialNumber, setSerialNumber] = useState(initialDraft?.serialNumber ?? '');
+  const [notes, setNotes] = useState(sharedText || initialDraft?.notes || '');
   const [selectedPresetIds, setSelectedPresetIds] = useState<string[]>([]);
+  const [allowDuplicateSave, setAllowDuplicateSave] = useState(false);
 
   const [uncertainFields, setUncertainFields] = useState<string[]>([]);
   const [rawFile, setRawFile] = useState<File | null>(null);
@@ -59,29 +101,130 @@ export function AddAssetPage() {
 
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Save in-progress draft to sessionStorage so interrupted capture is preserved.
+  useEffect(() => {
+    const hasContent = Boolean(
+      name ||
+        brand ||
+        category ||
+        sellerName ||
+        invoiceNumber ||
+        gstin ||
+        purchaseDate ||
+        amountRs ||
+        warrantyMonths ||
+        serialNumber ||
+        notes
+    );
+    if (!hasContent) {
+      clearAddDraft();
+      return;
+    }
+    try {
+      const payload: SavedAddDraft = {
+        step,
+        name,
+        brand,
+        category,
+        sellerName,
+        invoiceNumber,
+        gstin,
+        purchaseDate,
+        amountRs,
+        warrantyMonths,
+        serialNumber,
+        notes,
+      };
+      sessionStorage.setItem(ADD_DRAFT_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage errors
+    }
+  }, [
+    step,
+    name,
+    brand,
+    category,
+    sellerName,
+    invoiceNumber,
+    gstin,
+    purchaseDate,
+    amountRs,
+    warrantyMonths,
+    serialNumber,
+    notes,
+  ]);
+
+  const effectiveCategory: AssetCategory = category || 'other';
   const gstinResult = gstin.trim() ? validateGstin(gstin) : null;
   const normalizedPurchaseDate = normalizeDateInput(purchaseDate);
   const purchaseDateInvalid = Boolean(purchaseDate.trim()) && !normalizedPurchaseDate;
-  const parsedWarrantyMonths = Number(warrantyMonths);
+  const hasWarrantyMonths = warrantyMonths.trim() !== '';
+  const parsedWarrantyMonths = hasWarrantyMonths ? Number(warrantyMonths) : 0;
   const warrantyInvalid =
-    warrantyMonths.trim() !== '' &&
+    hasWarrantyMonths &&
     (!Number.isInteger(parsedWarrantyMonths) || parsedWarrantyMonths < 0 || parsedWarrantyMonths > 600);
-  const presets = getPresetsForCategory(category).filter(
-    (p) => p.kind !== 'extended_warranty_cutoff'
+  const presets = category
+    ? getPresetsForCategory(category).filter((p) => p.kind !== 'extended_warranty_cutoff')
+    : [];
+
+  const warrantyExpiry =
+    normalizedPurchaseDate && hasWarrantyMonths && !warrantyInvalid && parsedWarrantyMonths > 0
+      ? computeWarrantyExpiry(normalizedPurchaseDate, parsedWarrantyMonths)
+      : null;
+
+  const likelyDuplicate = useMemo(
+    () =>
+      findLikelyDuplicateAsset({
+        existingAssets: assets.map((a) => ({
+          id: a.id,
+          name: a.name,
+          sellerName: a.seller_name,
+          invoiceNumber: a.invoice_number,
+          duplicateKey: a.duplicate_key,
+          purchaseDate: a.purchase_date,
+          amountPaise: a.amount_paise,
+        })),
+        sellerName: sellerName.trim() || null,
+        invoiceNumber: invoiceNumber.trim() || null,
+        purchaseDate: normalizedPurchaseDate,
+        amountPaise: rupeesToPaise(amountRs),
+      }),
+    [assets, sellerName, invoiceNumber, normalizedPurchaseDate, amountRs]
   );
 
+  // Reset duplicate override if identifying fields change.
   useEffect(() => {
-    const bm = ASSET_BENCHMARKS[category];
-    setWarrantyMonths(String(bm.defaultWarrantyMonths));
-  }, [category]);
-
-  const warrantyExpiry = computeWarrantyExpiry(
-    normalizedPurchaseDate,
-    warrantyInvalid ? 0 : Math.max(0, parsedWarrantyMonths || 0)
-  );
+    setAllowDuplicateSave(false);
+  }, [sellerName, invoiceNumber, purchaseDate, amountRs]);
 
   const markFieldChecked = (field: string) => {
     setUncertainFields((prev) => prev.filter((f) => f !== field));
+  };
+
+  const resetDraft = () => {
+    clearAddDraft();
+    setStep(1);
+    setName('');
+    setBrand('');
+    setCategory('');
+    setSellerName('');
+    setInvoiceNumber('');
+    setGstin('');
+    setPurchaseDate('');
+    setAmountRs('');
+    setWarrantyMonths('');
+    setSerialNumber('');
+    setNotes('');
+    setSelectedPresetIds([]);
+    setUncertainFields([]);
+    setRawFile(null);
+    setPreviewUrl(null);
+    setCompressedBlob(null);
+    setCompressedSize(null);
+    setExtractedText('');
+    setExtractNote(null);
+    setFormError(null);
+    setAllowDuplicateSave(false);
   };
 
   const handleFileChange = async (file: File | null) => {
@@ -104,7 +247,10 @@ export function AddAssetPage() {
           const flagged: string[] = [];
           if (parsed.sellerName && !sellerName) setSellerName(parsed.sellerName);
           if (parsed.brand && !brand) setBrand(parsed.brand);
-          if (parsed.category !== 'other') setCategory(parsed.category);
+          if (parsed.category !== 'other' && !category) {
+            setCategory(parsed.category);
+            flagged.push('category');
+          }
           if (parsed.invoiceNumber && !invoiceNumber) setInvoiceNumber(parsed.invoiceNumber);
           if (parsed.gstin && !gstin) setGstin(parsed.gstin);
           if (parsed.purchaseDate) setPurchaseDate(parsed.purchaseDate);
@@ -182,11 +328,17 @@ export function AddAssetPage() {
       setStep(2);
       return;
     }
+    if (likelyDuplicate && !allowDuplicateSave) {
+      setFormError(
+        `This looks like a duplicate of "${likelyDuplicate.asset.name}" (${likelyDuplicate.reason}). Review it or check "Save anyway" below.`
+      );
+      return;
+    }
     setFormError(null);
     setSaving(true);
     try {
-      const bm = ASSET_BENCHMARKS[category];
-      const wMonths = Math.max(0, parsedWarrantyMonths || 0);
+      const bm = ASSET_BENCHMARKS[effectiveCategory];
+      const wMonths = hasWarrantyMonths ? Math.max(0, parsedWarrantyMonths || 0) : 0;
       const today = getTodayIso(new Date(), activeTimezone);
 
       const extraLifecycles = selectedPresetIds
@@ -203,7 +355,7 @@ export function AddAssetPage() {
       const { asset, duplicateWarning } = await addAsset({
         name: name.trim() || `${brand || 'Household'} ${bm.label}`,
         brand: brand.trim() || null,
-        category,
+        category: effectiveCategory,
         seller_name: sellerName.trim() || null,
         invoice_number: invoiceNumber.trim() || null,
         gstin: gstin.trim() || null,
@@ -237,11 +389,12 @@ export function AddAssetPage() {
         extraLifecycles,
       });
 
-      showToast(duplicateWarning ? 'Saved (possible duplicate flagged)' : 'Saved to your file');
+      clearAddDraft();
+      showToast(duplicateWarning ? 'Saved (duplicate confirmed)' : 'Saved to your file');
       navigate(`/app/assets/${asset.id}${duplicateWarning ? '?dup=1' : ''}`);
     } catch {
       setSaving(false);
-      showToast({ message: 'Could not save bill. Please try again.', tone: 'error' });
+      showToast({ message: 'Could not save bill. Your draft is still here — please retry.', tone: 'error' });
     }
   };
 
@@ -249,10 +402,23 @@ export function AddAssetPage() {
     <div className="space-y-6">
       {/* Header + 3-Step Swiss Rail (01 Capture -> 02 Confirm -> 03 Save) */}
       <section className="border-b border-ink pb-5">
-        <p className="bs-eyebrow">New Entry</p>
-        <h1 className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
-          Add bill
-        </h1>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <p className="bs-eyebrow">New Entry</p>
+            <h1 className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
+              Add bill
+            </h1>
+          </div>
+          {(name || brand || category || amountRs || invoiceNumber || purchaseDate || sellerName) && (
+            <button
+              type="button"
+              onClick={resetDraft}
+              className="text-xs font-semibold text-ink-muted underline underline-offset-4 hover:text-ink"
+            >
+              Clear draft
+            </button>
+          )}
+        </div>
         <ol className="mt-4 flex flex-wrap items-center gap-4 text-xs font-semibold" aria-label="Add bill steps">
           <StepCrumb number={1} label="Scan" active={step === 1} done={step > 1} onClick={() => setStep(1)} />
           <span className="h-[1px] w-6 bg-line-strong" aria-hidden="true" />
@@ -311,7 +477,7 @@ export function AddAssetPage() {
             <button
               type="button"
               onClick={() => {
-                setUncertainFields(['name', 'amount', 'purchaseDate', 'warrantyMonths']);
+                setUncertainFields(['name', 'category', 'amount', 'purchaseDate', 'warrantyMonths']);
                 setStep(2);
               }}
               className="text-sm font-semibold text-ink underline underline-offset-4 hover:text-vermilion-text transition-colors"
@@ -379,12 +545,20 @@ export function AddAssetPage() {
             </FieldRow>
 
             <div className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line">
-              <FieldRow label="Category">
+              <FieldRow
+                label="Category"
+                uncertain={uncertainFields.includes('category')}
+                uncertainNote="Choose or confirm"
+              >
                 <select
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as AssetCategory)}
+                  onChange={(e) => {
+                    setCategory(e.target.value as AssetCategory | '');
+                    markFieldChecked('category');
+                  }}
                   className="bs-input"
                 >
+                  <option value="">Select category…</option>
                   {Object.values(ASSET_BENCHMARKS).map((b) => (
                     <option key={b.category} value={b.category}>
                       {b.label}
@@ -447,7 +621,7 @@ export function AddAssetPage() {
               <FieldRow
                 label="Warranty (months)"
                 uncertain={uncertainFields.includes('warrantyMonths')}
-                uncertainNote="Confirm duration on bill"
+                uncertainNote="Confirm or leave blank if unknown"
               >
                 <input
                   type="number"
@@ -460,9 +634,22 @@ export function AddAssetPage() {
                     markFieldChecked('warrantyMonths');
                     setFormError(null);
                   }}
+                  placeholder="Blank = unknown"
                   aria-invalid={warrantyInvalid}
                   className="bs-input tabular-nums"
                 />
+                {category && !hasWarrantyMonths && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWarrantyMonths(String(ASSET_BENCHMARKS[category].defaultWarrantyMonths));
+                      markFieldChecked('warrantyMonths');
+                    }}
+                    className="mt-1.5 text-[11px] font-semibold text-ink underline underline-offset-4 hover:text-vermilion-text"
+                  >
+                    Use typical {ASSET_BENCHMARKS[category].label} warranty ({ASSET_BENCHMARKS[category].defaultWarrantyMonths} mo)
+                  </button>
+                )}
                 {warrantyInvalid && (
                   <p role="alert" className="mt-1.5 text-xs font-semibold text-status-error-text">
                     Enter a whole number between 0 and 600.
@@ -509,7 +696,7 @@ export function AddAssetPage() {
               </FieldRow>
             </div>
 
-            <FieldRow label="Seller GSTIN (optional check)">
+            <FieldRow label="Seller GSTIN (optional structure check)">
               <input
                 type="text"
                 value={gstin}
@@ -524,7 +711,7 @@ export function AddAssetPage() {
                   }`}
                 >
                   {gstinResult.valid
-                    ? `Valid GSTIN · ${gstinResult.stateName}`
+                    ? `Format & checksum valid · ${gstinResult.stateName} (not live seller verification)`
                     : gstinResult.issues[0]}
                 </p>
               )}
@@ -533,10 +720,33 @@ export function AddAssetPage() {
             <div className="p-4 bg-canvas">
               <p className="text-xs font-semibold text-ink-muted">Computed warranty end date</p>
               <p className="mt-0.5 text-sm font-bold text-ink tabular-nums">
-                {warrantyExpiry ? `Warranty ends ${formatDisplayDate(warrantyExpiry)}` : 'Not set'}
+                {warrantyExpiry ? `Warranty ends ${formatDisplayDate(warrantyExpiry)}` : 'Unknown (confirm date & months above)'}
               </p>
             </div>
           </div>
+
+          {likelyDuplicate && (
+            <div
+              role="alert"
+              className="rounded-lg border border-status-warn-border bg-status-warn-bg px-4 py-3 text-xs font-medium text-status-warn-text flex flex-wrap items-start gap-2.5"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-bold">
+                  Possible duplicate found: “{likelyDuplicate.asset.name}”
+                </p>
+                <p>
+                  Matches by {likelyDuplicate.reason}.{' '}
+                  <Link
+                    to={`/app/assets/${likelyDuplicate.asset.id}`}
+                    className="font-bold underline underline-offset-4"
+                  >
+                    Open existing record →
+                  </Link>
+                </p>
+              </div>
+            </div>
+          )}
 
           {formError && (
             <div
@@ -588,16 +798,57 @@ export function AddAssetPage() {
               </p>
             </div>
             <dl className="divide-y divide-line">
-              <SummaryRow label="Item" value={name.trim() || `${brand || 'Household'} ${ASSET_BENCHMARKS[category].label}`} />
+              <SummaryRow label="Item" value={name.trim() || `${brand || 'Household'} ${ASSET_BENCHMARKS[effectiveCategory].label}`} />
+              <SummaryRow label="Category" value={category ? ASSET_BENCHMARKS[category].label : 'Not specified'} />
               <SummaryRow label="Amount paid" value={amountRs ? `₹${Number(amountRs).toLocaleString('en-IN')}` : 'Not entered'} />
-              <SummaryRow label="Purchased" value={formatDisplayDate(purchaseDate)} />
+              <SummaryRow label="Purchased" value={normalizedPurchaseDate ? formatDisplayDate(normalizedPurchaseDate) : 'Not recorded'} />
               <SummaryRow
                 label="Warranty ends"
-                value={warrantyExpiry ? formatDisplayDate(warrantyExpiry) : 'Not set'}
+                value={warrantyExpiry ? formatDisplayDate(warrantyExpiry) : 'Unknown'}
               />
               <SummaryRow label="Attachment" value={rawFile ? rawFile.name : 'None'} />
             </dl>
           </section>
+
+          {likelyDuplicate && (
+            <div
+              role="alert"
+              className="rounded-lg border border-status-warn-border bg-status-warn-bg p-4 text-xs text-status-warn-text space-y-2.5"
+            >
+              <p className="font-bold">
+                This looks like a duplicate of “{likelyDuplicate.asset.name}” ({likelyDuplicate.reason}).
+              </p>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <Link
+                  to={`/app/assets/${likelyDuplicate.asset.id}`}
+                  className="font-bold underline underline-offset-4"
+                >
+                  Open existing record →
+                </Link>
+                <label className="inline-flex items-center gap-2 font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allowDuplicateSave}
+                    onChange={(e) => {
+                      setAllowDuplicateSave(e.target.checked);
+                      setFormError(null);
+                    }}
+                    className="h-4 w-4 accent-ink"
+                  />
+                  Save as a separate record anyway
+                </label>
+              </div>
+            </div>
+          )}
+
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-status-error-border bg-status-error-bg px-4 py-3 text-sm font-semibold text-status-error-text"
+            >
+              {formError}
+            </div>
+          )}
 
           {presets.length > 0 && (
             <section className="bento-card p-5 space-y-3">
@@ -650,9 +901,9 @@ export function AddAssetPage() {
           <div className="flex flex-col sm:flex-row gap-3">
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || Boolean(likelyDuplicate && !allowDuplicateSave)}
               onClick={handleSave}
-              className="bs-btn-primary flex-1"
+              className="bs-btn-primary flex-1 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {saving ? 'Saving bill…' : 'Save bill to file'}

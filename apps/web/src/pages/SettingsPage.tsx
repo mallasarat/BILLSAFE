@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Bell, Copy, Download, Globe, Lock, LogOut, Mail, RefreshCw, Send, Trash2, Upload, Users } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Bell, Download, Globe, Lock, LogOut, Mail, RefreshCw, Send, Trash2, Upload, Users } from 'lucide-react';
 import { IST_TIMEZONE, getTodayIso, resolveTimezone } from '@billsafe/core';
 import { REAUTH_REQUIRED_CODE, useBillSafe } from '../lib/store';
 import { INBOUND_EMAIL_DOMAIN } from '../lib/config';
@@ -43,19 +43,22 @@ export function SettingsPage() {
     lifecycles,
     claims,
     updateProfile,
-    rotateInboundToken,
     exportVaultZip,
     restoreBackup,
     submitFeedback,
     signOut,
     deleteAccountAndData,
+    syncState,
+    pendingOutboxCount,
+    lastSyncedAtIso,
+    lastSyncError,
+    retrySync,
     mode,
   } = useBillSafe();
 
   const [fbCategory, setFbCategory] = useState<FbCategory>('idea');
   const [fbMessage, setFbMessage] = useState('');
   const [fbStatus, setFbStatus] = useState<MorphStatus>('idle');
-  const [copyStatus, setCopyStatus] = useState<MorphStatus>('idle');
   const [exportStatus, setExportStatus] = useState<MorphStatus>('idle');
   const [restoringZip, setRestoringZip] = useState(false);
   const [notifStatus, setNotifStatus] = useState(() => getWebNotificationStatus());
@@ -65,6 +68,7 @@ export function SettingsPage() {
       ? resolveTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone)
       : IST_TIMEZONE;
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showSignOutWarn, setShowSignOutWarn] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -73,34 +77,6 @@ export function SettingsPage() {
   const [householdEmail, setHouseholdEmail] = useState('');
 
   const inboundAddress = `${profile?.inbound_email_token ?? 'bs-demo'}@${INBOUND_EMAIL_DOMAIN}`;
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(inboundAddress);
-      setCopyStatus('success');
-      showToast('Forwarding address copied!');
-      window.setTimeout(() => setCopyStatus('idle'), 1800);
-    } catch {
-      showToast({ message: 'Could not copy address', tone: 'error' });
-    }
-  };
-
-  const handleRotate = async () => {
-    try {
-      const { serverEnforced } = await rotateInboundToken();
-      showToast({
-        message: serverEnforced
-          ? 'New unique forwarding address generated'
-          : 'New forwarding address generated',
-        tone: 'info',
-      });
-    } catch (err) {
-      showToast({
-        message: err instanceof Error ? err.message : 'Could not rotate forwarding address',
-        tone: 'error',
-      });
-    }
-  };
 
   const handleExportZip = async () => {
     setExportStatus('loading');
@@ -267,59 +243,118 @@ export function SettingsPage() {
         </div>
       </Modal>
 
+      <Modal
+        open={showSignOutWarn}
+        onClose={() => setShowSignOutWarn(false)}
+        title="Unsynced changes waiting to back up"
+        description={`You have ${pendingOutboxCount} offline change${pendingOutboxCount === 1 ? '' : 's'} not yet confirmed in cloud storage. Try backing up first or sign out anyway (queued edits stay on this device for this account).`}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSignOutWarn(false);
+                void retrySync();
+              }}
+              className="bs-btn-secondary"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Retry backup
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                setShowSignOutWarn(false);
+                await signOut();
+                showToast({ message: 'Signed out', tone: 'info' });
+                navigate('/');
+              }}
+              className="bs-btn-danger"
+            >
+              Sign out anyway
+            </button>
+          </>
+        }
+      />
+
       <div className="border-b border-ink pb-5">
         <p className="bs-eyebrow">Preferences &amp; Portability</p>
         <h1 className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
           Settings &amp; privacy
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Manage your forwarding inbox, reminders, backups, language, and account.
+          Account &amp; security, notifications &amp; display, storage &amp; privacy, and support.
         </p>
       </div>
 
-      {/* Inbound Email Glass Summary Card */}
-      <section className="bento-card-dark p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 font-display font-extrabold text-ink">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-header border border-line text-ink">
-              <Mail className="h-4 w-4" />
-            </span>
-            Forwarding Address (Preview — not active yet)
-          </div>
-          <div className="flex gap-2">
-            <MorphButton
-              status={copyStatus}
-              idleLabel="Copy"
-              successLabel="Copied!"
-              idleIcon={<Copy className="h-3.5 w-3.5" />}
-              onClick={handleCopy}
-              className="bs-btn-primary !min-h-[36px] !px-3 !py-1.5 !text-xs"
-            />
-            <button
-              type="button"
-              onClick={handleRotate}
-              className="bs-btn-secondary !min-h-[36px] !px-3 !py-1.5 !text-xs"
-            >
-              <RefreshCw className="h-3.5 w-3.5" /> Rotate
-            </button>
-          </div>
-        </div>
+      {/* Group 1: Storage & Backup Status + Inactive Forwarding Preview */}
+      <div className="space-y-4">
+        <h2 className="bs-eyebrow border-b border-line pb-2">Storage &amp; privacy</h2>
 
-        <div className="rounded-xl bg-white border border-line px-4 py-3 font-mono text-xs sm:text-sm font-semibold text-ink break-all">
-          {inboundAddress}
-        </div>
-
-        {profile?.last_verification_code && (
-          <div className="rounded-xl bg-status-ok-bg border border-status-ok-border px-4 py-3 text-xs text-status-ok-text">
-            <strong>Last recorded verification code:</strong> {profile.last_verification_code}
-          </div>
+        {mode === 'supabase' && (
+          <section className="bento-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-ink">
+                {syncState === 'synced'
+                  ? 'Backed up successfully'
+                  : syncState === 'syncing'
+                    ? 'Backing up…'
+                    : syncState === 'pending'
+                      ? `Waiting for internet (${pendingOutboxCount} pending)`
+                      : syncState === 'error'
+                        ? 'Backup failed. Retry'
+                        : 'Saved on this device'}
+              </p>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                {lastSyncError
+                  ? lastSyncError
+                  : lastSyncedAtIso
+                    ? `Last backed up ${new Date(lastSyncedAtIso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
+                    : 'Keep your vault safe with regular backups.'}
+              </p>
+            </div>
+            {(syncState === 'pending' || syncState === 'error') && (
+              <button
+                type="button"
+                onClick={() => void retrySync()}
+                className="bs-btn-secondary !text-xs !py-2 shrink-0"
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> Retry backup
+              </button>
+            )}
+          </section>
         )}
 
-        <p className="text-xs text-ink-muted leading-relaxed">
-          <strong className="text-ink">Status:</strong> Live inbound email receiving is not enabled in this build yet. Add bills manually, upload PDFs, or use Share to BillSafe on Android.
-        </p>
-      </section>
+        <section className="bento-card-dark p-5 sm:p-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 font-display font-extrabold text-ink">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-header border border-line text-ink">
+                <Mail className="h-4 w-4" />
+              </span>
+              Forwarding Address (Preview — not active yet)
+            </div>
+            <span className="rounded-[3px] border border-status-warn-border bg-status-warn-bg px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-status-warn-text">
+              Coming later
+            </span>
+          </div>
 
+          <div className="rounded-xl bg-white border border-line px-4 py-3 font-mono text-xs sm:text-sm font-semibold text-ink-muted break-all">
+            {inboundAddress}
+          </div>
+
+          {profile?.last_verification_code && (
+            <div className="rounded-xl bg-status-ok-bg border border-status-ok-border px-4 py-3 text-xs text-status-ok-text">
+              <strong>Last recorded verification code:</strong> {profile.last_verification_code}
+            </div>
+          )}
+
+          <p className="text-xs text-ink-muted leading-relaxed">
+            <strong className="text-ink">Status:</strong> Live inbound email receiving is not enabled yet. Copy and rotate controls are hidden until incoming mail can be processed and confirmed.
+          </p>
+        </section>
+      </div>
+
+      {/* Group 2: Notifications & display */}
+      <h2 className="bs-eyebrow border-b border-line pb-2 pt-2">Notifications &amp; display</h2>
       {/* Alerts with Tactile Switches */}
       <section className="bento-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -426,6 +461,8 @@ export function SettingsPage() {
         </div>
       </section>
 
+      {/* Group 3: Account & security */}
+      <h2 className="bs-eyebrow border-b border-line pb-2 pt-2">Account &amp; security</h2>
       {/* Language, App Lock & Household Sharing */}
       <section className="bento-card p-5 sm:p-6 space-y-5">
         <div className="space-y-2">
@@ -534,11 +571,18 @@ export function SettingsPage() {
         </div>
       </section>
 
+      {/* Group 4: Support & about */}
+      <h2 className="bs-eyebrow border-b border-line pb-2 pt-2">Support &amp; about</h2>
       {/* Feedback */}
-      <section className="bento-card p-5 sm:p-6">
-        <h2 className="font-display text-base font-extrabold text-ink">
-          Send Feedback / Data Fix
-        </h2>
+      <section className="bento-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-base font-extrabold text-ink">
+            Send Feedback / Data Fix
+          </h2>
+          <Link to="/privacy" className="text-xs font-semibold text-ink underline underline-offset-4">
+            Privacy Notice →
+          </Link>
+        </div>
         <form onSubmit={handleFeedback} className="mt-3.5 space-y-3">
           <SlidingPillGroup
             items={FB_ITEMS}
@@ -646,6 +690,10 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={async () => {
+              if (pendingOutboxCount > 0) {
+                setShowSignOutWarn(true);
+                return;
+              }
               await signOut();
               showToast({ message: 'Signed out', tone: 'info' });
               navigate('/');

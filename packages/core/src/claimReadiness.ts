@@ -146,3 +146,80 @@ export function buildDuplicateInvoiceKey(params: {
   const date = (params.purchaseDate ?? '').trim();
   return `${seller}::${inv}::${date}`;
 }
+
+export interface DuplicateCandidate {
+  id: string;
+  name: string;
+  sellerName?: string | null;
+  invoiceNumber?: string | null;
+  duplicateKey?: string | null;
+  purchaseDate?: string | null;
+  amountPaise?: number | null;
+}
+
+export interface LikelyDuplicateMatch<T extends DuplicateCandidate> {
+  asset: T;
+  reason: string;
+}
+
+/**
+ * Finds an existing bill that likely duplicates the draft being entered, matching either:
+ * 1. Exact store + invoice number + purchase date key, OR
+ * 2. Same store + purchase date + positive amount when no invoice number is recorded.
+ */
+export function findLikelyDuplicateAsset<T extends DuplicateCandidate>(params: {
+  existingAssets: readonly T[];
+  sellerName?: string | null;
+  invoiceNumber?: string | null;
+  purchaseDate?: string | null;
+  amountPaise?: number | null;
+  excludeAssetId?: string | null;
+}): LikelyDuplicateMatch<T> | null {
+  const sellerNorm = (params.sellerName ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 24);
+  const dateNorm = (params.purchaseDate ?? '').trim();
+  const invKey = buildDuplicateInvoiceKey({
+    sellerName: params.sellerName,
+    invoiceNumber: params.invoiceNumber,
+    purchaseDate: dateNorm,
+  });
+
+  for (const existing of params.existingAssets) {
+    if (params.excludeAssetId && existing.id === params.excludeAssetId) continue;
+
+    if (invKey) {
+      const existingKey =
+        existing.duplicateKey ??
+        buildDuplicateInvoiceKey({
+          sellerName: existing.sellerName,
+          invoiceNumber: existing.invoiceNumber,
+          purchaseDate: existing.purchaseDate,
+        });
+      if (existingKey && existingKey === invKey) {
+        return {
+          asset: existing,
+          reason: 'same store, bill number, and date',
+        };
+      }
+    }
+
+    const existingSeller = (existing.sellerName ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 24);
+    const existingDate = (existing.purchaseDate ?? '').trim();
+    const amountMatches =
+      Boolean(params.amountPaise && params.amountPaise > 0) &&
+      existing.amountPaise === params.amountPaise;
+    if (
+      sellerNorm &&
+      dateNorm &&
+      amountMatches &&
+      existingSeller === sellerNorm &&
+      existingDate === dateNorm
+    ) {
+      return {
+        asset: existing,
+        reason: 'same store, date, and amount',
+      };
+    }
+  }
+
+  return null;
+}

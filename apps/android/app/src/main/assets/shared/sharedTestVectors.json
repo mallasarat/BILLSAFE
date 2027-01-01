@@ -1,0 +1,44 @@
+{
+  "gstinVectors": [
+    { "base14": "29AABCA1234F1Z", "expectedChecksum": "5", "stateName": "Karnataka", "valid": true },
+    { "base14": "27AAACR5055K1Z", "expectedChecksum": "7", "stateName": "Maharashtra", "valid": true },
+    { "base14": "36AABCA1234F1Z", "expectedChecksum": "A", "stateName": "Telangana", "valid": true },
+    { "base14": "37AABCA1234F1Z", "expectedChecksum": "8", "stateName": "Andhra Pradesh", "valid": true },
+    { "base14": "07AABCA1234F1Z", "expectedChecksum": "B", "stateName": "Delhi", "valid": true }
+  ],
+  "dateVectors": [
+    { "input": "2026-08-14", "expected": "2026-08-14" },
+    { "input": "14-08-2026", "expected": "2026-08-14" },
+    { "input": "14/08/2026", "expected": "2026-08-14" },
+    { "input": "29-02-2024", "expected": "2024-02-29" },
+    { "input": "31-02-2026", "expected": null },
+    { "input": "2026-04-31", "expected": null },
+    { "input": "not-a-date", "expected": null }
+  ],
+  "cutoffVectors": [
+    { "category": "laptop", "brand": "Apple", "warrantyMonths": 12, "expectedDays": 60 },
+    { "category": "smartphone", "brand": "Samsung", "warrantyMonths": 12, "expectedDays": 30 },
+    { "category": "ac", "brand": "LG", "warrantyMonths": 12, "expectedDays": 300 },
+    { "category": "ac", "brand": "LG", "warrantyMonths": 60, "expectedDays": null },
+    { "category": "ac", "brand": "LG", "warrantyMonths": 0, "expectedDays": null },
+    { "category": "tyres", "brand": "MRF", "warrantyMonths": 24, "expectedDays": null },
+    { "category": "audio", "brand": "Sony", "warrantyMonths": 12, "expectedDays": null }
+  ],
+  "cpaVectors": [
+    { "amountPaise": 4000000, "expectedLevel": "district", "expectedFeePaise": 0 },
+    { "amountPaise": 50000000, "expectedLevel": "district", "expectedFeePaise": 0 },
+    { "amountPaise": 750000000, "expectedLevel": "state", "expectedFeePaise": 200000 },
+    { "amountPaise": 3000000000, "expectedLevel": "national", "expectedFeePaise": 300000 }
+  ],
+  "warrantySummaryVectors": [
+    { "purchaseDate": "2026-01-01", "expiresOn": "2027-01-01", "today": "2026-12-20", "expectedStatus": "expiring_soon", "expectedDaysRemaining": 12 },
+    { "purchaseDate": "2025-01-01", "expiresOn": "2026-01-01", "today": "2026-01-05", "expectedStatus": "expired", "expectedDaysRemaining": -4 },
+    { "purchaseDate": "2026-01-01", "expiresOn": "2027-06-01", "today": "2026-12-20", "expectedStatus": "covered", "expectedDaysRemaining": 163 },
+    { "purchaseDate": "2026-01-01", "expiresOn": null, "today": "2026-12-20", "expectedStatus": "unknown", "expectedDaysRemaining": null }
+  ],
+  "duplicateKeyVectors": [
+    { "sellerName": "Croma Retail", "invoiceNumber": "INV-7788", "purchaseDate": "2026-10-12", "expectedKey": "CROMARETAIL::INV7788::2026-10-12" },
+    { "sellerName": "croma retail", "invoiceNumber": "inv 7788", "purchaseDate": "2026-10-12", "expectedKey": "CROMARETAIL::INV7788::2026-10-12" },
+    { "sellerName": "Amazon", "invoiceNumber": null, "purchaseDate": "2026-10-12", "expectedKey": null }
+  ]
+}

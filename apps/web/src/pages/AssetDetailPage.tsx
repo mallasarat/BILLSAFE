@@ -231,7 +231,7 @@ export function AssetDetailPage() {
             to={`/app/something-broke?assetId=${encodeURIComponent(asset.id)}`}
             className="bs-btn-accent"
           >
-            Something broke
+            Get claim help
           </Link>
           <button type="button" onClick={handleStartClaim} className="bs-btn-secondary">
             Open claim tracker
@@ -280,7 +280,7 @@ export function AssetDetailPage() {
                 label="Seller GSTIN"
                 value={
                   asset.gstin
-                    ? `${asset.gstin} (${asset.gstin_valid ? 'Valid' : 'Check'})`
+                    ? `${asset.gstin} (${asset.gstin_valid ? 'Format valid' : 'Check'})`
                     : 'Missing'
                 }
                 mono
@@ -412,7 +412,7 @@ export function AssetDetailPage() {
                 </p>
                 <p className="mt-1 font-mono text-xs text-ink-muted">
                   {asset.gstin
-                    ? `GSTIN: ${asset.gstin} (${asset.gstin_valid ? 'Valid' : 'Check digits'})`
+                    ? `GSTIN: ${asset.gstin} (${asset.gstin_valid ? 'Format valid' : 'Check digits'})`
                     : 'GSTIN not recorded'}
                 </p>
                 <div className="mt-3 pt-3 border-t border-line flex items-baseline justify-between gap-2 text-sm">

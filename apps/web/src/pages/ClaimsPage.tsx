@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, Scale } from 'lucide-react';
 import {
+  ComplaintPdfError,
   ESCALATION_LADDER,
   calculateCpaJurisdiction,
   findUnsupportedComplaintScriptFields,
@@ -56,6 +57,14 @@ export function ClaimsPage() {
         requestedRemedy: claim.requested_remedy,
       };
       const unsupportedFields = findUnsupportedComplaintScriptFields(payload);
+      if (unsupportedFields.length > 0) {
+        setPdfStatusById((prev) => ({ ...prev, [claimId]: 'idle' }));
+        showToast({
+          message: `PDF export blocked: non-English script in ${unsupportedFields.join(', ')} would appear blank. Edit the claim in English first.`,
+          tone: 'error',
+        });
+        return;
+      }
       const bytes = await generateComplaintPdfBytes(payload);
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
@@ -64,20 +73,16 @@ export function ClaimsPage() {
         `BillSafe_Claim_${asset.brand ?? 'Notice'}.pdf`
       );
       setPdfStatusById((prev) => ({ ...prev, [claimId]: 'success' }));
-      if (unsupportedFields.length > 0) {
-        showToast({
-          message: `PDF downloaded, but non-English script in ${unsupportedFields.join(', ')} will appear blank. Use English text for best results.`,
-          tone: 'info',
-        });
-      } else {
-        showToast('Complaint Notice PDF downloaded!');
-      }
+      showToast('Complaint Notice PDF downloaded!');
       window.setTimeout(() => {
         setPdfStatusById((prev) => ({ ...prev, [claimId]: 'idle' }));
       }, 2000);
-    } catch {
+    } catch (err) {
       setPdfStatusById((prev) => ({ ...prev, [claimId]: 'idle' }));
-      showToast({ message: 'Could not generate PDF', tone: 'error' });
+      showToast({
+        message: err instanceof ComplaintPdfError ? err.message : 'Could not generate PDF',
+        tone: 'error',
+      });
     }
   };
 
@@ -98,11 +103,11 @@ export function ClaimsPage() {
           <Scale className="mx-auto h-7 w-7 text-ink-muted" strokeWidth={1.5} />
           <p className="mt-3 font-display text-base font-semibold text-ink">No active claims</p>
           <p className="mt-1 text-xs text-ink-muted max-w-sm mx-auto leading-relaxed">
-            Open any item in your vault or use Something Broke to draft a notice and begin tracking.
+            Open any item in your vault or use Get Claim Help to draft a notice and begin tracking.
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <Link to="/app/something-broke" className="bs-btn-primary !text-xs">
-              Something broke
+              Get claim help
             </Link>
             <Link to="/app/vault" className="bs-btn-secondary !text-xs">
               Open vault

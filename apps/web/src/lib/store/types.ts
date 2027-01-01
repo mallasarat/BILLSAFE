@@ -64,9 +64,21 @@ export interface RestoreBackupResult {
   addedClaims: number;
 }
 
+export type SyncState =
+  | 'local_demo'
+  | 'saved_local'
+  | 'pending'
+  | 'syncing'
+  | 'synced'
+  | 'error';
+
 export interface BillSafeContextValue {
   mode: 'supabase' | 'demo';
   syncProtocol: 'v2' | 'demo';
+  syncState: SyncState;
+  pendingOutboxCount: number;
+  lastSyncedAtIso: string | null;
+  lastSyncError: string | null;
   loading: boolean;
   vaultLoaded: boolean;
   vaultLoadError: string | null;
@@ -83,6 +95,7 @@ export interface BillSafeContextValue {
   signOut: () => Promise<void>;
   deleteAccountAndData: (password?: string) => Promise<void>;
   refreshData: () => Promise<void>;
+  retrySync: () => Promise<void>;
   addAsset: (input: AddAssetInput) => Promise<{ asset: AssetRecord; duplicateWarning: boolean }>;
   deleteAsset: (id: string) => Promise<void>;
   toggleLifecycleDone: (id: string) => Promise<void>;

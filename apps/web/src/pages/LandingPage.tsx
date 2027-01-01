@@ -9,10 +9,11 @@ import {
   Scale,
   ShieldCheck,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { m, useReducedMotion } from 'framer-motion';
 import { BRAND_GUIDES, validateGstin } from '@billsafe/core';
 import { BrandMark } from '../components/BrandMark';
+import { useBillSafe } from '../lib/store';
 import {
   BS_EASE,
   DayReelCounter,
@@ -192,6 +193,8 @@ function ReceiptVisual() {
 }
 
 export function LandingPage() {
+  const navigate = useNavigate();
+  const { enterDemoMode } = useBillSafe();
   const [sampleGstin, setSampleGstin] = useState('29AABCA1234F1Z5');
   const gstinCheck = useMemo(() => validateGstin(sampleGstin), [sampleGstin]);
 
@@ -215,33 +218,42 @@ export function LandingPage() {
           <div className="lg:col-span-7">
             <p className="bs-eyebrow flex items-center gap-2">
               <span className="h-1.5 w-1.5 rounded-full bg-vermilion" aria-hidden="true" />
-              Own it · Track it · Protect it
+              Your purchases deserve a longer memory
             </p>
             <h1 className="mt-5 font-display text-[40px] sm:text-[54px] lg:text-[62px] font-bold tracking-[-0.038em] leading-[1.02] text-ink">
               <MaskRevealText delay={0.04} duration={0.62}>
-                Your purchases
+                Every bill.
               </MaskRevealText>
               <br />
               <MaskRevealText delay={0.12} duration={0.62}>
-                deserve a{' '}
-                <span className="text-vermilion">longer</span>
+                Every warranty.
               </MaskRevealText>
               <br />
               <MaskRevealText delay={0.2} duration={0.62}>
-                <span className="text-vermilion">memory.</span>
+                <span className="text-vermilion">One safe place.</span>
               </MaskRevealText>
             </h1>
             <p className="mt-6 max-w-xl text-base sm:text-[17px] text-ink-muted leading-relaxed">
-              Bills, warranties, serial numbers, and consumer claim proof — kept offline-first in one calm file built for Indian homes.
+              Store your invoices, track warranty deadlines, and get help when a brand refuses your claim — built offline-first for Indian households.
             </p>
-            <div className="mt-9 flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="mt-9 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
               <Link to="/auth" className="bs-btn-accent !px-6 !py-3 text-sm w-full sm:w-auto">
-                Open web app
+                Save My First Bill
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <a href={TESTER_MAILTO} className="bs-btn-secondary !px-6 !py-3 text-sm w-full sm:w-auto">
-                Join as a tester
-              </a>
+              <Link to="/guides/warranties" className="bs-btn-secondary !px-6 !py-3 text-sm w-full sm:w-auto">
+                Get Claim Help
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  enterDemoMode();
+                  navigate('/app');
+                }}
+                className="text-sm font-semibold text-ink underline underline-offset-4 hover:text-vermilion-text transition-colors sm:ml-2"
+              >
+                Explore a demo →
+              </button>
             </div>
             {/* Strictly real capabilities — no invented ratings or user counts */}
             <dl className="mt-10 grid grid-cols-2 sm:grid-cols-4 gap-5 border-t border-line pt-5 text-xs">
@@ -505,7 +517,7 @@ export function LandingPage() {
                 <span className="inline-flex items-center gap-1.5 font-semibold">
                   {gstinCheck.valid && <Check className="h-3.5 w-3.5" strokeWidth={2.5} />}
                   {gstinCheck.valid
-                    ? `Checksum valid · ${gstinCheck.stateName}`
+                    ? `Format & checksum valid · ${gstinCheck.stateName}`
                     : gstinCheck.issues[0] ?? 'Check GSTIN digits'}
                 </span>
                 <span className="font-mono text-[11px] tabular-nums">

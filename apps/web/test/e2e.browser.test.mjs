@@ -146,8 +146,8 @@ test('adds a bill manually in demo vault, persists across reload, and omits Rese
     await page.getByPlaceholder('INV-RD-2026-4812').fill('INV-E2E-2026');
     await page.getByPlaceholder('15-character GSTIN from tax invoice').fill('27AAACR5055K1Z7');
 
-    // GSTIN checksum feedback should validate live
-    await page.getByText(/Valid GSTIN/i).waitFor({ timeout: 5000 });
+    // GSTIN checksum feedback should validate live with honest format label
+    await page.getByText(/Format & checksum valid/i).waitFor({ timeout: 5000 });
 
     // 4. Review summary on Step 3
     await page.getByRole('button', { name: /Confirm & continue to Save/i }).click();
@@ -166,12 +166,24 @@ test('adds a bill manually in demo vault, persists across reload, and omits Rese
     await page.getByRole('heading', { name: 'Bosch 7kg Front-Load Washer' }).waitFor({ timeout: 5000 });
     await page.getByText('Croma').first().waitFor({ timeout: 5000 });
 
-    // 6. Confirm unimplemented Resend email reminders claim is gone from Settings
+    // 6. Confirm unimplemented Resend email reminders claim is gone and inactive forwarding actions are hidden
     await page.goto(`${baseUrl}/app/settings`, { waitUntil: 'networkidle' });
     await page.getByRole('heading', { name: 'Reminders' }).waitFor({ timeout: 5000 });
     const settingsText = await page.locator('body').innerText();
     assert.ok(!/Resend/i.test(settingsText), 'Settings page must not claim Resend email delivery');
     assert.match(settingsText, /Scheduled email reminders are not active/i);
+    assert.equal(await page.getByRole('button', { name: /^Rotate$/i }).count(), 0);
+    assert.equal(await page.getByRole('button', { name: /^Copy$/i }).count(), 0);
+
+    // 7. Confirm public complaint builder leaves amount/date blank by default
+    await page.goto(`${baseUrl}/tools/complaint-letter`, { waitUntil: 'networkidle' });
+    const amountValue = await page.getByPlaceholder('Enter invoice total').inputValue();
+    assert.equal(amountValue, '', 'Complaint builder must not default to a fabricated price');
+
+    // 8. Confirm landing page uses sharpened positioning copy
+    await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' });
+    const landingText = await page.locator('body').innerText();
+    assert.match(landingText, /Every bill\.\s*Every warranty\.\s*One safe place\./i);
 
     assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join('; ')}`);
   } finally {

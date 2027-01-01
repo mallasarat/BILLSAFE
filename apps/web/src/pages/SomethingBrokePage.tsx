@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   calculateCpaJurisdiction,
+  ComplaintPdfError,
   findBrandGuideByName,
   findUnsupportedComplaintScriptFields,
   formatDisplayDate,
@@ -29,6 +30,7 @@ export function SomethingBrokePage() {
   const [priorTicketId, setPriorTicketId] = useState('');
   const [remedy, setRemedy] = useState<'repair' | 'replacement' | 'refund'>('repair');
   const [savingClaim, setSavingClaim] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
 
   const selectedAsset = useMemo(
     () => assets.find((a) => a.id === selectedId) ?? assets[0] ?? null,
@@ -60,10 +62,35 @@ export function SomethingBrokePage() {
     [selectedAsset]
   );
 
+  const draftPayload = useMemo(() => {
+    if (!selectedAsset) return null;
+    return {
+      consumerName: profile?.email?.split('@')[0] || 'Customer',
+      consumerEmail: profile?.email,
+      recipientName: brandGuide ? `${brandGuide.brand} Grievance Officer` : `${selectedAsset.seller_name ?? 'Seller'} Support`,
+      recipientEmail: brandGuide?.grievanceEmail ?? undefined,
+      productName: selectedAsset.name,
+      brand: selectedAsset.brand ?? undefined,
+      serialNumber: selectedAsset.serial_number ?? undefined,
+      invoiceNumber: selectedAsset.invoice_number ?? undefined,
+      gstin: selectedAsset.gstin ?? undefined,
+      purchaseDate: selectedAsset.purchase_date ?? undefined,
+      amountPaise: selectedAsset.amount_paise,
+      defectSummary: defectSummary.trim(),
+      priorTicketId: priorTicketId.trim() || undefined,
+      requestedRemedy: remedy,
+    };
+  }, [selectedAsset, brandGuide, defectSummary, priorTicketId, remedy, profile?.email]);
+
+  const unsupportedScriptFields = useMemo(
+    () => (draftPayload ? findUnsupportedComplaintScriptFields(draftPayload) : []),
+    [draftPayload]
+  );
+
   const draftText = useMemo(() => {
     if (!selectedAsset) return '';
     const recipient = brandGuide ? `${brandGuide.brand} Grievance Officer` : `${selectedAsset.seller_name ?? 'Seller'} / Brand Support`;
-    const summary = defectSummary.trim() || 'The product stopped functioning properly and requires warranty support.';
+    const summary = defectSummary.trim() || '[Describe the issue in your own words above before sending]';
     const lines = [
       `To: ${recipient}`,
       brandGuide?.grievanceEmail ? `Email: ${brandGuide.grievanceEmail}` : null,
@@ -100,53 +127,47 @@ export function SomethingBrokePage() {
   };
 
   const handleDownloadPdf = async () => {
-    if (!selectedAsset) return;
+    if (!selectedAsset || !draftPayload) return;
+    setDraftError(null);
+    if (!defectSummary.trim()) {
+      setDraftError('Describe what went wrong in your own words before exporting a complaint PDF.');
+      return;
+    }
+    if (unsupportedScriptFields.length > 0) {
+      setDraftError(
+        `PDF download is blocked because non-Latin characters in ${unsupportedScriptFields.join(', ')} would appear blank in this English-only font.`
+      );
+      return;
+    }
     try {
-      const payload = {
-        consumerName: profile?.email?.split('@')[0] || 'Customer',
-        consumerEmail: profile?.email,
-        recipientName: brandGuide ? `${brandGuide.brand} Grievance Officer` : `${selectedAsset.seller_name ?? 'Seller'} Support`,
-        recipientEmail: brandGuide?.grievanceEmail ?? undefined,
-        productName: selectedAsset.name,
-        brand: selectedAsset.brand ?? undefined,
-        serialNumber: selectedAsset.serial_number ?? undefined,
-        invoiceNumber: selectedAsset.invoice_number ?? undefined,
-        gstin: selectedAsset.gstin ?? undefined,
-        purchaseDate: selectedAsset.purchase_date ?? undefined,
-        amountPaise: selectedAsset.amount_paise,
-        defectSummary: defectSummary.trim() || 'Product stopped working properly during normal household use.',
-        priorTicketId: priorTicketId.trim() || undefined,
-        requestedRemedy: remedy,
-      };
-      const unsupportedFields = findUnsupportedComplaintScriptFields(payload);
-      const bytes = await generateComplaintPdfBytes(payload);
+      const bytes = await generateComplaintPdfBytes(draftPayload);
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
       downloadBlob(
         new Blob([copy], { type: 'application/pdf' }),
         `BillSafe_Complaint_${selectedAsset.name.replace(/\s+/g, '_').slice(0, 32)}.pdf`
       );
-      if (unsupportedFields.length > 0) {
-        showToast({
-          message: `PDF downloaded, but non-English script in ${unsupportedFields.join(', ')} will appear blank. Use English text for best results.`,
-          tone: 'info',
-        });
-      } else {
-        showToast('Complaint PDF downloaded');
-      }
-    } catch {
-      showToast({ message: 'Could not generate PDF', tone: 'error' });
+      showToast('Complaint PDF downloaded');
+    } catch (err) {
+      const msg = err instanceof ComplaintPdfError ? err.message : 'Could not generate PDF';
+      setDraftError(msg);
+      showToast({ message: msg, tone: 'error' });
     }
   };
 
   const handleSaveClaim = async () => {
     if (!selectedAsset) return;
+    setDraftError(null);
+    if (!defectSummary.trim()) {
+      setDraftError('Describe what went wrong before saving this claim.');
+      return;
+    }
     setSavingClaim(true);
     try {
       await createClaim({
         asset_id: selectedAsset.id,
         stage: brandGuide ? 'brand' : 'seller',
-        defect_summary: defectSummary.trim() || `Issue reported for ${selectedAsset.name}`,
+        defect_summary: defectSummary.trim(),
         prior_ticket_id: priorTicketId.trim() || null,
         requested_remedy: remedy,
       });
@@ -340,15 +361,31 @@ export function SomethingBrokePage() {
               </label>
             </div>
             <label className="block space-y-1 text-xs">
-              <span className="font-semibold text-ink-muted">What went wrong?</span>
+              <span className="font-semibold text-ink-muted">What went wrong? *</span>
               <textarea
                 rows={3}
                 value={defectSummary}
-                onChange={(e) => setDefectSummary(e.target.value)}
+                onChange={(e) => {
+                  setDefectSummary(e.target.value);
+                  setDraftError(null);
+                }}
                 placeholder="Describe the defect, when it started, and what support said."
                 className="bs-input"
               />
             </label>
+            {unsupportedScriptFields.length > 0 && (
+              <div
+                role="alert"
+                className="rounded-[4px] border border-status-error-border bg-status-error-bg px-3.5 py-2.5 text-xs font-medium text-status-error-text"
+              >
+                PDF export blocked: non-Latin script in <strong>{unsupportedScriptFields.join(', ')}</strong> cannot render in this English-only font. You can still copy the draft or use English text for the PDF.
+              </div>
+            )}
+            {draftError && unsupportedScriptFields.length === 0 && (
+              <p role="alert" className="text-xs font-semibold text-status-error-text">
+                {draftError}
+              </p>
+            )}
             <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap rounded-[4px] border border-line bg-surface-subtle p-3.5 font-mono text-xs leading-relaxed text-ink">
               {draftText}
             </pre>
@@ -356,7 +393,12 @@ export function SomethingBrokePage() {
               <button type="button" onClick={() => void handleCopyDraft()} className="bs-btn-secondary inline-flex items-center gap-1.5 text-xs">
                 <Copy className="h-3.5 w-3.5" /> {t('broke.copyDraft')}
               </button>
-              <button type="button" onClick={() => void handleDownloadPdf()} className="bs-btn-secondary inline-flex items-center gap-1.5 text-xs">
+              <button
+                type="button"
+                disabled={unsupportedScriptFields.length > 0}
+                onClick={() => void handleDownloadPdf()}
+                className="bs-btn-secondary inline-flex items-center gap-1.5 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+              >
                 <Download className="h-3.5 w-3.5" /> {t('broke.downloadPdf')}
               </button>
               <button type="button" disabled={savingClaim} onClick={() => void handleSaveClaim()} className="bs-btn-primary text-xs">

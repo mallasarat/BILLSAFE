@@ -21,6 +21,7 @@ import {
   diffV2Snapshots,
   enqueueOutboxMutations,
   flushOutbox,
+  loadOutbox,
   loadV2VaultFromSupabase,
   saveLocalV2Cache,
   v2ToWebView,
@@ -60,6 +61,7 @@ import type {
   BillSafeContextValue,
   DemoState,
   RestoreBackupResult,
+  SyncState,
   VaultData,
 } from './store/types';
 
@@ -80,14 +82,27 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const [sbUser, setSbUser] = useState<SupabaseUser | null>(null);
   const [sbVault, setSbVault] = useState<VaultData | null>(null);
   const [sbV2Snapshot, setSbV2Snapshot] = useState<VaultV2Snapshot | null>(null);
+  const [syncState, setSyncState] = useState<SyncState>('local_demo');
+  const [pendingOutboxCount, setPendingOutboxCount] = useState(0);
+  const [lastSyncedAtIso, setLastSyncedAtIso] = useState<string | null>(null);
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
 
   const usingSupabase = Boolean(sbUser);
 
+  const syncOutboxMeta = useCallback((uid: string) => {
+    const count = loadOutbox(uid).length;
+    setPendingOutboxCount(count);
+    return count;
+  }, []);
+
   const loadCloudVault = useCallback(async (user: SupabaseUser): Promise<void> => {
     setVaultLoadError(null);
+    setSyncState('syncing');
     const supabase = getSupabaseClient();
     if (!supabase) {
       setVaultLoaded(false);
+      setSyncState('error');
+      setLastSyncError('Supabase is not configured.');
       setVaultLoadError('Supabase is not configured. Writes are paused to protect your data.');
       return;
     }
@@ -103,15 +118,27 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       setSbVault(v2ToWebView(v2.snapshot));
       setVaultLoaded(true);
       setVaultLoadError(null);
+      const remaining = syncOutboxMeta(user.id);
+      if (remaining > 0) {
+        setSyncState('pending');
+        setLastSyncError(`${remaining} change${remaining === 1 ? '' : 's'} waiting for internet.`);
+      } else {
+        setSyncState('synced');
+        setLastSyncedAtIso(new Date().toISOString());
+        setLastSyncError(null);
+      }
     } catch (err) {
       const message =
         err instanceof Error && err.message
           ? err.message
           : 'Could not load your cloud vault. Check your connection and retry.';
       setVaultLoaded(false);
+      syncOutboxMeta(user.id);
+      setSyncState('error');
+      setLastSyncError(message);
       setVaultLoadError(`${message} Saving is paused so existing cloud data cannot be overwritten.`);
     }
-  }, []);
+  }, [syncOutboxMeta]);
 
   useEffect(() => {
     const supabase = getSupabaseClient();
@@ -144,6 +171,10 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         setSbV2Snapshot(null);
         setVaultLoaded(false);
         setVaultLoadError(null);
+        setPendingOutboxCount(0);
+        setLastSyncedAtIso(null);
+        setLastSyncError(null);
+        setSyncState('local_demo');
         setLoading(false);
       }
     });
@@ -154,19 +185,46 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     };
   }, [loadCloudVault]);
 
+  const retrySync = useCallback(async () => {
+    if (!sbUser) return;
+    const supabase = getSupabaseClient();
+    if (!supabase) return;
+    setSyncState('syncing');
+    setLastSyncError(null);
+    try {
+      await flushOutbox(supabase, sbUser.id);
+      const remaining = syncOutboxMeta(sbUser.id);
+      if (remaining > 0) {
+        setSyncState('pending');
+        setLastSyncError(`${remaining} change${remaining === 1 ? '' : 's'} still queued.`);
+      } else {
+        await loadCloudVault(sbUser);
+      }
+    } catch (err) {
+      const remaining = syncOutboxMeta(sbUser.id);
+      const msg = err instanceof Error ? err.message : 'Backup failed. Retry when online.';
+      setSyncState(isOfflineError(err) || remaining > 0 ? 'pending' : 'error');
+      setLastSyncError(msg);
+    }
+  }, [sbUser, syncOutboxMeta, loadCloudVault]);
+
   // Flush owner-scoped offline outbox automatically when connectivity returns.
   useEffect(() => {
     if (!sbUser) return;
     const onOnline = () => {
-      const supabase = getSupabaseClient();
-      if (!supabase) return;
-      void flushOutbox(supabase, sbUser.id).catch(() => {
-        // Leave queued for the next retry/refresh
-      });
+      void retrySync();
+    };
+    const onOffline = () => {
+      const count = syncOutboxMeta(sbUser.id);
+      setSyncState(count > 0 ? 'pending' : 'saved_local');
     };
     window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
-  }, [sbUser]);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [sbUser, retrySync, syncOutboxMeta]);
 
   const enterDemoMode = useCallback(() => {
     setDemoState((prev) => {
@@ -315,12 +373,27 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         const nextV2Raw = applyWebViewToV2(sbV2Snapshot, next);
         const { nextWithMeta, mutations } = diffV2Snapshots(sbV2Snapshot, nextV2Raw);
         if (mutations.length > 0) {
+          setSyncState('syncing');
           try {
             await writeV2Mutations(supabase, sbUser.id, mutations);
+            const remaining = syncOutboxMeta(sbUser.id);
+            if (remaining > 0) {
+              setSyncState('pending');
+              setLastSyncError(`${remaining} earlier change${remaining === 1 ? '' : 's'} waiting for internet.`);
+            } else {
+              setSyncState('synced');
+              setLastSyncedAtIso(new Date().toISOString());
+              setLastSyncError(null);
+            }
           } catch (err) {
             if (isOfflineError(err)) {
               enqueueOutboxMutations(sbUser.id, mutations);
+              const count = syncOutboxMeta(sbUser.id);
+              setSyncState('pending');
+              setLastSyncError(`Saved on this device. ${count} change${count === 1 ? '' : 's'} waiting for internet.`);
             } else {
+              setSyncState('error');
+              setLastSyncError(err instanceof Error ? err.message : 'Backup failed. Retry.');
               throw err;
             }
           }
@@ -808,6 +881,10 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     () => ({
       mode: usingSupabase ? 'supabase' : 'demo',
       syncProtocol: usingSupabase ? 'v2' : 'demo',
+      syncState: usingSupabase ? syncState : 'local_demo',
+      pendingOutboxCount: usingSupabase ? pendingOutboxCount : 0,
+      lastSyncedAtIso: usingSupabase ? lastSyncedAtIso : null,
+      lastSyncError: usingSupabase ? lastSyncError : null,
       loading,
       vaultLoaded: usingSupabase ? vaultLoaded : true,
       vaultLoadError: usingSupabase ? vaultLoadError : null,
@@ -830,6 +907,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       signOut,
       deleteAccountAndData,
       refreshData,
+      retrySync,
       addAsset,
       deleteAsset,
       toggleLifecycleDone,
@@ -845,6 +923,10 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       usingSupabase,
+      syncState,
+      pendingOutboxCount,
+      lastSyncedAtIso,
+      lastSyncError,
       loading,
       vaultLoaded,
       vaultLoadError,
@@ -857,6 +939,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       signOut,
       deleteAccountAndData,
       refreshData,
+      retrySync,
       addAsset,
       deleteAsset,
       toggleLifecycleDone,

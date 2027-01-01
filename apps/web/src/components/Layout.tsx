@@ -192,7 +192,7 @@ const APP_NAV = [
 ];
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
-  const { mode, assets, profile } = useBillSafe();
+  const { mode, syncState, pendingOutboxCount, assets, profile } = useBillSafe();
   const location = useLocation();
   const [online, setOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
@@ -210,6 +210,29 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   }, []);
 
   const tzLabel = profile?.timezone === 'Asia/Kolkata' || !profile?.timezone ? 'IST' : profile.timezone;
+  const syncDotClass =
+    !online || syncState === 'error'
+      ? 'bg-vermilion'
+      : syncState === 'pending' || syncState === 'syncing'
+        ? 'bg-status-warn-text'
+        : mode === 'demo'
+          ? 'bg-warm-grey'
+          : 'bg-ink';
+  const syncStatusLabel = !online
+    ? pendingOutboxCount > 0
+      ? `Waiting (${pendingOutboxCount}) · Offline`
+      : 'Offline · Local copy'
+    : mode === 'demo'
+      ? `Local demo · ${tzLabel}`
+      : syncState === 'syncing'
+        ? 'Backing up…'
+        : syncState === 'pending'
+          ? `Waiting (${pendingOutboxCount})`
+          : syncState === 'error'
+            ? 'Backup failed'
+            : syncState === 'synced'
+              ? `Backed up · ${tzLabel}`
+              : `Saved local · ${tzLabel}`;
 
   return (
     <div className="min-h-screen bg-canvas text-ink pb-20 md:pb-0">
@@ -290,22 +313,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="px-5 py-4 border-t border-line">
             <div className="flex items-center gap-2 text-[11px] font-mono text-ink-muted">
               <span
-                className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                  !online
-                    ? 'bg-vermilion'
-                    : mode === 'demo'
-                      ? 'bg-warm-grey'
-                      : 'bg-ink'
-                }`}
+                className={`h-1.5 w-1.5 rounded-full shrink-0 ${syncDotClass}`}
                 aria-hidden="true"
               />
-              <span className="truncate">
-                {!online
-                  ? 'Offline · Local copy'
-                  : mode === 'demo'
-                    ? `Local demo · ${tzLabel}`
-                    : `Synced · ${tzLabel}`}
-              </span>
+              <span className="truncate">{syncStatusLabel}</span>
             </div>
           </div>
         </aside>
