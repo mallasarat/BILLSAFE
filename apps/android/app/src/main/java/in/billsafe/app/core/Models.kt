@@ -72,7 +72,10 @@ data class AttachmentRecord(
     val storagePath: String? = null, // Supabase Storage path: {user_id}/{assetId}/{attId}-{file}
     val createdAtIso: String,
     val updatedAtMs: Long = 0L,
-    val version: Long = 1L
+    val version: Long = 1L,
+    val digestSha256: String? = null,
+    val isOriginal: Boolean? = null,
+    val previewRotationDegrees: Int = 0
 )
 
 @Serializable

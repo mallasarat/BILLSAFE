@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
+import { unzipSync } from 'fflate';
 
 const DIST_DIR = path.resolve(process.cwd(), 'apps/web/dist');
 
@@ -189,4 +190,122 @@ test('adds a bill manually in demo vault, persists across reload, and omits Rese
   } finally {
     await context.close();
   }
+});
+
+test('premium UI: responsive landing, walkthrough, theme, Inbox, quick-save and vault search', async () => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const screenshotDir = process.env.BILLSAFE_SCREENSHOT_DIR;
+  const out = screenshotDir ? path.resolve(screenshotDir) : null;
+  if (out) fs.mkdirSync(out, { recursive: true });
+  const assertFits = async (name) => {
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+    assert.ok(scrollWidth <= clientWidth + 1, `${name}: overflow ${scrollWidth} > ${clientWidth}`);
+  };
+  const screenshot = async (name, fullPage = false) => {
+    if (!out) return;
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, name + '.png'), fullPage, animations: 'disabled' });
+  };
+  try {
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.getByRole('heading', { name: /Every bill/ }).waitFor();
+    await page.getByRole('button', { name: 'Warranty', exact: true }).click();
+    await page.getByText('Coverage recorded.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Claim', exact: true }).click();
+    await page.getByText('Evidence, in one place.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Play walkthrough', exact: true }).click();
+    await page.getByRole('button', { name: 'Pause walkthrough' }).click();
+    await page.getByRole('button', { name: 'Receipt', exact: true }).click();
+    await screenshot('landing-desktop');
+    for (const width of [320, 390, 430, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 920 });
+      await assertFits('landing ' + width);
+      if (width === 390) await screenshot('landing-mobile');
+    }
+    await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    await screenshot('landing-dark');
+    await page.reload({waitUntil:'networkidle'});
+    assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
+    await page.getByRole('button', { name: 'Switch to light theme' }).click();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => document.querySelector('button[aria-label="Play walkthrough"]')?.disabled === true);
+    assert.ok(await page.getByRole('button', { name: 'Play walkthrough' }).isDisabled());
+    await page.getByRole('button', { name: 'Warranty', exact: true }).click();
+    await page.getByText('Coverage recorded.', {exact:true}).waitFor();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    if (out) {
+      // Reveal each bento area before taking the full-page screenshot.
+      const height = await page.evaluate(()=>document.documentElement.scrollHeight);
+      for (let y = 600; y < height; y += 600) {
+        await page.evaluate(y=>window.scrollTo(0,y),y);
+        await page.waitForTimeout(320);
+      }
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await screenshot('landing-full', true);
+    }
+    await page.getByRole('button', { name: 'Explore the demo', exact: true }).first().click();
+    await page.waitForURL('**/app');
+    await page.getByRole('heading', { name: 'Overview' }).waitFor();
+    await screenshot('dashboard-desktop');
+    await page.goto(baseUrl + '/app/add', {waitUntil:'networkidle'});
+    const pixel = Buffer.from(await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 300; canvas.height = 180;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,300,180); ctx.fillStyle = '#191919'; ctx.font = '16px sans-serif';
+      ctx.fillText('SAMPLE RECEIPT', 20, 40); ctx.fillText('Test record', 20, 70);
+      return canvas.toDataURL('image/png').split(',')[1];
+    }), 'base64');
+    await page.locator('label').filter({ hasText: 'Quick Save (review later)' }).locator('input[type=file]').setInputFiles({name:'QA-receipt.png', mimeType:'image/png', buffer:pixel});
+    await page.waitForURL('**/app/inbox?saved=*', {timeout:10000});
+    await page.getByText('Saved on this device.', {exact:true}).waitFor();
+    await screenshot('inbox-desktop');
+    await page.getByRole('link', {name:'Open invoice'}).click();
+    await page.reload({waitUntil:'networkidle'});
+    await page.getByRole('button', {name:/Documents/}).click();
+    const downloadButton = page.getByRole('button', {name:'Download', exact:true}).first();
+    await downloadButton.waitFor();
+    const downloadPromise = page.waitForEvent('download');
+    await downloadButton.click();
+    const download = await downloadPromise;
+    const downloadedPath = await download.path();
+    assert.deepEqual(fs.readFileSync(downloadedPath), pixel, 'Quick Save must preserve the exact original bytes after reload');
+    await page.goto(baseUrl+'/app', {waitUntil:'networkidle'});
+    await page.getByRole('searchbox', {name:'Search your bill vault'}).fill('QA receipt');
+    await page.getByRole('button', {name:'Search',exact:true}).click();
+    await page.waitForURL(url => url.pathname === '/app/vault' && url.searchParams.get('q') === 'QA receipt');
+    await page.getByRole('searchbox', {name:'Search bills'}).waitFor();
+    assert.equal(await page.getByRole('searchbox', {name:'Search bills'}).inputValue(), 'QA receipt');
+    await page.getByText('QA receipt',{exact:true}).first().waitFor();
+    await page.getByRole('button', { name:'Clear search' }).click();
+    await page.waitForURL('**/app/vault');
+    await screenshot('vault-desktop');
+    await page.goto(baseUrl+'/app/settings',{waitUntil:'networkidle'});
+    const zipPromise = page.waitForEvent('download');
+    await page.getByRole('button',{name:'Export Vault ZIP',exact:true}).click();
+    const archive = await zipPromise;
+    const archiveBytes = fs.readFileSync(await archive.path());
+    const files = unzipSync(archiveBytes);
+    assert.ok(Object.values(files).some(bytes=>Buffer.from(bytes).equals(pixel)), 'ZIP must include the byte-identical original receipt');
+    await page.locator('input[accept="application/zip,.zip"]').setInputFiles({name:'QA-vault.zip',mimeType:'application/zip',buffer:archiveBytes});
+    const dialog = page.getByRole('dialog',{name:'Preview backup restore'});
+    await dialog.waitFor();
+    await page.keyboard.press('Tab');
+    assert.equal(await dialog.evaluate(el => el.contains(document.activeElement)), true);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    await page.setViewportSize({width:390,height:844});
+    for(const route of ['/app','/app/vault','/app/add','/app/inbox','/app/claims','/app/something-broke','/app/settings']) {
+      await page.goto(baseUrl+route,{waitUntil:'networkidle'});
+      await page.locator('main h1').first().waitFor();
+      await assertFits(route);
+      if (route==='/app') await screenshot('dashboard-mobile');
+      if (route==='/app/vault') await screenshot('vault-mobile');
+    }
+    assert.deepEqual(errors,[]);
+  } finally { await context.close(); }
 });

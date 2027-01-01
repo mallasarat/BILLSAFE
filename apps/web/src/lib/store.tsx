@@ -12,7 +12,6 @@ import {
 import { buildDemoSeed } from './demoData';
 import {
   deleteBillFromSupabase,
-  downloadBillBytesFromSupabase,
   getSupabaseClient,
   uploadBillToSupabase,
 } from './supabase';
@@ -31,7 +30,6 @@ import type { VaultJsonBackup } from './vaultBackup';
 import {
   buildClaimEvidenceZipAsync,
   buildVaultExportZipAsync,
-  bytesToDataUrl,
   type BundledAttachmentFile,
   type ClaimEvidenceZipResult,
   type VaultZipExportResult,
@@ -434,6 +432,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   }, [usingSupabase]);
 
   const resetAndDeleteDemo = useCallback(() => {
+    void deleteOwnerLocalBlobs(demoStateRef.current.profile.user_id);
     localStorage.removeItem(DEMO_STORAGE_KEY);
     setDemoState({ ...buildDemoSeed(), signedIn: false });
   }, []);
@@ -600,20 +599,18 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         if (!digestSha256) {
           digestSha256 = (await computeSha256Hex(rawBytes)) ?? undefined;
         }
+        // Persist original bytes in both demo and synced modes, before metadata or any upload.
+        const savedLocally = await putLocalBlob({
+          ownerUid: userId,
+          attachmentId: attId,
+          fileName: input.attachment.file_name,
+          mimeType: input.attachment.mime_type,
+          bytes: rawBytes,
+        });
+        if (!savedLocally) {
+          throw new Error('Could not save this invoice file on your device storage. Free up browser space and try again.');
+        }
         if (usingSupabase && sbUser) {
-          // Persist original file bytes locally in IndexedDB BEFORE remote upload and CHECK boolean result.
-          const savedLocally = await putLocalBlob({
-            ownerUid: sbUser.id,
-            attachmentId: attId,
-            fileName: input.attachment.file_name,
-            mimeType: input.attachment.mime_type,
-            bytes: rawBytes,
-          });
-          if (!savedLocally) {
-            throw new Error(
-              'Could not save this invoice file on your device storage. Free up browser space and try again.'
-            );
-          }
           try {
             storagePath = await uploadBillToSupabase(sbUser, {
               assetId: asset.id,
@@ -655,7 +652,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
               file_name: input.attachment.file_name,
               mime_type: input.attachment.mime_type,
               size_bytes: input.attachment.size_bytes,
-              data_url: usingSupabase ? undefined : input.attachment.data_url,
+              data_url: undefined,
               storage_path: storagePath,
               digest_sha256: digestSha256,
               is_original: input.attachment.is_original ?? true,
@@ -736,6 +733,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
             syncPendingCounts(sbUser.id);
           }
         }
+        if (!usingSupabase && input.attachment) await deleteLocalBlob(userId, attId);
         throw err;
       }
 
@@ -769,6 +767,12 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           } catch {
             // Proceed to tombstone metadata even if remote file was already removed
           }
+        }
+      }
+      if (!usingSupabase) {
+        const snapshot = demoStateRef.current;
+        for (const att of snapshot.attachments.filter(a => a.asset_id === id)) {
+          await deleteLocalBlob(snapshot.profile.user_id, att.id);
         }
       }
       await updateVault((prev) => ({
@@ -887,10 +891,10 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     async (attachment: AttachmentRecord): Promise<RetrievedDocument | null> =>
       retrieveAttachmentDocument({
         attachment,
-        ownerUid: usingSupabase && sbUser ? sbUser.id : null,
+        ownerUid: usingSupabase && sbUser ? sbUser.id : demoState.profile.user_id,
         supabaseUser: usingSupabase && sbUser ? sbUser : null,
       }),
-    [usingSupabase, sbUser]
+    [usingSupabase, sbUser, demoState.profile.user_id]
   );
 
   const exportVaultZip = useCallback(async (): Promise<VaultZipExportResult> => {
@@ -901,18 +905,8 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       lifecycles: activeVault.lifecycles,
       claims: activeVault.claims,
     };
-    return buildVaultExportZipAsync(data, async (att) => {
-      if (usingSupabase && sbUser) {
-        if (att.storage_path) {
-          const remote = await downloadBillBytesFromSupabase(sbUser, att.storage_path);
-          if (remote) return remote;
-        }
-        const local = await getLocalBlob(sbUser.id, att.id);
-        if (local) return { bytes: local.bytes, mimeType: local.mimeType };
-      }
-      return null;
-    });
-  }, [activeVault, usingSupabase, sbUser]);
+    return buildVaultExportZipAsync(data, retrieveDocument);
+  }, [activeVault, retrieveDocument]);
 
   const exportClaimEvidenceZip = useCallback(
     async (claimId: string): Promise<ClaimEvidenceZipResult> => {
@@ -926,20 +920,10 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         claim,
         asset,
         attachments: linked,
-        resolveAttachmentBytes: async (att) => {
-          if (usingSupabase && sbUser) {
-            if (att.storage_path) {
-              const remote = await downloadBillBytesFromSupabase(sbUser, att.storage_path);
-              if (remote) return remote;
-            }
-            const local = await getLocalBlob(sbUser.id, att.id);
-            if (local) return { bytes: local.bytes, mimeType: local.mimeType };
-          }
-          return null;
-        },
+        resolveAttachmentBytes: retrieveDocument,
       });
     },
-    [activeVault, usingSupabase, sbUser]
+    [activeVault, retrieveDocument]
   );
 
   const restoreBackup = useCallback(
@@ -978,6 +962,11 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       for (const att of rawNewAtts) {
         const bundled = fileByAttId.get(att.id);
         if (bundled) {
+          if (att.digest_sha256 && (await computeSha256Hex(bundled.bytes)) !== att.digest_sha256.toLowerCase()) {
+            failedFiles += 1;
+            preparedAttachments.push({ ...att, storage_path: undefined, data_url: undefined });
+            continue;
+          }
           if (usingSupabase && sbUser) {
             try {
               const blob = new Blob([bundled.bytes.slice()], {
@@ -1003,13 +992,21 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
               preparedAttachments.push({ ...att, storage_path: undefined, data_url: undefined });
             }
           } else {
+            const restored = await putLocalBlob({
+              ownerUid: currentSnap.profile.user_id,
+              attachmentId: att.id,
+              fileName: bundled.fileName || att.file_name,
+              mimeType: bundled.mimeType || att.mime_type,
+              bytes: bundled.bytes,
+            });
             preparedAttachments.push({
               ...att,
               size_bytes: bundled.bytes.byteLength,
-              data_url: bytesToDataUrl(bundled.bytes, bundled.mimeType || att.mime_type),
+              data_url: undefined,
               storage_path: undefined,
             });
-            restoredFiles += 1;
+            if (restored) restoredFiles += 1;
+            else failedFiles += 1;
           }
         } else {
           // Never keep another user's foreign storage_path pointer.
@@ -1183,3 +1180,4 @@ export function useBillSafe() {
   if (!ctx) throw new Error('useBillSafe must be used inside BillSafeProvider');
   return ctx;
 }
+

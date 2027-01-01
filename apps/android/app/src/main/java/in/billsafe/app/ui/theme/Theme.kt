@@ -187,13 +187,13 @@ object BillSafeSpacing {
     val xl = 32.dp
 }
 
-/** Restrained Swiss geometric radii (3dp tags, 4dp controls, 6dp cards). */
+/** Premium minimalism: small tags, tactile controls and soft bento surfaces. */
 object BillSafeRadius {
-    val Tag = 3.dp
-    val Control = 4.dp
-    val Card = 6.dp
-    val Thumb = 4.dp
-    val Pill = 3.dp
+    val Tag = 4.dp
+    val Control = 12.dp
+    val Card = 18.dp
+    val Thumb = 10.dp
+    val Pill = 8.dp
 }
 
 /** Unified calm editorial motion durations (respect system reduced-motion setting). */
@@ -263,11 +263,11 @@ private val BillSafeColorScheme = lightColorScheme(
 )
 
 private val BillSafeShapes = Shapes(
-    extraSmall = RoundedCornerShape(3.dp),
-    small = RoundedCornerShape(4.dp),
-    medium = RoundedCornerShape(4.dp),
-    large = RoundedCornerShape(6.dp),
-    extraLarge = RoundedCornerShape(6.dp)
+    extraSmall = RoundedCornerShape(BillSafeRadius.Tag),
+    small = RoundedCornerShape(BillSafeRadius.Pill),
+    medium = RoundedCornerShape(BillSafeRadius.Control),
+    large = RoundedCornerShape(BillSafeRadius.Card),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 /**
@@ -375,3 +375,4 @@ fun BillSafeTheme(content: @Composable () -> Unit) {
         content = content
     )
 }
+

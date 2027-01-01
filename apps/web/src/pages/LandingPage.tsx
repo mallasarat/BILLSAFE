@@ -1,704 +1,199 @@
-import { useMemo, useState } from 'react';
-import {
-  ArrowRight,
-  Bell,
-  Camera,
-  Check,
-  FileText,
-  Lock,
-  Scale,
-  ShieldCheck,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowRight, ArrowUpRight, Bell, Camera, Check, ChevronDown, CircleHelp, Download, FileText, FolderOpen, HardDrive, Lock, Play, RotateCcw, Scale, ShieldCheck, Smartphone, Wrench } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { m, useReducedMotion } from 'framer-motion';
-import { BRAND_GUIDES, validateGstin } from '@billsafe/core';
+import { BRAND_GUIDES } from '@billsafe/core';
 import { BrandMark } from '../components/BrandMark';
 import { useBillSafe } from '../lib/store';
-import {
-  BS_EASE,
-  DayReelCounter,
-  MarqueeStrip,
-  MaskRevealText,
-  ScaleBar,
-  ScrollReveal,
-} from '../components/ui/MotionPrimitives';
+import { MaskRevealText, ScrollReveal, ScaleBar } from '../components/ui/MotionPrimitives';
 import { SUPPORT_EMAIL } from '../lib/config';
 
-const TESTER_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(
-  'BillSafe Android tester request'
-)}&body=${encodeURIComponent(
-  'Hi BillSafe team,\n\nI would like to test the BillSafe Android app.\nPhone model:\nAndroid version:\n'
-)}`;
+const TESTER_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('BillSafe Android tester request')}&body=${encodeURIComponent('Hi BillSafe team,\n\nI would like to test the BillSafe Android app.\nPhone model:\nAndroid version:\n')}`;
 
-const TICKER_ITEMS = [
-  'Save the bill',
-  'Track the warranty',
-  'Keep the proof',
-  'Win the claim',
-  'Offline-first on Android',
-  'Zero ads or tracking',
-];
-
-const DARK_PILLARS = [
-  {
-    index: '01',
-    icon: Camera,
-    title: 'Scan & Store',
-    body: 'Save PDFs, thermal photos, or share directly from Gmail and shopping apps into private storage.',
-  },
-  {
-    index: '02',
-    icon: Bell,
-    title: 'Track Warranties',
-    body: 'Keep verified end dates, Day-300 extended warranty cutoffs, and return windows in one calm queue.',
-  },
-  {
-    index: '03',
-    icon: Scale,
-    title: 'Get Support',
-    body: 'Reference 16 Indian brand support contacts and export warranty complaint notices in PDF.',
-  },
-];
-
-const BROKEN_FLOW = [
-  {
-    index: '01',
-    title: 'Proof in two taps',
-    body: 'Open any item and zoom into the stored invoice at the shop or service counter — even in airplane mode.',
-  },
-  {
-    index: '02',
-    title: 'Redacted proof PDF',
-    body: 'Export a clean proof sheet and hide your price, phone number, or address before sending it.',
-  },
-  {
-    index: '03',
-    title: 'Structured escalation',
-    body: 'Track ticket numbers, promised reply dates, and escalate cleanly from Seller → Brand → Senior Support → Final Escalation.',
-  },
-];
+const STORY = [
+  { label: 'Receipt', title: 'Proof, ready to find.', detail: 'Invoice saved • Studio headphones', icon: FileText },
+  { label: 'Warranty', title: 'Coverage recorded.', detail: 'Sample period: 12 months', icon: ShieldCheck },
+  { label: 'Claim', title: 'Evidence, in one place.', detail: 'Invoice • Product details • Support notes', icon: Scale },
+] as const;
 
 const FAQS = [
-  {
-    q: 'Does BillSafe require an account or internet connection?',
-    a: 'No. On Android, saving bills, reading English/Hindi/Telugu invoices, viewing proof, and local deadline reminders work offline without signing in.',
-  },
-  {
-    q: 'Will BillSafe guess missing return or warranty dates?',
-    a: 'Never. Sellers have different policies. When a date is absent or illegible, it stays marked unknown until you confirm it.',
-  },
-  {
-    q: 'Where are my bills and personal details stored?',
-    a: 'In private storage on your device by default, with optional encrypted cloud sync if you sign in on the web or Android app. No ads or tracking SDKs.',
-  },
-  {
-    q: 'How do I join the Android testing group?',
-    a: 'Select "Join as a tester" to email your phone model and Android version. Testing is free.',
-  },
+  { q: 'Can I explore BillSafe without signing in?', a: 'Yes. The web demo contains sample data and works locally. Sign in only when you want to use a personal synced vault. The Android app supports device-first storage.' },
+  { q: 'Does BillSafe automatically determine my warranty?', a: 'No. Enter and confirm the dates shown on your receipt or in the applicable warranty policy. Missing dates remain unknown.' },
+  { q: 'Can BillSafe read a photo of my receipt?', a: 'On the web, BillSafe can extract text from digital PDFs. Attach photos and scanned PDFs, then enter or confirm their details manually.' },
+  { q: 'Can I export my information?', a: 'Use Settings to export a vault backup, including invoice documents where available. Review the backup before deleting or moving any local records.' },
+  { q: 'Does BillSafe make claims on my behalf?', a: 'No. BillSafe helps organize evidence and prepare a complaint letter. You review the information and contact the seller, brand or appropriate support channel yourself.' },
 ];
 
 function ReceiptVisual() {
-  const reduced = useReducedMotion();
+  const [stage, setStage] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [hasPlayed, setHasPlayed] = useState(false);
+  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(media.matches);
+    media.addEventListener('change', update);
+    update();
+    return () => media.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    if (!playing || reduced) return;
+    const timeout = window.setTimeout(() => {
+      if (stage === STORY.length - 1) { setPlaying(false); setHasPlayed(true); }
+      else setStage(stage + 1);
+    }, 1450);
+    return () => window.clearTimeout(timeout);
+  }, [playing, stage, reduced]);
+
+  useEffect(() => { if (reduced) setPlaying(false); }, [reduced]);
+
+  const current = STORY[stage] ?? STORY[0];
+  const Icon = current.icon;
   return (
-    <div className="relative mx-auto w-full max-w-[330px] pt-4 pb-6">
-      {/* Subtle architectural vermilion backing plane */}
-      <div
-        aria-hidden="true"
-        className="absolute right-1 top-8 h-[82%] w-[86%] rounded-[6px] bg-vermilion"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute -left-2 bottom-2 h-[42%] w-[52%] rounded-[6px] bg-dark"
-      />
-
-      <m.div
-        initial={reduced ? undefined : { opacity: 0, y: 24, rotate: -3 }}
-        animate={reduced ? undefined : { opacity: 1, y: 0, rotate: -2 }}
-        whileHover={reduced ? undefined : { rotate: 0, y: -4 }}
-        transition={{ duration: 0.68, delay: 0.18, ease: BS_EASE }}
-        className="relative z-10 overflow-visible rounded-[4px] border border-dark bg-surface-pure"
-      >
-        <div className="p-6">
-          <div className="flex items-start justify-between border-b border-dashed border-line-strong pb-4">
-            <div className="flex items-center gap-2.5">
-              <BrandMark className="h-7 w-7" />
-              <div>
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                  Sample Record
-                </div>
-                <div className="font-display text-sm font-bold text-ink">TAX INVOICE</div>
-              </div>
-            </div>
-            <span className="rounded-[3px] border border-line bg-surface-muted px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink">
-              Filed
-            </span>
+    <div className="folio" data-stage={stage} role="group" aria-label="Interactive purchase protection example">
+      <div className="folio-label"><span><span className="folio-dot" /> Sample purchase</span><span>₹8,490</span></div>
+      <div className="folder" aria-hidden="true">
+        <div className="folder-back" />
+        <div className="paper">
+          <div className="paper-heading"><b>Soundworks</b><span>INVOICE</span></div>
+          <div className="paper-product">
+            <div className="earcup left-cup" /><div className="earcup right-cup" /><div className="headband" />
           </div>
-
-          <dl className="mt-4 space-y-2.5 text-xs">
-            <div className="flex items-baseline justify-between gap-2">
-              <dt className="text-ink-muted">Item</dt>
-              <dd className="font-semibold text-ink text-right">1.5T Inverter Split AC</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <dt className="text-ink-muted">GSTIN</dt>
-              <dd className="font-mono text-[11px] text-ink">29AABCA1234F1Z5</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-2">
-              <dt className="text-ink-muted">Day-300 cutoff</dt>
-              <dd className="font-semibold text-vermilion-text tabular-nums">65 days early</dd>
-            </div>
-            <div className="flex items-baseline justify-between gap-2 border-t border-dashed border-line pt-3">
-              <dt className="font-semibold uppercase tracking-[0.08em] text-[10px] text-ink-muted">
-                Illustrative amount
-              </dt>
-              <dd className="font-display text-lg font-bold text-ink tabular-nums">₹41,990</dd>
-            </div>
-          </dl>
-
-          {/* Circular Vermilion Seal — sits clear above the receipt header without covering amounts */}
-          <div
-            aria-hidden="true"
-            className="absolute -right-5 -top-6 flex h-16 w-16 rotate-12 flex-col items-center justify-center rounded-full border-2 border-vermilion bg-surface-pure text-vermilion-text"
-          >
-            <span className="font-mono text-[8px] font-bold uppercase tracking-[0.12em]">
-              Alert
-            </span>
-            <span className="font-display text-xs font-bold leading-none tabular-nums">
-              DAY 300
-            </span>
-          </div>
-
-          <div className="mt-5 pt-4 border-t border-dashed border-line">
-            <div className="bs-barcode" aria-hidden="true" />
-            <div className="mt-1.5 flex items-center justify-between font-mono text-[10px] text-ink-muted tabular-nums">
-              <span>OFFLINE · PRIVATE</span>
-              <span>EN · हि · తె</span>
-            </div>
-          </div>
+          <div className="paper-heading"><b>Studio headphones</b><b>₹8,490</b></div>
+          <div className="barcode"/>
         </div>
-        {/* Subtle perforated bottom edge */}
-        <div
-          aria-hidden="true"
-          className="h-2.5 w-full bg-canvas"
-          style={{
-            maskImage:
-              'radial-gradient(circle at 7px 0, transparent 5px, black 5.5px)',
-            maskSize: '14px 10px',
-            maskRepeat: 'repeat-x',
-          }}
-        />
-      </m.div>
+        <div className="folder-front"><BrandMark className="size-9" /><span>01 / AUDIO</span></div>
+      </div>
+      <div className="folio-state" key={stage} aria-live={playing ? 'off' : 'polite'} aria-atomic="true">
+        <div className="folio-state-head"><Icon size={20} strokeWidth={1.8}/><span>{current.label}</span><span className="folio-state-step">{stage + 1}/3</span></div>
+        <strong>{current.title}</strong>
+        <small>{current.detail}</small>
+        {stage === 0 && <span className="folio-state-meta"><Check size={13}/> Receipt details filed</span>}
+        {stage === 1 && <div className="folio-state-progress"><span /><i /></div>}
+        {stage === 2 && <div className="folio-state-meta"><Check size={13}/> Ready to review, not submitted</div>}
+      </div>
+      <div className="story-controls" aria-label="Example stages">
+        {STORY.map(({ label }, n) => <button key={label} type="button" aria-pressed={n === stage} onClick={() => { setPlaying(false); setStage(n); }}>{label}</button>)}
+      </div>
+      <button className="story-play" type="button" disabled={Boolean(reduced)} onClick={() => {
+        if (playing) { setPlaying(false); return; }
+        setStage(0); setPlaying(true);
+      }} aria-label={playing ? 'Pause walkthrough' : hasPlayed ? 'Replay walkthrough' : 'Play walkthrough'}>
+        {playing ? <span className="pause-icon" aria-hidden="true">Ⅱ</span> : hasPlayed ? <RotateCcw size={14}/> : <Play size={14} />}
+        {playing ? 'Pause' : hasPlayed ? 'Replay' : 'Play walkthrough'}
+      </button>
     </div>
   );
 }
 
+function FeatureHeading({ icon: Icon, title, body }: { icon: typeof FileText; title: string; body: string }) {
+  return <div className="feature-heading"><Icon size={22} strokeWidth={1.7}/><h3>{title}</h3><p>{body}</p></div>;
+}
+
+function MiniReceipt() {
+  return <div className="mini-receipt" aria-hidden="true">
+    <div className="mini-receipt-top"><FileText size={20}/><b>Invoice.pdf</b><span>1 page</span></div>
+    <div className="mini-rule"/><div className="mini-field"><span>Purchase</span><b>Studio headphones</b></div>
+    <div className="mini-field"><span>Amount</span><b>₹8,490</b></div>
+    <div className="mini-receipt-check"><Check size={15}/> Review extracted details</div>
+  </div>;
+}
+
 export function LandingPage() {
   const navigate = useNavigate();
-  const { enterDemoMode } = useBillSafe();
-  const [sampleGstin, setSampleGstin] = useState('29AABCA1234F1Z5');
-  const gstinCheck = useMemo(() => validateGstin(sampleGstin), [sampleGstin]);
-
-  const brandsRowA = useMemo(() => BRAND_GUIDES.slice(0, 8).map((b) => b.brand), []);
-  const brandsRowB = useMemo(() => BRAND_GUIDES.slice(8).map((b) => b.brand), []);
+  const { enterDemoMode, isAuthenticated } = useBillSafe();
+  const openDemo = (route = '/app') => { if (!isAuthenticated) enterDemoMode(); navigate(route); };
+  const fileRoute = isAuthenticated ? '/app/add' : '/auth';
 
   return (
-    <div className="bg-canvas text-ink overflow-x-clip">
-      {/* 01 · Hero — Japanese-Swiss Editorial Wordmark & Split Composition */}
-      <section className="mx-auto max-w-6xl px-4 pt-8 pb-16 sm:px-6 sm:pt-12 sm:pb-24 lg:px-8">
-        <div className="border-b border-line pb-5 flex items-center justify-between gap-4">
-          <div className="font-display text-[13px] sm:text-sm font-bold uppercase tracking-[0.22em] text-ink">
-            <MaskRevealText duration={0.56}>BILLSAFE</MaskRevealText>
+    <div className="bs-landing bg-canvas text-ink overflow-x-clip">
+      <section className="bs-intro">
+        <div className="bs-copy">
+          <p className="bs-kicker">Purchase protection for Indian homes</p>
+          <h1><MaskRevealText>Every bill.</MaskRevealText>{' '}<MaskRevealText delay={0.07}>Every warranty.</MaskRevealText>{' '}<MaskRevealText delay={0.14}><span>One safe place.</span></MaskRevealText></h1>
+          <p className="bs-lead">Save what you buy. Know when coverage ends. Get the right evidence together when something breaks.</p>
+          <div className="hero-actions">
+            <Link className="bs-btn-accent" to={fileRoute}>Save a bill <ArrowRight size={17}/></Link>
+            <button type="button" className="bs-btn-secondary" onClick={() => openDemo()}>{isAuthenticated ? 'Open dashboard' : 'Explore the demo'} <ArrowUpRight size={16}/></button>
           </div>
-          <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted">
-            Household File · India
-          </span>
+          <div className="trial"><span><Check size={14}/> Free to use</span><span><Lock size={14}/> Local demo, no account needed</span></div>
         </div>
-
-        <div className="mt-10 grid gap-12 lg:grid-cols-12 lg:items-center">
-          <div className="lg:col-span-7">
-            <p className="bs-eyebrow flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-vermilion" aria-hidden="true" />
-              Your purchases deserve a longer memory
-            </p>
-            <h1 className="mt-5 font-display text-[40px] sm:text-[54px] lg:text-[62px] font-bold tracking-[-0.038em] leading-[1.02] text-ink">
-              <MaskRevealText delay={0.04} duration={0.62}>
-                Every bill.
-              </MaskRevealText>
-              <br />
-              <MaskRevealText delay={0.12} duration={0.62}>
-                Every warranty.
-              </MaskRevealText>
-              <br />
-              <MaskRevealText delay={0.2} duration={0.62}>
-                <span className="text-vermilion">One safe place.</span>
-              </MaskRevealText>
-            </h1>
-            <p className="mt-6 max-w-xl text-base sm:text-[17px] text-ink-muted leading-relaxed">
-              Store your invoices, track warranty deadlines, and get help when a brand refuses your claim — built offline-first for Indian households.
-            </p>
-            <div className="mt-9 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
-              <Link to="/auth" className="bs-btn-accent !px-6 !py-3 text-sm w-full sm:w-auto">
-                Save My First Bill
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link to="/guides/warranties" className="bs-btn-secondary !px-6 !py-3 text-sm w-full sm:w-auto">
-                Get Claim Help
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  enterDemoMode();
-                  navigate('/app');
-                }}
-                className="text-sm font-semibold text-ink underline underline-offset-4 hover:text-vermilion-text transition-colors sm:ml-2"
-              >
-                Explore a demo →
-              </button>
-            </div>
-            {/* Strictly real capabilities — no invented ratings or user counts */}
-            <dl className="mt-10 grid grid-cols-2 sm:grid-cols-4 gap-5 border-t border-line pt-5 text-xs">
-              <div>
-                <dt className="text-ink-muted">Contacts</dt>
-                <dd className="mt-1 font-display text-sm font-bold text-ink tabular-nums">
-                  {BRAND_GUIDES.length} Brand Guides
-                </dd>
-              </div>
-              <div>
-                <dt className="text-ink-muted">Storage</dt>
-                <dd className="mt-1 font-display text-sm font-bold text-ink">Offline-first</dd>
-              </div>
-              <div>
-                <dt className="text-ink-muted">OCR Scripts</dt>
-                <dd className="mt-1 font-display text-sm font-bold text-ink">EN · हि · తె</dd>
-              </div>
-              <div>
-                <dt className="text-ink-muted">Privacy</dt>
-                <dd className="mt-1 font-display text-sm font-bold text-ink">Zero Ads</dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="lg:col-span-5">
-            <ReceiptVisual />
-          </div>
-        </div>
+        <ReceiptVisual/>
       </section>
 
-      {/* 02 · Deep Charcoal Marquee Ticker with Vermilion Dots */}
-      <div className="bg-dark border-y border-dark py-3.5 text-ink-on-dark">
-        <MarqueeStrip
-          items={TICKER_ITEMS}
-          itemClassName="font-display text-xs sm:text-[13px] font-semibold uppercase tracking-[0.14em]"
-          separator={
-            <span
-              aria-hidden="true"
-              className="mx-6 h-1.5 w-1.5 rounded-full bg-vermilion shrink-0"
-            />
-          }
-        />
-      </div>
+      <section className="bs-trust-strip" aria-label="BillSafe principles">
+        <span><FileText/> Your receipts, together</span><span><Bell/> Confirmed warranty dates</span><span><ShieldCheck/> Evidence before escalation</span>
+      </section>
 
-      {/* 03 · Dark Architectural Pillar Strip — Everything you own, safe and sorted */}
-      <section className="bs-dark-band border-b border-dark-border">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <ScrollReveal>
-            <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
-              <div className="lg:col-span-4">
-                <p className="bs-eyebrow-dark">Built for Indian homes</p>
-                <h2 className="mt-3 font-display text-2xl sm:text-3xl font-bold leading-tight text-ink-on-dark">
-                  Everything you own, safe and sorted.
-                </h2>
-              </div>
-              <div className="lg:col-span-8 grid gap-8 sm:grid-cols-3">
-                {DARK_PILLARS.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <div key={item.index} className="border-t border-dark-border pt-5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-[11px] font-semibold text-vermilion tabular-nums">
-                          {item.index}
-                        </span>
-                        <Icon className="h-4 w-4 text-ink-on-dark" strokeWidth={1.75} />
-                      </div>
-                      <h3 className="mt-4 font-display text-base font-semibold text-ink-on-dark">
-                        {item.title}
-                      </h3>
-                      <p className="mt-2 text-sm text-[#B7B2A8] leading-relaxed">{item.body}</p>
-                    </div>
-                  );
-                })}
-              </div>
+      <section id="features" className="landing-section">
+        <ScrollReveal className="section-heading"><div><p className="bs-eyebrow">The everyday essentials</p><h2>A simpler way to<br className="hidden sm:block"/> own things.</h2></div><p>From your first bill to your next repair, everything has a place.</p></ScrollReveal>
+        <div className="feature-grid">
+          <ScrollReveal className="feature-card feature-vault">
+            <div className="feature-card-body"><FeatureHeading icon={FolderOpen} title="A vault, not a pile of receipts." body="Find purchases by name, seller, serial number or category. Keep invoices and product details together."/>
+              <button type="button" className="feature-link" onClick={() => openDemo('/app/vault')}>Explore your vault <ArrowRight size={16}/></button>
             </div>
+            <div className="vault-preview" aria-label="Illustrative sample vault">
+              <div className="vault-preview-head"><b>All purchases</b><span>Example</span></div>
+              {[['Studio headphones','Audio · Receipt attached','₹8,490'],['Washing machine','Appliances · Cover recorded','₹34,990'],['Laptop','Computers · Details ready','₹48,000']].map(([name, detail, price]) => <div className="preview-row" key={name}><div className="preview-icon"><FileText size={18}/></div><div><b>{name}</b><small>{detail}</small></div><strong>{price}</strong></div>)}
+            </div>
+          </ScrollReveal>
+          <ScrollReveal delay={.06} className="feature-card feature-capture">
+            <FeatureHeading icon={Camera} title="Save now. Review later." body="Quick Save keeps the original photo or PDF in your Inbox. Confirm the important details when you have time."/>
+            <MiniReceipt/>
+            <div className="flex flex-wrap gap-x-4"><Link className="feature-link" to={fileRoute}>Add a bill <ArrowRight size={16}/></Link><button type="button" className="feature-link" onClick={() => openDemo('/app/inbox')}>Explore Inbox <ArrowRight size={16}/></button></div>
+          </ScrollReveal>
+          <ScrollReveal className="feature-card feature-warranty">
+            <FeatureHeading icon={Bell} title="Know what is covered." body="See recorded warranty dates and upcoming deadlines. Never guess an unknown date."/>
+            <div className="coverage-preview"><div><span>Sample warranty</span><b>8 months left</b></div><ScaleBar percent={66.67} colorClass="bg-vermilion" trackClass="bg-dark-border" inView/><small>Based on confirmed dates · Example</small></div>
+            <Link className="feature-link" to="/guides/warranties">Find warranty information <ArrowRight size={16}/></Link>
+          </ScrollReveal>
+          <ScrollReveal delay={.06} className="feature-card feature-claim">
+            <FeatureHeading icon={Scale} title="When something breaks, start here." body="Organize proof, next steps and support notes. Prepare a complaint you can review."/>
+            <div className="claim-preview"><span><Check/> Find proof of purchase</span><span><Check/> Review product & warranty</span><span><span className="claim-preview-number">3</span> Prepare your next step</span></div>
+            <button type="button" className="feature-link" onClick={() => openDemo('/app/something-broke')}>Explore claim help <ArrowRight size={16}/></button>
+          </ScrollReveal>
+          <ScrollReveal className="feature-card feature-tool">
+            <FeatureHeading icon={Wrench} title="Repair or replace?" body="Compare a repair quote with replacement cost and expected life. Use the estimate as a starting point, not a guarantee."/>
+            <Link className="feature-link" to="/tools/lifespan-analyzer">Open repair analyzer <ArrowRight size={16}/></Link>
+          </ScrollReveal>
+          <ScrollReveal delay={.06} className="feature-card feature-backup">
+            <FeatureHeading icon={Download} title="Take your records with you." body="Export your vault backup and available invoice files. Preview a restore before importing."/>
+            <button type="button" className="feature-link" onClick={() => openDemo('/app/settings')}>Explore backup options <ArrowRight size={16}/></button>
           </ScrollReveal>
         </div>
       </section>
 
-      {/* 04 · Animated Day-300 Reel Counter */}
-      <section className="border-b border-line bg-surface">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-          <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
-            <div className="lg:col-span-5">
-              <div className="inline-flex items-baseline gap-3">
-                <span className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-vermilion-text">
-                  Day
-                </span>
-                <DayReelCounter
-                  digits={['3', '0', '0']}
-                  className="text-[76px] sm:text-[96px] tracking-[-0.04em] text-ink"
-                />
-              </div>
-              <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.1em] text-ink-muted">
-                65 days before standard 1-year warranty ends
-              </p>
-            </div>
-            <ScrollReveal delay={0.08} className="lg:col-span-7">
-              <h2 className="font-display text-2xl sm:text-3xl font-bold leading-snug text-ink">
-                Most extended warranty plans close before your first year runs out.
-              </h2>
-              <p className="mt-4 max-w-2xl text-sm sm:text-base text-ink-muted leading-relaxed">
-                Thermal paper fades in drawers. PDFs disappear into old email threads. BillSafe flags Day 300 automatically — giving you room to decide, inspect, or file a claim without hunting for proof under stress.
-              </p>
-              <div className="mt-6 max-w-md space-y-2">
-                <div className="flex justify-between font-mono text-[11px] text-ink-muted tabular-nums">
-                  <span>Day 1 · Purchased</span>
-                  <span className="text-vermilion-text font-semibold">Day 300</span>
-                  <span>Day 365</span>
-                </div>
-                <div className="relative">
-                  <ScaleBar
-                    percent={82}
-                    heightClass="h-1.5"
-                    colorClass="bg-vermilion"
-                    trackClass="bg-surface-muted"
-                    inView
-                  />
-                </div>
-              </div>
-            </ScrollReveal>
+      <section id="how-it-works" className="landing-process">
+        <div className="landing-section">
+          <ScrollReveal className="section-heading"><div><p className="bs-eyebrow">How it works</p><h2>From purchase to<br className="hidden sm:block"/> peace of mind.</h2></div><p>Three simple steps. No complicated setup.</p></ScrollReveal>
+          <div className="process-grid">
+            {[{ icon: Camera, title: 'Save', body: 'Attach a receipt and confirm the purchase details.' }, { icon: ShieldCheck, title: 'Track', body: 'Record warranty dates and keep an eye on your reminders.' }, { icon: Scale, title: 'Act', body: 'Review your evidence and follow the appropriate support steps.' }].map(({icon: Icon,title,body},n) => <ScrollReveal className="process-step" delay={n * .07} key={title}><span className="process-number">0{n+1}</span><Icon size={30} strokeWidth={1.6}/><h3>{title}</h3><p>{body}</p></ScrollReveal>)}
           </div>
         </div>
       </section>
 
-      {/* 05 · Editorial Feature Showcase (Zero lime/blue — strictly Charcoal / Paper / Vermilion) */}
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24 space-y-8">
-        <div className="flex items-end justify-between border-b border-ink pb-4">
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink">
-            Practical tools inside every file
-          </h2>
-          <span className="font-mono text-xs text-ink-muted tabular-nums">01 — 04</span>
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Card 01: Cost per day */}
-          <ScrollReveal className="lg:col-span-6 bento-card p-7 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                  01 · Ownership Cost
-                </span>
-                <span className="font-mono text-[11px] text-ink-muted">Example</span>
-              </div>
-              <h3 className="mt-4 font-display text-2xl font-bold text-ink">
-                Know what each appliance costs per day.
-              </h3>
-              <p className="mt-2.5 text-sm text-ink-muted leading-relaxed">
-                Calculated from your verified purchase price, age, and expected lifespan — no guesswork or invented depreciation curves.
-              </p>
-            </div>
-            <div className="mt-8 rounded-[4px] border border-line bg-canvas p-5">
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs font-medium text-ink-muted">Illustrative · ₹48,000 laptop</span>
-                <span className="font-display text-3xl font-bold text-ink tabular-nums">
-                  ₹44<span className="text-base font-medium text-ink-muted">/day</span>
-                </span>
-              </div>
-              <div className="mt-4">
-                <ScaleBar
-                  percent={31}
-                  heightClass="h-1.5"
-                  colorClass="bg-dark"
-                  trackClass="bg-stone"
-                  inView
-                />
-                <div className="mt-2 flex justify-between font-mono text-[10.5px] text-ink-muted tabular-nums">
-                  <span>36 mo (1,095 days)</span>
-                  <span>Illustrative math</span>
-                </div>
-              </div>
-            </div>
-          </ScrollReveal>
-
-          {/* Card 02: Repair vs. Replace */}
-          <ScrollReveal delay={0.08} className="lg:col-span-6 bento-card p-7 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                  02 · Service Decision
-                </span>
-                <Link
-                  to="/tools/lifespan-analyzer"
-                  className="text-xs font-semibold text-ink hover:underline underline-offset-4"
-                >
-                  Open tool →
-                </Link>
-              </div>
-              <h3 className="mt-4 font-display text-2xl font-bold text-ink">
-                Compare a repair quote before saying yes.
-              </h3>
-              <p className="mt-2.5 text-sm text-ink-muted leading-relaxed">
-                Weigh quote price against replacement cost, remaining warranty, and repeat failure history in seconds.
-              </p>
-            </div>
-            <div className="mt-8 rounded-[4px] border border-line bg-dark p-5 text-ink-on-dark">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="text-xs text-[#B7B2A8]">Repair score threshold</span>
-                <span className="font-display text-2xl font-bold tabular-nums text-ink-on-dark">
-                  50% Rule
-                </span>
-              </div>
-              <div className="mt-4">
-                <ScaleBar
-                  percent={68}
-                  heightClass="h-2"
-                  colorClass="bg-vermilion"
-                  trackClass="bg-dark-border"
-                  inView
-                />
-                <div className="mt-2.5 flex justify-between font-mono text-[10.5px] text-[#B7B2A8]">
-                  <span>Repair</span>
-                  <span>Borderline</span>
-                  <span className="text-vermilion">Replace</span>
-                </div>
-              </div>
-            </div>
-          </ScrollReveal>
-
-          {/* Card 03: Interactive Live GSTIN Checksum */}
-          <ScrollReveal className="lg:col-span-7 bento-card p-7 flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                  03 · Live Tax Invoice Check
-                </span>
-                <Link
-                  to="/tools/gstin-check"
-                  className="text-xs font-semibold text-ink hover:underline underline-offset-4"
-                >
-                  Full validator →
-                </Link>
-              </div>
-              <h3 className="mt-4 font-display text-2xl font-bold text-ink">
-                Verify seller GSTIN checksum digits live.
-              </h3>
-              <p className="mt-2.5 text-sm text-ink-muted leading-relaxed">
-                Try editing the 15-character GSTIN below. Runs the exact mod-36 checksum engine from BillSafe locally in your browser.
-              </p>
-            </div>
-            <div className="mt-7 space-y-3">
-              <label htmlFor="landing-gstin-input" className="sr-only">
-                Test GSTIN number
-              </label>
-              <input
-                id="landing-gstin-input"
-                type="text"
-                maxLength={15}
-                value={sampleGstin}
-                onChange={(e) => setSampleGstin(e.target.value.toUpperCase())}
-                className="bs-input font-mono tracking-[0.1em] text-base"
-                placeholder="29AABCA1234F1Z5"
-              />
-              <div
-                className={`rounded-[4px] border px-4 py-3 text-xs font-medium flex flex-wrap items-center justify-between gap-2 ${
-                  gstinCheck.valid
-                    ? 'border-status-ok-border bg-status-ok-bg text-ink'
-                    : 'border-vermilion-border bg-vermilion-soft text-vermilion-text'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5 font-semibold">
-                  {gstinCheck.valid && <Check className="h-3.5 w-3.5" strokeWidth={2.5} />}
-                  {gstinCheck.valid
-                    ? `Format & checksum valid · ${gstinCheck.stateName}`
-                    : gstinCheck.issues[0] ?? 'Check GSTIN digits'}
-                </span>
-                <span className="font-mono text-[11px] tabular-nums">
-                  {gstinCheck.entityType ? gstinCheck.entityType : `Expected: ${gstinCheck.expectedChecksum || '—'}`}
-                </span>
-              </div>
-            </div>
-          </ScrollReveal>
-
-          {/* Card 04: Real Android App Screen */}
-          <ScrollReveal delay={0.08} className="lg:col-span-5 bento-card p-7 flex flex-col items-center justify-between">
-            <div className="w-full flex items-center justify-between">
-              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-muted">
-                04 · Android Proof
-              </span>
-              <FileText className="h-4 w-4 text-ink" strokeWidth={1.75} />
-            </div>
-            <div className="mt-5 w-full max-w-[230px] rounded-[6px] border border-dark bg-surface-pure p-1.5">
-              <img
-                src="/screenshots/billsafe-guides.png"
-                alt="BillSafe Android app showing offline brand contacts and warranty guides"
-                width={1220}
-                height={2712}
-                loading="lazy"
-                className="w-full h-auto rounded-[2px] border border-line"
-              />
-            </div>
-            <p className="mt-3 w-full max-w-[230px] font-mono text-[10.5px] text-ink-muted text-center">
-              FIG. 01 — Actual Android screen (offline)
-            </p>
-          </ScrollReveal>
-        </div>
+      <section className="landing-section">
+        <ScrollReveal className="section-heading"><div><p className="bs-eyebrow">Support directory</p><h2>Find the right help.</h2></div><p>Explore {BRAND_GUIDES.length} Indian brand guides and practical tools, even without a vault.</p></ScrollReveal>
+        <div className="brand-grid">{BRAND_GUIDES.map(b => <Link key={b.slug} to={`/guides/warranties/${b.slug}`}>{b.brand}<ArrowUpRight size={16}/></Link>)}</div>
+        <div className="public-tool-links"><Link to="/guides/warranties" className="bs-btn-primary">Browse all guides <ArrowRight size={16}/></Link><Link to="/tools/complaint-letter" className="bs-btn-secondary">Create complaint PDF</Link><Link to="/tools/gstin-check" className="bs-btn-secondary">Check GSTIN format</Link></div>
       </section>
 
-      {/* 06 · When Something Breaks */}
-      <section className="border-y border-stone bg-surface-muted">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-          <div className="max-w-2xl">
-            <p className="bs-eyebrow flex items-center gap-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-vermilion" aria-hidden="true" />
-              When something breaks
-            </p>
-            <h2 className="mt-3 font-display text-2xl sm:text-3xl font-bold text-ink">
-              Move calmly from proof to resolution.
-            </h2>
-          </div>
-          <div className="mt-10 grid gap-px bg-line border border-line md:grid-cols-3">
-            {BROKEN_FLOW.map((item) => (
-              <div key={item.index} className="bg-surface p-6 sm:p-7">
-                <span className="font-mono text-[11px] font-semibold text-vermilion-text tabular-nums">
-                  {item.index}
-                </span>
-                <h3 className="mt-4 font-display text-base font-semibold text-ink">{item.title}</h3>
-                <p className="mt-2 text-sm text-ink-muted leading-relaxed">{item.body}</p>
-              </div>
-            ))}
+      <section id="privacy" className="landing-privacy">
+        <div className="landing-section privacy-layout">
+          <ScrollReveal><p className="bs-eyebrow">Designed for control</p><h2>Your receipts.<br/>Your business.</h2><p className="privacy-lead">Use the local demo, or sign in for a personal vault. Review what you share, and keep a backup of the documents that matter.</p><Link to="/privacy" className="feature-link">Read the privacy policy <ArrowRight size={16}/></Link></ScrollReveal>
+          <div className="privacy-list">
+            {[{icon: HardDrive,title:'Device-first workflow',body:'The local demo lets you try BillSafe with sample data before creating an account.'},{icon:Lock,title:'Review before sharing',body:'Check personal information in every document before sending it to support.'},{icon:Download,title:'Portable records',body:'Download a vault export and review what is included in your backup.'}].map(({icon:Icon,title,body},i)=><ScrollReveal key={title} delay={i*.05} className="privacy-item"><Icon size={24}/><div><h3>{title}</h3><p>{body}</p></div></ScrollReveal>)}
           </div>
         </div>
       </section>
 
-      {/* 07 · Dual Opposing Marquee of the 16 Real Indian Brand Guides */}
-      <section className="border-b border-line bg-surface py-14 sm:py-16">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 mb-8 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <p className="bs-eyebrow">Official Escalation Directory</p>
-            <h2 className="mt-2 font-display text-2xl sm:text-3xl font-bold text-ink">
-              {BRAND_GUIDES.length} Indian brand warranty guides.
-            </h2>
-          </div>
-          <Link
-            to="/guides/warranties"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.08em] text-ink hover:underline underline-offset-4 shrink-0"
-          >
-            Browse all guides <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-
-        <div className="space-y-3">
-          <MarqueeStrip
-            items={brandsRowA}
-            itemClassName="px-4 py-2 mx-2 rounded-[4px] border border-line bg-canvas font-display text-sm font-semibold text-ink whitespace-nowrap"
-          />
-          <MarqueeStrip
-            items={brandsRowB}
-            reverse
-            itemClassName="px-4 py-2 mx-2 rounded-[4px] border border-line bg-canvas font-display text-sm font-semibold text-ink whitespace-nowrap"
-          />
-        </div>
+      <section className="landing-section faq-layout">
+        <ScrollReveal><p className="bs-eyebrow"><CircleHelp size={15}/> Frequently asked</p><h2>Good to know.</h2></ScrollReveal>
+        <div className="faq-list">{FAQS.map(({q,a})=><details key={q}><summary>{q}<ChevronDown size={20}/></summary><p>{a}</p></details>)}</div>
       </section>
 
-      {/* 08 · Privacy & Minimal Hairline FAQ */}
-      <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20 space-y-16">
-        <div className="grid gap-10 lg:grid-cols-12">
-          <div className="lg:col-span-4">
-            <div className="inline-flex items-center gap-2 text-ink">
-              <ShieldCheck className="h-5 w-5" strokeWidth={1.75} />
-              <p className="bs-eyebrow">Privacy</p>
-            </div>
-            <h2 className="mt-3 font-display text-2xl font-bold text-ink">
-              Private by default.
-            </h2>
-          </div>
-          <div className="lg:col-span-8 divide-y divide-line border-t border-b border-line">
-            <div className="grid sm:grid-cols-12 gap-2 py-5">
-              <dt className="sm:col-span-4 text-sm font-semibold text-ink">Device-first storage</dt>
-              <dd className="sm:col-span-8 text-sm text-ink-muted leading-relaxed">
-                Android keeps your bills, photos, and reminders offline inside private app storage without requiring an account.
-              </dd>
-            </div>
-            <div className="grid sm:grid-cols-12 gap-2 py-5">
-              <dt className="sm:col-span-4 text-sm font-semibold text-ink flex items-center gap-1.5">
-                <Lock className="h-3.5 w-3.5 shrink-0" /> Selective sharing
-              </dt>
-              <dd className="sm:col-span-8 text-sm text-ink-muted leading-relaxed">
-                Hide price, phone number, or address when exporting a proof PDF. Optional PIN or biometric lock protects casual access.
-              </dd>
-            </div>
-            <div className="grid sm:grid-cols-12 gap-2 py-5">
-              <dt className="sm:col-span-4 text-sm font-semibold text-ink">Full portability</dt>
-              <dd className="sm:col-span-8 text-sm text-ink-muted leading-relaxed">
-                Export your vault and actual invoice documents in one ZIP archive, or delete your account and stored files anytime.
-              </dd>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid gap-10 lg:grid-cols-12">
-          <div className="lg:col-span-4">
-            <p className="bs-eyebrow">Questions</p>
-            <h2 className="mt-3 font-display text-2xl font-bold text-ink">FAQ</h2>
-          </div>
-          <div className="lg:col-span-8 divide-y divide-line border-t border-b border-line">
-            {FAQS.map((faq) => (
-              <details key={faq.q} className="group py-5">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-display text-[15px] font-semibold text-ink">
-                  <span>{faq.q}</span>
-                  <span className="font-mono text-base text-ink-muted transition-transform duration-150 group-open:rotate-45">
-                    +
-                  </span>
-                </summary>
-                <p className="mt-3 max-w-2xl text-sm text-ink-muted leading-relaxed">{faq.a}</p>
-              </details>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 09 · Dramatic Vermilion Final CTA Band */}
-      <section className="bg-vermilion text-white">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
-          <ScrollReveal>
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
-              <div className="max-w-2xl">
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-white/90">
-                  Own it · Track it · Protect it
-                </p>
-                <h2 className="mt-3 font-display text-3xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.04] text-white">
-                  Find the bill before you need it.
-                </h2>
-                <p className="mt-4 max-w-xl text-sm sm:text-base text-white/90 leading-relaxed">
-                  Try the web app locally with sample data, sign in for cloud sync, or join our free Android testing group.
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-3 shrink-0">
-                <Link
-                  to="/auth"
-                  className="inline-flex items-center justify-center gap-2 rounded-[4px] border border-dark bg-dark px-6 py-3 text-sm font-semibold text-ink-on-dark min-h-[44px] hover:bg-ink-hover transition-colors"
-                >
-                  Open web app
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <a
-                  href={TESTER_MAILTO}
-                  className="inline-flex items-center justify-center gap-2 rounded-[4px] border border-white/70 bg-transparent px-6 py-3 text-sm font-semibold text-white min-h-[44px] hover:bg-white/10 transition-colors"
-                >
-                  Join as a tester
-                </a>
-              </div>
-            </div>
-          </ScrollReveal>
-        </div>
+      <section className="landing-cta">
+        <div className="landing-section cta-layout"><ScrollReveal><p className="bs-eyebrow">Make your next purchase easier to protect</p><h2>Find the bill<br/>before you need it.</h2><p>Start with one receipt or explore the web demo.</p></ScrollReveal><div className="cta-actions"><Link to={fileRoute} className="bs-btn-primary">Save a bill <ArrowRight size={18}/></Link><button type="button" onClick={()=>openDemo()} className="bs-btn-secondary">{isAuthenticated ? 'Open dashboard' : 'Explore the demo'}</button><a href={TESTER_MAILTO} className="android-link"><Smartphone size={16}/> Join Android testing <ArrowUpRight size={15}/></a></div></div>
       </section>
     </div>
   );

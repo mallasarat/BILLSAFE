@@ -5,6 +5,39 @@ function makeValidGstin(base14: string): string {
   return `${base14}${computeGstinChecksum(base14)}`;
 }
 
+/** A small, intentionally non-official PDF so demo attachment flows are real.
+ * All text is ASCII and the document is unmistakably labelled as sample data. */
+function sampleDocument(asset: AssetRecord, id: string): AttachmentRecord {
+  const escape = (s: string) => s.replace(/[^\x20-\x7e]/g, ' ').replace(/[\\()]/g, '\\$&');
+  const lines = [
+    'BILLSAFE DEMO - NOT AN INVOICE',
+    'Synthetic example for testing the document vault.',
+    `Product: ${asset.name}`,
+    `Example purchase date: ${asset.purchase_date ?? 'unknown'}`,
+    `Example amount: INR ${asset.amount_paise / 100}`,
+    'This document is not proof of purchase.',
+    'Do not submit this sample to a seller or brand.',
+  ];
+  const stream = ['BT /F1 18 Tf 48 760 Td', `(${escape(lines[0]!)}) Tj`, '/F1 12 Tf', ...lines.slice(1).map(s => `0 -28 Td (${escape(s)}) Tj`), 'ET'].join('\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  objects.forEach((object, n) => { offsets.push(pdf.length); pdf += `${n + 1} 0 obj\n${object}\nendobj\n`; });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${offsets.length}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return { id, asset_id: asset.id, file_name: `BillSafe_Sample_${asset.category}.pdf`, mime_type: 'application/pdf',
+    size_bytes: pdf.length, data_url: `data:application/pdf;base64,${btoa(pdf)}`, kind: 'invoice',
+    created_at: new Date().toISOString() };
+}
+
 export function buildDemoSeed(): {
   profile: UserProfile;
   assets: AssetRecord[];
@@ -154,44 +187,7 @@ export function buildDemoSeed(): {
     },
   ];
 
-  const attachments: AttachmentRecord[] = [
-    {
-      id: 'att-1',
-      asset_id: 'asset-lg-ac',
-      file_name: 'Amazon_LG_AC_Tax_Invoice.pdf',
-      mime_type: 'application/pdf',
-      size_bytes: 148_200,
-      kind: 'invoice',
-      created_at: new Date().toISOString(),
-    },
-    {
-      id: 'att-2',
-      asset_id: 'asset-macbook',
-      file_name: 'Croma_MacBook_Air_M3.pdf',
-      mime_type: 'application/pdf',
-      size_bytes: 182_400,
-      kind: 'invoice',
-      created_at: new Date().toISOString(),
-    },
-    {
-      id: 'att-3',
-      asset_id: 'asset-kent-ro',
-      file_name: 'Reliance_Kent_RO.webp',
-      mime_type: 'image/webp',
-      size_bytes: 194_100,
-      kind: 'invoice',
-      created_at: new Date().toISOString(),
-    },
-    {
-      id: 'att-4',
-      asset_id: 'asset-samsung-tv',
-      file_name: 'Flipkart_Samsung_TV.pdf',
-      mime_type: 'application/pdf',
-      size_bytes: 121_500,
-      kind: 'invoice',
-      created_at: new Date().toISOString(),
-    },
-  ];
+  const attachments: AttachmentRecord[] = assets.slice(0, 4).map((a, index) => sampleDocument(a, `att-${index + 1}`));
 
   const lifecycles: LifecycleRecord[] = [
     {

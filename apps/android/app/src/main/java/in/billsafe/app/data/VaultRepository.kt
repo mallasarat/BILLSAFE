@@ -1,12 +1,9 @@
 package `in`.billsafe.app.data
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
 import android.net.Uri
-import android.os.Build
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import `in`.billsafe.app.core.AssetCategory
 import `in`.billsafe.app.core.AssetRecord
 import `in`.billsafe.app.core.AttachmentKind
@@ -19,6 +16,7 @@ import `in`.billsafe.app.core.LifespanEngine
 import `in`.billsafe.app.core.LifecycleKind
 import `in`.billsafe.app.core.LifecycleRecord
 import `in`.billsafe.app.core.MaintenancePreset
+import `in`.billsafe.app.core.ReceiptDigest
 import `in`.billsafe.app.core.TombstoneEntry
 import `in`.billsafe.app.core.UserProfile
 import `in`.billsafe.app.core.VaultState
@@ -32,16 +30,18 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.util.UUID
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 data class SavedAttachmentDraft(
     val fileName: String,
     val mimeType: String,
     val sizeBytes: Long,
-    val localPath: String
+    val localPath: String,
+    val digestSha256: String,
+    val previewRotationDegrees: Int
 )
 
 data class LifecycleToggleOutcome(
@@ -346,6 +346,9 @@ class VaultRepository(private val context: Context) {
                     sizeBytes = attachmentDraft.sizeBytes,
                     kind = AttachmentKind.INVOICE,
                     localPath = attachmentDraft.localPath,
+                    digestSha256 = attachmentDraft.digestSha256,
+                    isOriginal = true,
+                    previewRotationDegrees = attachmentDraft.previewRotationDegrees,
                     createdAtIso = now
                 )
             )
@@ -461,6 +464,9 @@ class VaultRepository(private val context: Context) {
                     sizeBytes = newAttachmentDraft.sizeBytes,
                     kind = AttachmentKind.INVOICE,
                     localPath = newAttachmentDraft.localPath,
+                    digestSha256 = newAttachmentDraft.digestSha256,
+                    isOriginal = true,
+                    previewRotationDegrees = newAttachmentDraft.previewRotationDegrees,
                     createdAtIso = DateUtilsIst.nowIso()
                 )
             )
@@ -847,109 +853,38 @@ class VaultRepository(private val context: Context) {
         )
     }
 
-    /**
-     * Copies a picked/shared URI into private vault storage; compresses images safely to WebP
-     * with OOM-safe downsampling, and falls back to copying the raw file verbatim so bills are never lost.
-     */
+    /** Copies the original receipt into private storage. Rotation only affects the preview. */
     suspend fun importUriToVault(uri: Uri, rotationDegrees: Int = 0): SavedAttachmentDraft? =
         withContext(Dispatchers.IO) {
+            val resolver = context.contentResolver
+            val mime = runCatching { resolver.getType(uri) }.getOrNull() ?: "application/octet-stream"
+            val displayName = runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            }.getOrNull() ?: if (mime == "application/pdf") "invoice.pdf" else "invoice"
+            val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                ?: displayName.substringAfterLast('.', "bin").takeIf { it.matches(Regex("[a-zA-Z0-9]{1,8}")) }
+                ?: "bin"
+            val outputFile = File(filesDir, "${UUID.randomUUID()}.$extension")
             runCatching {
-                val resolver = context.contentResolver
-                val mime = resolver.getType(uri) ?: "application/octet-stream"
-                val displayName = runCatching {
-                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                        if (c.moveToFirst()) c.getString(0) else null
+                val digest = MessageDigest.getInstance("SHA-256")
+                val input = resolver.openInputStream(uri) ?: throw IOException("Receipt could not be opened.")
+                val size = DigestInputStream(input, digest).use { source ->
+                    FileOutputStream(outputFile).use { destination ->
+                        val count = source.copyTo(destination)
+                        destination.fd.sync()
+                        count
                     }
-                }.getOrNull() ?: if (mime == "application/pdf") "invoice.pdf" else "invoice.webp"
-
-                fun copyRawFallback(): SavedAttachmentDraft? = runCatching {
-                    val fallbackExt = when {
-                        mime == "application/pdf" -> "pdf"
-                        mime.contains("png", ignoreCase = true) -> "png"
-                        mime.contains("webp", ignoreCase = true) -> "webp"
-                        mime.startsWith("image/") -> "jpg"
-                        else -> displayName.substringAfterLast('.', "bin").take(8)
-                    }
-                    val outFile = File(filesDir, "${UUID.randomUUID()}.$fallbackExt")
-                    resolver.openInputStream(uri)?.use { input ->
-                        FileOutputStream(outFile).use { output ->
-                            input.copyTo(output, bufferSize = 16 * 1024)
-                            output.flush()
-                            output.fd.sync()
-                        }
-                    } ?: return@runCatching null
-                    if (outFile.length() <= 0L) {
-                        outFile.delete()
-                        return@runCatching null
-                    }
-                    SavedAttachmentDraft(
-                        fileName = displayName,
-                        mimeType = if (mime == "application/octet-stream" && fallbackExt == "pdf") "application/pdf" else mime,
-                        sizeBytes = outFile.length(),
-                        localPath = outFile.absolutePath
-                    )
-                }.getOrNull()
-
-                if (mime.startsWith("image/")) {
-                    val compressed = try {
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-                        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                            return@runCatching copyRawFallback()
-                        }
-                        val sample = BillOcrEngine.computeSampleSize(bounds.outWidth, bounds.outHeight, 2000)
-                        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-                        val original = resolver.openInputStream(uri)?.use {
-                            BitmapFactory.decodeStream(it, null, decodeOpts)
-                        } ?: return@runCatching copyRawFallback()
-
-                        val rotated = if (rotationDegrees % 360 != 0) {
-                            val matrix = Matrix().apply { postRotate((rotationDegrees % 360).toFloat()) }
-                            Bitmap.createBitmap(original, 0, 0, original.width, original.height, matrix, true).also {
-                                if (it != original) original.recycle()
-                            }
-                        } else original
-
-                        val maxDim = 1600f
-                        val scale = min(1f, maxDim / max(rotated.width, rotated.height).toFloat())
-                        val scaled = if (scale < 1f) {
-                            Bitmap.createScaledBitmap(
-                                rotated,
-                                (rotated.width * scale).roundToInt().coerceAtLeast(1),
-                                (rotated.height * scale).roundToInt().coerceAtLeast(1),
-                                true
-                            ).also { if (it != rotated) rotated.recycle() }
-                        } else rotated
-
-                        val outFile = File(filesDir, "${UUID.randomUUID()}.webp")
-                        val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                            Bitmap.CompressFormat.WEBP_LOSSY
-                        } else {
-                            @Suppress("DEPRECATION")
-                            Bitmap.CompressFormat.WEBP
-                        }
-                        FileOutputStream(outFile).use { out ->
-                            scaled.compress(format, 76, out)
-                            out.flush()
-                            out.fd.sync()
-                        }
-                        scaled.recycle()
-
-                        SavedAttachmentDraft(
-                            fileName = displayName.substringBeforeLast('.') + ".webp",
-                            mimeType = "image/webp",
-                            sizeBytes = outFile.length(),
-                            localPath = outFile.absolutePath
-                        )
-                    } catch (_: OutOfMemoryError) {
-                        copyRawFallback()
-                    } catch (_: Exception) {
-                        copyRawFallback()
-                    }
-                    compressed
-                } else {
-                    copyRawFallback()
                 }
-            }.getOrNull()
+                if (size == 0L) throw IOException("Receipt is empty.")
+                SavedAttachmentDraft(
+                    fileName = displayName,
+                    mimeType = mime,
+                    sizeBytes = size,
+                    localPath = outputFile.absolutePath,
+                    digestSha256 = ReceiptDigest.hex(digest),
+                    previewRotationDegrees = Math.floorMod(rotationDegrees, 360)
+                )
+            }.onFailure { outputFile.delete() }.getOrNull()
         }
 }

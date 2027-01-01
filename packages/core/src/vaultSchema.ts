@@ -91,8 +91,16 @@ export interface VaultAttachmentDoc extends SyncMetadata {
   mimeType: string;
   sizeBytes: number;
   storagePath: string | null;
+  digestSha256?: string;
+  isOriginal?: boolean;
   kind: VaultAttachmentKind;
   createdAtIso: string;
+}
+
+export function normalizeAttachmentDigest(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value)
+    ? value.toLowerCase()
+    : undefined;
 }
 
 export interface VaultLifecycleDoc extends SyncMetadata {
@@ -463,6 +471,7 @@ function mapLegacyAttachment(
   const id = asStr(raw.id);
   const assetId = asStr(raw.assetId ?? raw.asset_id);
   if (!id || !assetId) return null;
+  const isOriginal = raw.isOriginal ?? raw.is_original;
   const createdAtIso = asStr(raw.createdAtIso) ?? asStr(raw.created_at) ?? new Date(fallbackMs).toISOString();
   const updatedAtMs = parseIsoToMs(raw.updatedAtMs ?? raw.createdAtIso ?? raw.created_at, fallbackMs);
   return {
@@ -477,6 +486,8 @@ function mapLegacyAttachment(
     mimeType: asStr(raw.mimeType ?? raw.mime_type) ?? 'application/octet-stream',
     sizeBytes: Math.max(0, Math.round(asNum(raw.sizeBytes ?? raw.size_bytes, 0))),
     storagePath: asStr(raw.storagePath ?? raw.storage_path),
+    digestSha256: normalizeAttachmentDigest(raw.digestSha256 ?? raw.digest_sha256),
+    isOriginal: typeof isOriginal === 'boolean' ? isOriginal : undefined,
     kind: normalizeAttachmentKind(raw.kind),
     createdAtIso,
   };
@@ -706,6 +717,8 @@ export function buildLegacySnapshotsFromV2(snapshot: VaultV2Snapshot): {
       mime_type: att.mimeType,
       size_bytes: att.sizeBytes,
       storage_path: att.storagePath ?? undefined,
+      digest_sha256: att.digestSha256,
+      is_original: att.isOriginal,
       kind: att.kind,
       created_at: att.createdAtIso,
     })),
@@ -772,6 +785,8 @@ export function buildLegacySnapshotsFromV2(snapshot: VaultV2Snapshot): {
       kind: att.kind.toUpperCase(),
       localPath: null,
       storagePath: att.storagePath,
+      digestSha256: att.digestSha256,
+      isOriginal: att.isOriginal,
       createdAtIso: att.createdAtIso,
     })),
     lifecycles: activeLifecycles.map((lc) => ({

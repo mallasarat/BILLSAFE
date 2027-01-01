@@ -1,4 +1,4 @@
-import { normalizeDateInput, type AssetCategory } from '@billsafe/core';
+import { normalizeAttachmentDigest, normalizeDateInput, type AssetCategory } from '@billsafe/core';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { VaultJsonBackup } from './vaultBackup';
 import type { AssetRecord, AttachmentRecord, ClaimRecord, LifecycleRecord, UserProfile } from './types';
@@ -254,7 +254,7 @@ export async function buildVaultExportZipAsync(
   const failedFiles: string[] = [];
 
   for (const att of data.attachments) {
-    if (att.data_url) {
+    if (att.data_url && (!resolveAttachmentBytes || !att.digest_sha256)) {
       const decoded = dataUrlToBytes(att.data_url);
       if (decoded) {
         resolved.set(att.id, decoded);
@@ -343,6 +343,7 @@ function normalizeAttachmentRecord(
   const asset_id = asStr(o.asset_id ?? o.assetId);
   if (!id || !asset_id) return null;
   const file_name = asStr(o.file_name ?? o.fileName) ?? 'invoice.bin';
+  const isOriginal = o.is_original ?? o.isOriginal;
   const rawKind = String(o.kind ?? 'invoice').toLowerCase();
   const kind: AttachmentRecord['kind'] =
     rawKind === 'warranty' || rawKind === 'service_bill' || rawKind === 'photo' ? rawKind : 'invoice';
@@ -355,6 +356,8 @@ function normalizeAttachmentRecord(
     size_bytes: Math.max(0, Math.round(asNum(o.size_bytes ?? o.sizeBytes, 0))),
     data_url: typeof o.data_url === 'string' && o.data_url.startsWith('data:') ? o.data_url : undefined,
     storage_path: asStr(o.storage_path ?? o.storagePath) ?? undefined,
+    digest_sha256: normalizeAttachmentDigest(o.digest_sha256 ?? o.digestSha256),
+    is_original: typeof isOriginal === 'boolean' ? isOriginal : undefined,
     kind,
     created_at: asStr(o.created_at ?? o.createdAtIso) ?? new Date().toISOString(),
     bundle_path: asStr(o.bundle_path),
@@ -642,7 +645,7 @@ export async function buildClaimEvidenceZipAsync(params: {
 
   for (const att of attachments) {
     let resolved: { bytes: Uint8Array; mimeType: string } | null = null;
-    if (att.data_url) {
+    if (att.data_url && (!resolveAttachmentBytes || !att.digest_sha256)) {
       resolved = dataUrlToBytes(att.data_url);
     }
     if (!resolved && resolveAttachmentBytes) {

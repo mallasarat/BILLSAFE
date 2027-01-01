@@ -339,7 +339,7 @@ export function AssetDetailPage() {
               Bill details
             </h2>
             <dl className="divide-y divide-line border-b border-line border-x bg-surface">
-              <LedgerRow label="Amount paid" value={formatInrFromPaise(asset.amount_paise)} strong />
+              <LedgerRow label="Amount paid" value={asset.amount_paise > 0 ? formatInrFromPaise(asset.amount_paise) : 'Not recorded'} strong />
               <LedgerRow label="Seller" value={asset.seller_name ?? 'Not recorded'} />
               <LedgerRow label="Purchased" value={formatDisplayDate(asset.purchase_date)} />
               <LedgerRow label="Warranty ends" value={formatDisplayDate(asset.warranty_expires_on)} />
@@ -761,3 +761,4 @@ function LedgerRow({
     </div>
   );
 }
+

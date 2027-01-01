@@ -17,6 +17,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -365,13 +368,21 @@ private fun BillSafeRootApp(
                     navController = navController,
                     startDestination = BillSafeRoutes.HOME,
                     enterTransition = {
-                        fadeIn(animationSpec = tween(screenMs, easing = FastOutSlowInEasing))
+                        fadeIn(animationSpec = tween(screenMs, easing = FastOutSlowInEasing)) +
+                            slideInVertically(
+                                animationSpec = tween(screenMs, easing = FastOutSlowInEasing),
+                                initialOffsetY = { if (reducedMotion) 0 else it / 100 }
+                            )
                     },
                     exitTransition = {
                         fadeOut(animationSpec = tween(if (reducedMotion) 0 else 140, easing = FastOutSlowInEasing))
                     },
                     popEnterTransition = {
-                        fadeIn(animationSpec = tween(screenMs, easing = FastOutSlowInEasing))
+                        fadeIn(animationSpec = tween(screenMs, easing = FastOutSlowInEasing)) +
+                            slideInVertically(
+                                animationSpec = tween(screenMs, easing = FastOutSlowInEasing),
+                                initialOffsetY = { if (reducedMotion) 0 else it / 100 }
+                            )
                     },
                     popExitTransition = {
                         fadeOut(animationSpec = tween(if (reducedMotion) 0 else 140, easing = FastOutSlowInEasing))
@@ -759,15 +770,20 @@ private fun DockTab(
             .semantics { this.selected = selected }
             .clickable(onClick = onClick)
     ) {
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .width(28.dp)
-                    .height(2.5.dp)
-                    .background(BillSafeColors.Vermilion)
-            )
-        }
+        val reduced = rememberReducedMotion()
+        val emphasis by animateFloatAsState(
+            targetValue = if (selected) 1f else 0f,
+            animationSpec = tween(if (reduced) 0 else 180, easing = FastOutSlowInEasing),
+            label = "Dock selection"
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .width(28.dp)
+                .height(2.5.dp)
+                .graphicsLayer { scaleX = emphasis; alpha = emphasis }
+                .background(BillSafeColors.Vermilion)
+        )
         Column(
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -792,3 +808,4 @@ private fun DockTab(
         }
     }
 }
+

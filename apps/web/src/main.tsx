@@ -5,6 +5,7 @@ import { BillSafeProvider } from './lib/store';
 import { installGlobalCrashHandlers } from './lib/crashReporter';
 import { App } from './App';
 import './index.css';
+import './landing.css';
 
 installGlobalCrashHandlers();
 

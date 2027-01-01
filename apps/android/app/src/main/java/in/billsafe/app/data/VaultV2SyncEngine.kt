@@ -12,6 +12,7 @@ import `in`.billsafe.app.core.DateUtilsIst
 import `in`.billsafe.app.core.IngestSource
 import `in`.billsafe.app.core.LifecycleKind
 import `in`.billsafe.app.core.LifecycleRecord
+import `in`.billsafe.app.core.ReceiptDigest
 import `in`.billsafe.app.core.TombstoneEntry
 import `in`.billsafe.app.core.UserProfile
 import `in`.billsafe.app.core.VaultState
@@ -437,9 +438,9 @@ object VaultV2SyncEngine {
             )
             val localAttMap = safeLocal.attachments.associateBy { it.id }
             val mergedAtts = attMerge.first.mapNotNull { id ->
-                val localPath = localAttMap[id]?.localPath
+                val localAttachment = localAttMap[id]
                 if (id in attMerge.third) localAttMap[id]
-                else remoteAtts[id]?.let { jsonToAttachment(it, localPath) } ?: localAttMap[id]
+                else remoteAtts[id]?.let { jsonToAttachment(it, localAttachment) } ?: localAttachment
             }
             nextTombstones.addAll(attMerge.second)
             attMerge.third.forEach { id ->
@@ -604,6 +605,8 @@ object VaultV2SyncEngine {
         put("mime_type", att.mimeType)
         put("size_bytes", att.sizeBytes)
         put("storage_path", att.storagePath?.let(::JsonPrimitive) ?: JsonNull)
+        put("digest_sha256", att.digestSha256?.let(::JsonPrimitive) ?: JsonNull)
+        put("is_original", att.isOriginal?.let(::JsonPrimitive) ?: JsonNull)
         put("kind", att.kind.name.lowercase())
         put("created_at_iso", att.createdAtIso)
     }
@@ -684,15 +687,18 @@ object VaultV2SyncEngine {
         version = o.l("version", 1L)
     )
 
-    private fun jsonToAttachment(o: JsonObject, localPath: String?): AttachmentRecord = AttachmentRecord(
+    private fun jsonToAttachment(o: JsonObject, localAttachment: AttachmentRecord?): AttachmentRecord = AttachmentRecord(
         id = o.s("id"),
         assetId = o.s("asset_id"),
         fileName = o.s("file_name").ifBlank { "invoice.bin" },
         mimeType = o.s("mime_type").ifBlank { "application/octet-stream" },
         sizeBytes = o.l("size_bytes", 0L),
         kind = runCatching { AttachmentKind.valueOf(o.s("kind").ifBlank { "invoice" }.uppercase()) }.getOrDefault(AttachmentKind.INVOICE),
-        localPath = localPath,
+        localPath = localAttachment?.localPath,
         storagePath = o.sNull("storage_path"),
+        digestSha256 = ReceiptDigest.normalize(o.sNull("digest_sha256")),
+        isOriginal = o["is_original"]?.jsonPrimitive?.booleanOrNull,
+        previewRotationDegrees = localAttachment?.previewRotationDegrees ?: 0,
         createdAtIso = o.s("created_at_iso").ifBlank { DateUtilsIst.nowIso() },
         updatedAtMs = o.l("updated_at_ms", 0L),
         version = o.l("version", 1L)

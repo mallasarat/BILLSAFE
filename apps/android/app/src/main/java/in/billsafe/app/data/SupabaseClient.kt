@@ -1,6 +1,7 @@
 package `in`.billsafe.app.data
 
 import `in`.billsafe.app.BuildConfig
+import `in`.billsafe.app.core.ReceiptDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -13,6 +14,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -314,10 +317,14 @@ object SupabaseClient {
         fileName: String,
         mimeType: String,
         file: File,
+        expectedDigest: String? = null,
         onRefreshed: (SupabaseSession) -> Unit = {}
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             if (!file.exists()) throw IllegalStateException("Local file missing: ${file.name}")
+            if (expectedDigest != null && !ReceiptDigest.matches(file, expectedDigest)) {
+                throw IllegalStateException("The saved receipt no longer matches its original bytes.")
+            }
             if (file.length() > MAX_UPLOAD_BYTES) {
                 throw IllegalStateException("File exceeds 10 MB Supabase Storage limit.")
             }
@@ -327,7 +334,8 @@ object SupabaseClient {
                 mimeType.equals("application/pdf", true) -> "application/pdf"
                 mimeType.equals("image/webp", true) -> "image/webp"
                 mimeType.equals("image/png", true) -> "image/png"
-                else -> "image/jpeg"
+                mimeType.equals("image/jpeg", true) -> "image/jpeg"
+                else -> throw IllegalStateException("This file type is stored locally but is unsupported by cloud backup.")
             }
             val url = "${baseUrl()}/storage/v1/object/$BUCKET/${encodePath(storagePath)}"
             val conn = openConn(url, "POST", token)
@@ -353,12 +361,14 @@ object SupabaseClient {
     suspend fun downloadAttachment(
         storagePath: String,
         targetFile: File,
+        expectedDigest: String? = null,
         onRefreshed: (SupabaseSession) -> Unit = {}
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
             val token = requireValidAccessToken(onRefreshed)
             val url = "${baseUrl()}/storage/v1/object/authenticated/$BUCKET/${encodePath(storagePath)}"
             val conn = openConn(url, "GET", token)
+            val tmp = File(targetFile.parentFile, "${targetFile.name}.dl")
             try {
                 val code = conn.responseCode
                 if (code !in 200..299) {
@@ -366,14 +376,16 @@ object SupabaseClient {
                     throw IllegalStateException(extractError(raw, "Download failed (HTTP $code)."))
                 }
                 targetFile.parentFile?.mkdirs()
-                val tmp = File(targetFile.parentFile, "${targetFile.name}.dl")
                 conn.inputStream.use { input ->
                     tmp.outputStream().use { output -> input.copyTo(output) }
                 }
-                if (targetFile.exists()) targetFile.delete()
-                tmp.renameTo(targetFile)
+                if (expectedDigest != null && !ReceiptDigest.matches(tmp, expectedDigest)) {
+                    throw IllegalStateException("Downloaded receipt does not match the saved file.")
+                }
+                Files.move(tmp.toPath(), targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
                 targetFile
             } finally {
+                tmp.delete()
                 conn.disconnect()
             }
         }

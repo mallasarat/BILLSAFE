@@ -23,10 +23,12 @@ export function PageTransition({
   children: React.ReactNode;
   className?: string;
 }) {
+  const reduced = useReducedMotion();
+  if (reduced) return <div className={className}>{children}</div>;
   return (
     <m.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+      initial={{ opacity: 0.65, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.2, ease: BS_EASE }}
       className={className}
@@ -86,7 +88,7 @@ export function ScrollReveal({
     <m.div
       initial={{ opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.16 }}
+      viewport={{ once: true, amount: "some" }}
       transition={{ duration: 0.56, delay, ease: BS_EASE }}
       className={className}
     >
@@ -308,14 +310,15 @@ export function ScaleBar({
   inView?: boolean;
 }) {
   const clamped = Math.max(0, Math.min(100, percent)) / 100;
+  const reduced = useReducedMotion();
   return (
     <div className={`w-full overflow-hidden rounded-[1px] ${trackClass} ${heightClass}`}>
       <m.div
-        initial={{ scaleX: 0 }}
+        initial={{ scaleX: reduced ? clamped : 0 }}
         animate={inView ? undefined : { scaleX: clamped }}
         whileInView={inView ? { scaleX: clamped } : undefined}
         viewport={inView ? { once: true, amount: 0.4 } : undefined}
-        transition={{ duration: 0.52, delay, ease: BS_EASE }}
+        transition={{ duration: reduced ? 0 : 0.48, delay: reduced ? 0 : delay, ease: BS_EASE }}
         style={{ transformOrigin: '0% 50%' }}
         className={`h-full w-full ${colorClass}`}
       />
@@ -333,7 +336,7 @@ export function SlidingPillGroup<T extends string>({
   ariaLabel,
   className = '',
   pillClassName = 'bg-ink',
-  activeTextClass = 'text-white',
+  activeTextClass = 'text-canvas',
   inactiveTextClass = 'text-ink-muted hover:text-ink',
   size = 'sm',
 }: {
@@ -382,9 +385,9 @@ export function SlidingPillGroup<T extends string>({
     <div className={`max-w-full overflow-x-auto no-scrollbar ${className}`}>
       <div
         ref={containerRef}
-        role="tablist"
+        role="group"
         aria-label={ariaLabel}
-        className="relative inline-flex min-w-full sm:min-w-0 items-center rounded-[4px] border border-line bg-surface p-0.5"
+        className="relative inline-flex flex-wrap sm:flex-nowrap min-w-full sm:min-w-0 items-center rounded-[10px] border border-line bg-surface p-0.5"
       >
         <span
           aria-hidden="true"
@@ -395,7 +398,7 @@ export function SlidingPillGroup<T extends string>({
               ? 'clip-path 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease'
               : 'none',
           }}
-          className={`pointer-events-none absolute inset-0 ${pillClassName}`}
+          className={`pointer-events-none absolute inset-0 hidden sm:block ${pillClassName}`}
         />
         {items.map((item) => {
           const active = item.value === value;
@@ -406,11 +409,10 @@ export function SlidingPillGroup<T extends string>({
                 btnRefs.current[item.value] = el;
               }}
               type="button"
-              role="tab"
-              aria-selected={active}
+              aria-pressed={active}
               onClick={() => onChange(item.value)}
-              className={`relative z-10 inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[2px] font-semibold whitespace-nowrap transition-colors duration-150 ${pad} ${
-                active ? activeTextClass : inactiveTextClass
+              className={`relative z-10 inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[8px] font-semibold whitespace-nowrap transition-colors duration-150 ${pad} ${
+                active ? `${activeTextClass} ${pillClassName} sm:bg-transparent` : inactiveTextClass
               }`}
             >
               {item.icon}
@@ -431,3 +433,4 @@ export function SlidingPillGroup<T extends string>({
     </div>
   );
 }
+

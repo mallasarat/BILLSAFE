@@ -237,6 +237,10 @@ export function AddAssetPage() {
 
   const handleFileChange = async (file: File | null) => {
     if (!file) return;
+    if (!file.size || (file.type !== 'application/pdf' && !file.type.startsWith('image/'))) {
+      showToast({ message: 'Choose a non-empty PDF or image.', tone: 'error' });
+      return;
+    }
     setRawFile(file);
     setRotation(0);
     setExtractNote(null);
@@ -296,25 +300,27 @@ export function AddAssetPage() {
       return;
     }
 
-    const compressed = await compressAndRotateImage(file, 0);
-    setPreviewUrl(compressed.dataUrl);
     setUncertainFields(['name', 'amount', 'serial']);
-    setExtractNote(
-      `Original photo preserved (${(file.size / 1024).toFixed(0)} KB). Preview generated at ${(compressed.sizeBytes / 1024).toFixed(0)} KB. Enter or confirm details below.`
-    );
+    try {
+      const compressed = await compressAndRotateImage(file, 0);
+      setPreviewUrl(compressed.dataUrl);
+      setExtractNote(`Original photo selected (${(file.size / 1024).toFixed(0)} KB). Preview generated at ${(compressed.sizeBytes / 1024).toFixed(0)} KB. Enter or confirm details below.`);
+    } catch {
+      setPreviewUrl(null);
+      setExtractNote('Preview unavailable. The original file can still be saved. Confirm its details manually.');
+    }
     setStep(2);
   };
 
   const handleQuickSave = async (file: File) => {
+    if (!file.size || (file.type !== 'application/pdf' && !file.type.startsWith('image/'))) {
+      showToast({ message: 'Choose a non-empty PDF or image.', tone: 'error' });
+      return;
+    }
     setQuickSaving(true);
     setFormError(null);
     try {
       const bm = ASSET_BENCHMARKS.other;
-      let localPreview: string | undefined;
-      if (file.type.startsWith('image/')) {
-        const compressed = await compressAndRotateImage(file, 0);
-        localPreview = compressed.dataUrl;
-      }
       const cleanTitle = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
       const { asset } = await addAsset({
         name: cleanTitle || 'Receipt (needs review)',
@@ -336,7 +342,6 @@ export function AddAssetPage() {
           file_name: file.name,
           mime_type: file.type || 'application/octet-stream',
           size_bytes: file.size,
-          data_url: localPreview,
           is_original: true,
         },
       });
@@ -1059,3 +1064,4 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
+

@@ -4,11 +4,13 @@ import {
   ArrowUpRight,
   FileText,
   Home,
+  Moon,
   Inbox,
   Plus,
   Scale,
   Settings,
   ShieldCheck,
+  Sun,
   Wallet,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
@@ -22,6 +24,22 @@ const PUBLIC_LINKS = [
   { to: '/tools/complaint-letter', label: 'Complaint PDF', shortLabel: 'Complaint PDF' },
 ];
 
+function ThemeToggle() {
+  const [dark, setDark] = useState(() => typeof document !== 'undefined' && document.documentElement.dataset.theme === 'dark');
+  useEffect(() => {
+    const observer = new MutationObserver(() => setDark(document.documentElement.dataset.theme === 'dark'));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => observer.disconnect();
+  }, []);
+  return <button type="button" className="bs-theme-toggle" aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'} onClick={() => {
+    const next = !dark;
+    if (next) document.documentElement.dataset.theme = 'dark';
+    else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem('billsafe_theme', next ? 'dark' : 'light'); } catch { /* storage is optional */ }
+    setDark(next);
+  }}>{dark ? <Sun size={17}/> : <Moon size={17}/>}</button>;
+}
+
 export function PublicLayout({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useBillSafe();
   const location = useLocation();
@@ -29,6 +47,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-canvas text-ink">
+      <a className="bs-skip-link" href="#main-content">Skip to content</a>
       <header className="sticky top-0 z-30 bs-header-band">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link to="/" className="flex items-center gap-3 shrink-0 group">
@@ -44,6 +63,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
           </Link>
 
           <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-7">
+            {isLanding && <a className="text-xs font-semibold text-ink-muted hover:text-ink" href="#features">Features</a>}
             {PUBLIC_LINKS.map((link) => (
               <NavLink
                 key={link.to}
@@ -61,6 +81,8 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
 
+          <div className="flex items-center gap-2">
+          <ThemeToggle />
           <Link
             to={isAuthenticated ? '/app' : '/auth'}
             className="bs-btn-accent !min-h-[38px] !px-4 !py-1.5 !text-xs sm:!text-[13px]"
@@ -68,6 +90,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
             {isAuthenticated ? 'Open Vault' : 'Open Web App'}
             <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
+          </div>
         </div>
 
         {/* Mobile sub-navigation tuned to fit cleanly at 390px without clipping */}
@@ -93,7 +116,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
 
-      <main className="flex-1">
+      <main id="main-content" tabIndex={-1} className="flex-1">
         <PageTransition key={location.pathname}>{children}</PageTransition>
       </main>
 
@@ -230,10 +253,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               : `Saved local · ${tzLabel}`;
 
   return (
-    <div className="min-h-screen bg-canvas text-ink pb-20 md:pb-0">
+    <div className="bs-app-shell min-h-screen bg-canvas text-ink pb-20 md:pb-0">
+      <a className="bs-skip-link" href="#main-content">Skip to content</a>
       <div className="md:flex min-h-screen">
         {/* Desktop Swiss Navigation Rail */}
-        <aside className="hidden md:flex md:w-60 md:flex-col md:border-r md:border-line md:bg-surface md:sticky md:top-0 md:h-screen shrink-0">
+        <aside className="bs-app-sidebar hidden md:flex md:w-60 md:flex-col md:border-r md:border-line md:bg-surface md:sticky md:top-0 md:h-screen shrink-0">
           <div className="flex h-16 items-center gap-3 px-5 border-b border-line">
             <Link to="/" className="flex items-center gap-2.5 group">
               <BrandMark className="h-7 w-7" />
@@ -253,7 +277,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               const Icon = item.icon;
               const active = item.end
                 ? location.pathname === item.to
-                : location.pathname.startsWith(item.to);
+                : location.pathname.startsWith(item.to) || (item.to === '/app/vault' && location.pathname.startsWith('/app/assets/')) || (item.to === '/app/claims' && location.pathname === '/app/something-broke');
               if (item.isPrimary) {
                 return (
                   <NavLink
@@ -271,6 +295,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   key={item.to}
                   to={item.to}
                   end={item.end}
+                  aria-current={active ? 'page' : undefined}
                   className={`relative flex items-center justify-between gap-3 rounded-[4px] px-3.5 py-2.5 text-[13px] min-h-[42px] transition-colors ${
                     active
                       ? 'bg-surface-muted text-ink font-semibold before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[2.5px] before:bg-vermilion'
@@ -305,7 +330,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
           </nav>
 
-          <div className="px-5 py-4 border-t border-line">
+          <div className="px-5 py-4 border-t border-line flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[11px] font-mono text-ink-muted">
               <span
                 className={`h-1.5 w-1.5 rounded-full shrink-0 ${syncDotClass}`}
@@ -313,6 +338,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               />
               <span className="truncate">{syncStatusLabel}</span>
             </div>
+            <ThemeToggle/>
           </div>
         </aside>
 
@@ -325,6 +351,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
           <div className="flex items-center gap-3">
+            <ThemeToggle/>
             <Link
               to="/app/inbox"
               className="text-xs font-medium text-ink-muted hover:text-ink"
@@ -356,9 +383,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               Offline · Showing {assets.length} saved bill{assets.length === 1 ? '' : 's'}. Changes sync when connected.
             </div>
           )}
-          <div className="mx-auto max-w-5xl px-4 py-7 sm:px-6 lg:px-10 lg:py-10">
+          <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-7 sm:px-6 lg:px-10 lg:py-10">
             <PageTransition key={location.pathname}>{children}</PageTransition>
-          </div>
+          </main>
         </div>
       </div>
 
@@ -371,13 +398,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           const Icon = item.icon;
           const active = item.end
             ? location.pathname === item.to
-            : location.pathname.startsWith(item.to);
+            : location.pathname.startsWith(item.to) || (item.to === '/app/vault' && location.pathname.startsWith('/app/assets/')) || (item.to === '/app/claims' && location.pathname === '/app/something-broke');
 
           return (
             <NavLink
               key={item.to}
               to={item.to}
               end={item.end}
+              aria-current={active ? 'page' : undefined}
               className={`relative flex flex-col items-center justify-center gap-1 min-h-[58px] py-1.5 text-[10px] uppercase tracking-[0.05em] transition-colors ${
                 active
                   ? 'text-ink font-semibold before:absolute before:inset-x-3 before:top-0 before:h-[2px] before:bg-vermilion'

@@ -9,6 +9,7 @@ export function InboxPage() {
   const { assets, attachments, syncState, pendingOutboxCount, pendingAttachmentCount, retrySync, mode } =
     useBillSafe();
   const savedId = params.get('saved');
+  const savedAsset = assets.find(a => a.id === savedId);
   const totalPending = pendingOutboxCount + pendingAttachmentCount;
 
   const grouped = useMemo(() => {
@@ -53,7 +54,7 @@ export function InboxPage() {
 
   return (
     <div className="space-y-8">
-      <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-ink pb-5">
+      <section className="bs-page-heading flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-ink pb-5">
         <div>
           <p className="bs-eyebrow">Review Queue</p>
           <h1 className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
@@ -68,15 +69,15 @@ export function InboxPage() {
         </Link>
       </section>
 
-      {savedId && (
+      {savedAsset && (
         <div
           role="status"
-          className="rounded-[6px] border border-status-ok-border bg-status-ok-bg px-4 py-3 text-sm text-ink flex flex-wrap items-center justify-between gap-3"
+          className="rounded-[14px] border border-status-ok-border bg-status-ok-bg px-4 py-3 text-sm text-ink flex flex-wrap items-center justify-between gap-3"
         >
           <div>
             <strong>Saved on this device.</strong> Original file is stored privately offline. Review details anytime below.
           </div>
-          <Link to={`/app/assets/${encodeURIComponent(savedId)}`} className="text-xs font-semibold underline underline-offset-4">
+          <Link to={`/app/assets/${encodeURIComponent(savedAsset.id)}`} className="text-xs font-semibold underline underline-offset-4">
             Open invoice →
           </Link>
         </div>
@@ -211,3 +212,4 @@ function InboxSection({
     </section>
   );
 }
+

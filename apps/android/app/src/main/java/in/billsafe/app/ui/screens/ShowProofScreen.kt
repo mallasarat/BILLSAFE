@@ -3,6 +3,7 @@ package `in`.billsafe.app.ui.screens
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -124,7 +125,7 @@ fun ShowProofScreen(
     var currentPageIdx by remember(attachment?.localPath) { mutableIntStateOf(0) }
     var showShareProofDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(attachment?.localPath, attachment?.mimeType) {
+    LaunchedEffect(attachment?.localPath, attachment?.mimeType, attachment?.previewRotationDegrees) {
         billPages.forEach { if (!it.isRecycled) it.recycle() }
         billPages = emptyList()
         billLoadError = null
@@ -143,10 +144,15 @@ fun ShowProofScreen(
                     val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     BitmapFactory.decodeFile(file.absolutePath, opts)
                     val sample = BillOcrEngine.computeSampleSize(opts.outWidth, opts.outHeight, 2000)
-                    BitmapFactory.decodeFile(
+                    val original = BitmapFactory.decodeFile(
                         file.absolutePath,
                         BitmapFactory.Options().apply { inSampleSize = sample }
-                    )
+                    ) ?: return@runCatching null
+                    val degrees = attachment.previewRotationDegrees
+                    if (degrees == 0) return@runCatching original
+                    val rotation = Matrix().apply { postRotate(degrees.toFloat()) }
+                    Bitmap.createBitmap(original, 0, 0, original.width, original.height, rotation, true)
+                        .also { if (it != original) original.recycle() }
                 }.getOrNull()
                 if (bmp != null) {
                     billPages = listOf(bmp)

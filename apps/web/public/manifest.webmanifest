@@ -1,13 +1,13 @@
 {
-  "name": "BillSafe — Consumer Protection & Ownership OS",
+  "name": "BillSafe - Every bill, one safe place",
   "short_name": "BillSafe",
-  "description": "Protect What You Buy. Win Every Claim. Track warranties, household asset lifespans, and generate consumer complaint PDFs for India.",
+  "description": "Save receipts, track confirmed warranty dates, and prepare evidence for consumer claims in India.",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#FFFBEA",
-  "theme_color": "#EEF7DA",
+  "background_color": "#F3F1EB",
+  "theme_color": "#F3F1EB",
   "icons": [
     {
       "src": "/favicon.svg",

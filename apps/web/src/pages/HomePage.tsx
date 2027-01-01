@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, Plus } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, Plus, Search, FolderOpen, ShieldCheck, Scale, Bell } from 'lucide-react';
+import { AnimatedNumber } from '../components/ui/AnimatedNumber';
 import {
   assessClaimReadiness,
   diffDays,
@@ -30,13 +31,15 @@ export function HomePage() {
   } = useBillSafe();
   const totalPending = pendingOutboxCount + pendingAttachmentCount;
   const { showToast } = useToast();
+  const navigate = useNavigate();
+  const [vaultQuery, setVaultQuery] = useState('');
   const [showAllDeadlines, setShowAllDeadlines] = useState(false);
 
   const today = getTodayIso(new Date(), profile?.timezone);
 
   const coveredCount = assets.filter((a) => {
     const status = getWarrantySummary(a.purchase_date, a.warranty_expires_on, today).status;
-    return status === 'covered' || status === 'expiring_soon';
+    return status === 'covered';
   }).length;
   const expiringSoonCount = assets.filter(
     (a) => getWarrantySummary(a.purchase_date, a.warranty_expires_on, today).status === 'expiring_soon'
@@ -114,7 +117,7 @@ export function HomePage() {
   return (
     <div className="bs-dashboard space-y-8 overflow-x-clip">
       {/* Page Header */}
-      <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-ink pb-5">
+      <section className="bs-page-heading flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-ink pb-5">
         <div>
           <p className="bs-eyebrow tabular-nums">
             {formatDisplayDate(today)} · Household Overview
@@ -133,10 +136,20 @@ export function HomePage() {
         </div>
       </section>
 
+      {assets.length > 0 && <form role="search" className="dashboard-search" onSubmit={(e) => {
+        e.preventDefault();
+        navigate(vaultQuery.trim() ? `/app/vault?q=${encodeURIComponent(vaultQuery.trim())}` : '/app/vault');
+      }}>
+        <Search size={20} aria-hidden="true"/>
+        <label className="sr-only" htmlFor="dashboard-vault-search">Search your bill vault</label>
+        <input id="dashboard-vault-search" type="search" value={vaultQuery} onChange={e => setVaultQuery(e.target.value)} placeholder="Find a purchase, invoice or seller"/>
+        <button className="bs-btn-primary" type="submit">Search <ArrowRight size={16}/></button>
+      </form>}
+
       {/* High-impact Dark Charcoal Attention Banner + Inline 3-Metric Row (Moodboard Dashboard) */}
       {assets.length > 0 && (
         <section className="grid gap-5 lg:grid-cols-12 lg:items-stretch">
-          <div className="lg:col-span-7 relative overflow-hidden rounded-[6px] border border-dark bg-dark p-6 sm:p-7 text-ink-on-dark flex flex-col justify-between">
+          <div className="bs-dashboard-attention lg:col-span-7 relative overflow-hidden rounded-[18px] border border-dark bg-dark p-6 sm:p-7 text-ink-on-dark flex flex-col justify-between">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -right-6 -bottom-6 h-28 w-28 rotate-12 rounded-[6px] bg-vermilion/20"
@@ -149,7 +162,7 @@ export function HomePage() {
                   }`}
                   aria-hidden="true"
                 />
-                Attention needed
+                {overdueCount > 0 || expiringSoonCount > 0 ? 'Attention needed' : 'Your household'}
               </div>
               <h2 className="mt-3 font-display text-2xl sm:text-[26px] font-bold tracking-[-0.025em] leading-tight text-ink-on-dark">
                 {attentionTitle}
@@ -176,34 +189,34 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="lg:col-span-5 grid grid-cols-2 gap-px bg-line border border-line rounded-[6px] overflow-hidden">
+          <div className="bs-dashboard-metrics lg:col-span-5 grid grid-cols-2 gap-px bg-line border border-line rounded-[18px] overflow-hidden">
             <Link
               to="/app/vault"
               className="bg-surface px-4 py-4 flex flex-col justify-between gap-1 hover:bg-surface-subtle transition-colors"
             >
-              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
+              <span className="dashboard-metric-title"><FolderOpen size={16}/> 
                 Total purchases
               </span>
               <span className="font-display text-2xl font-bold text-ink tabular-nums">
-                {assets.length}
+                <AnimatedNumber value={assets.length}/>
               </span>
             </Link>
             <Link
               to="/app/vault?filter=covered"
               className="bg-surface px-4 py-4 flex flex-col justify-between gap-1 hover:bg-surface-subtle transition-colors"
             >
-              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
-                Active warranties
+              <span className="dashboard-metric-title"><ShieldCheck size={16}/>
+                Covered warranties
               </span>
               <span className="font-display text-2xl font-bold text-ink tabular-nums">
-                {coveredCount}
+                <AnimatedNumber value={coveredCount}/>
               </span>
             </Link>
             <Link
               to="/app/vault?filter=expiring"
               className="bg-surface px-4 py-4 flex flex-col justify-between gap-1 hover:bg-surface-subtle transition-colors"
             >
-              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
+              <span className="dashboard-metric-title"><Bell size={16}/>
                 Expiring soon
               </span>
               <span
@@ -211,14 +224,14 @@ export function HomePage() {
                   expiringSoonCount > 0 ? 'text-status-warn-text' : 'text-ink'
                 }`}
               >
-                {expiringSoonCount}
+                <AnimatedNumber value={expiringSoonCount}/>
               </span>
             </Link>
             <Link
               to={openClaimsCount > 0 ? '/app/claims' : '/app/vault?filter=expired'}
               className="bg-surface px-4 py-4 flex flex-col justify-between gap-1 hover:bg-surface-subtle transition-colors"
             >
-              <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-muted">
+              <span className="dashboard-metric-title"><Scale size={16}/>
                 {openClaimsCount > 0 ? 'Open claims' : 'Expired'}
               </span>
               <span
@@ -228,7 +241,7 @@ export function HomePage() {
                     : 'text-ink'
                 }`}
               >
-                {openClaimsCount > 0 ? openClaimsCount : expiredCount}
+                <AnimatedNumber value={openClaimsCount > 0 ? openClaimsCount : expiredCount}/>
               </span>
             </Link>
           </div>
@@ -415,7 +428,7 @@ export function HomePage() {
                         </p>
                       </div>
                       <span className="font-display text-[14.5px] font-semibold text-ink tabular-nums shrink-0">
-                        {formatInrFromPaise(a.amount_paise)}
+                        {a.amount_paise > 0 ? formatInrFromPaise(a.amount_paise) : 'Not recorded'}
                       </span>
                     </Link>
                   </li>

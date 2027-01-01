@@ -41,11 +41,18 @@ export function VaultPage() {
     }
     setSearchParams(params, { replace: true });
   };
-  const [query, setQuery] = useState('');
+  const query = searchParams.get('q') ?? '';
+  const setQuery = (next: string) => {
+    const params = new URLSearchParams(searchParams);
+    if (next) params.set('q', next);
+    else params.delete('q');
+    setSearchParams(params, { replace: true });
+  };
   const [sortBy, setSortBy] = useState<SortKey>('date_desc');
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [brandFilter, setBrandFilter] = useState<string>('all');
+  const hasFilters = Boolean(query || filter !== 'all' || categoryFilter !== 'all' || brandFilter !== 'all');
   const today = getTodayIso(new Date(), profile?.timezone);
 
   const availableCategories = useMemo(
@@ -146,7 +153,7 @@ export function VaultPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-ink pb-5">
+      <div className="bs-page-heading flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-ink pb-5">
         <div>
           <p className="bs-eyebrow tabular-nums">{assets.length} archived</p>
           <h1 className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
@@ -168,6 +175,7 @@ export function VaultPage() {
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-subtle" />
             <input
               type="search"
+              aria-label="Search bills"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search LG AC, MacBook, invoice #, serial…"
@@ -203,7 +211,7 @@ export function VaultPage() {
               type="button"
               onClick={() => setViewMode('list')}
               aria-pressed={viewMode === 'list'}
-              className={`px-2.5 py-1.5 rounded-[2px] ${viewMode === 'list' ? 'bg-ink text-white' : 'text-ink-muted hover:text-ink'}`}
+              className={`px-2.5 py-1.5 rounded-[2px] ${viewMode === 'list' ? 'bg-ink text-canvas' : 'text-ink-muted hover:text-ink'}`}
               aria-label="List view"
             >
               <List className="h-4 w-4" />
@@ -212,7 +220,7 @@ export function VaultPage() {
               type="button"
               onClick={() => setViewMode('grid')}
               aria-pressed={viewMode === 'grid'}
-              className={`px-2.5 py-1.5 rounded-[2px] ${viewMode === 'grid' ? 'bg-ink text-white' : 'text-ink-muted hover:text-ink'}`}
+              className={`px-2.5 py-1.5 rounded-[2px] ${viewMode === 'grid' ? 'bg-ink text-canvas' : 'text-ink-muted hover:text-ink'}`}
               aria-label="Grid view"
             >
               <LayoutGrid className="h-4 w-4" />
@@ -264,23 +272,25 @@ export function VaultPage() {
           />
         </div>
       </div>
+      <p className="text-sm text-ink-muted" aria-live="polite">{filtered.length} of {assets.length} purchases</p>
 
       {filtered.length === 0 ? (
         <div className="rounded-[6px] border border-dashed border-line-strong bg-surface p-10 text-center">
           <PackageOpen className="mx-auto h-7 w-7 text-ink-muted" strokeWidth={1.5} />
           <p className="mt-3 font-display text-base font-semibold text-ink">No matching bills</p>
           <p className="mt-1 text-xs text-ink-muted">
-            {query || filter !== 'all'
+            {hasFilters
               ? 'Try clearing your search or switching filters.'
               : 'Upload your first invoice to start tracking warranties.'}
           </p>
           <div className="mt-5 flex justify-center gap-2">
-            {(query || filter !== 'all') && (
+            {hasFilters && (
               <button
                 type="button"
                 onClick={() => {
-                  setQuery('');
-                  setFilter('all');
+                  setSearchParams({}, { replace: true });
+                  setCategoryFilter('all');
+                  setBrandFilter('all');
                 }}
                 className="bs-btn-secondary !text-xs !py-2"
               >
@@ -317,10 +327,10 @@ export function VaultPage() {
                   <div className="space-y-2 border-t border-line pt-3">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="font-display text-base font-bold text-ink tabular-nums">
-                        {formatInrFromPaise(asset.amount_paise)}
+                        {asset.amount_paise > 0 ? formatInrFromPaise(asset.amount_paise) : 'Amount unknown'}
                       </span>
                       <span className="font-mono text-[11px] text-ink-muted">
-                        {hasAttachment ? 'File saved' : 'No file'}
+                        {hasAttachment ? 'File linked' : 'No file'}
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -334,7 +344,7 @@ export function VaultPage() {
               ))}
             </div>
           ) : (
-            <div className="hidden md:block rounded-[6px] border border-line bg-surface overflow-x-auto">
+            <div className="hidden md:block rounded-[16px] border border-line bg-surface overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-ink bg-surface-subtle">
@@ -376,7 +386,7 @@ export function VaultPage() {
                       {ASSET_BENCHMARKS[asset.category]?.label ?? asset.category}
                     </td>
                     <td className="py-4 px-3 text-right font-display text-[14px] font-semibold text-ink tabular-nums whitespace-nowrap align-middle">
-                      {formatInrFromPaise(asset.amount_paise)}
+                      {asset.amount_paise > 0 ? formatInrFromPaise(asset.amount_paise) : 'Not recorded'}
                     </td>
                     <td className="py-4 px-3 font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap align-middle">
                       {asset.warranty_expires_on ? formatDisplayDate(asset.warranty_expires_on) : 'Not set'}
@@ -418,7 +428,7 @@ export function VaultPage() {
                     </div>
                   </div>
                   <span className="font-display text-sm font-semibold text-ink tabular-nums shrink-0">
-                    {formatInrFromPaise(asset.amount_paise)}
+                    {asset.amount_paise > 0 ? formatInrFromPaise(asset.amount_paise) : 'Not recorded'}
                   </span>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pl-12">

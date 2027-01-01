@@ -7,6 +7,7 @@ import { getLocalBlob, putLocalBlob } from './localBlobStore';
 import { downloadBillBytesFromSupabase } from './supabase';
 import { dataUrlToBytes } from './zipExport';
 import type { AttachmentRecord } from './types';
+import { computeSha256Hex } from './fileDigest';
 
 export interface RetrievedDocument {
   bytes: Uint8Array;
@@ -21,11 +22,16 @@ export async function retrieveAttachmentDocument(params: {
   supabaseUser: SupabaseUser | null;
 }): Promise<RetrievedDocument | null> {
   const { attachment, ownerUid, supabaseUser } = params;
+  const matchesDigest = async (bytes: Uint8Array) => {
+    if (!attachment.digest_sha256) return true;
+    const actual = await computeSha256Hex(bytes);
+    return actual !== null && actual === attachment.digest_sha256.toLowerCase();
+  };
 
   // 1. Inline data URL (local demo or legacy record)
   if (attachment.data_url) {
     const decoded = dataUrlToBytes(attachment.data_url);
-    if (decoded && decoded.bytes.byteLength > 0) {
+    if (decoded && decoded.bytes.byteLength > 0 && await matchesDigest(decoded.bytes)) {
       return {
         bytes: decoded.bytes,
         mimeType: decoded.mimeType || attachment.mime_type,
@@ -38,7 +44,7 @@ export async function retrieveAttachmentDocument(params: {
   // 2. Owner-scoped IndexedDB (works offline in signed-in mode)
   if (ownerUid) {
     const local = await getLocalBlob(ownerUid, attachment.id);
-    if (local && local.bytes.byteLength > 0) {
+    if (local && local.bytes.byteLength > 0 && await matchesDigest(local.bytes)) {
       return {
         bytes: local.bytes,
         mimeType: local.mimeType || attachment.mime_type,
@@ -51,7 +57,7 @@ export async function retrieveAttachmentDocument(params: {
   // 3. Private Supabase Storage (cache into IndexedDB for future offline access)
   if (supabaseUser && attachment.storage_path) {
     const remote = await downloadBillBytesFromSupabase(supabaseUser, attachment.storage_path);
-    if (remote && remote.bytes.byteLength > 0) {
+    if (remote && remote.bytes.byteLength > 0 && await matchesDigest(remote.bytes)) {
       if (ownerUid) {
         void putLocalBlob({
           ownerUid,

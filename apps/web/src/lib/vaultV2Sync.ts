@@ -7,6 +7,7 @@ import {
   createTombstone,
   filterActiveRecords,
   mergeRecordSets,
+  normalizeAttachmentDigest,
   resolveRecordConflict,
   type SyncMetadata,
   type VaultAssetDoc,
@@ -263,6 +264,8 @@ function attachmentToRow(att: VaultAttachmentDoc, uid: string): Record<string, u
     mime_type: att.mimeType,
     size_bytes: att.sizeBytes,
     storage_path: att.storagePath,
+    digest_sha256: att.digestSha256 ?? null,
+    is_original: att.isOriginal ?? null,
     kind: att.kind,
     created_at_iso: att.createdAtIso,
   };
@@ -281,6 +284,8 @@ function rowToAttachment(row: Record<string, unknown>, uid: string): VaultAttach
     mimeType: String(row.mime_type ?? 'application/octet-stream'),
     sizeBytes: Number(row.size_bytes ?? 0),
     storagePath: (row.storage_path as string | null) ?? null,
+    digestSha256: normalizeAttachmentDigest(row.digest_sha256),
+    isOriginal: typeof row.is_original === 'boolean' ? row.is_original : undefined,
     kind: (row.kind as VaultAttachmentDoc['kind']) || 'invoice',
     createdAtIso: String(row.created_at_iso ?? ''),
   };
@@ -841,6 +846,8 @@ export function v2ToWebView(snapshot: VaultV2Snapshot): {
       mime_type: att.mimeType,
       size_bytes: att.sizeBytes,
       storage_path: att.storagePath ?? undefined,
+      digest_sha256: att.digestSha256,
+      is_original: att.isOriginal,
       kind: att.kind,
       created_at: att.createdAtIso,
     })),
@@ -942,6 +949,8 @@ export function applyWebViewToV2(
         mimeType: att.mime_type,
         sizeBytes: att.size_bytes,
         storagePath: att.storage_path ?? null,
+        digestSha256: normalizeAttachmentDigest(att.digest_sha256) ?? ex?.digestSha256,
+        isOriginal: att.is_original ?? ex?.isOriginal,
         kind: att.kind,
         createdAtIso: att.created_at,
       };

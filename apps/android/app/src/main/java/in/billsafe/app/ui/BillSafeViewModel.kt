@@ -555,6 +555,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                             fileName = att.fileName,
                             mimeType = att.mimeType,
                             file = file,
+                            expectedDigest = att.digestSha256,
                             onRefreshed = cloudStore::saveSession
                         )
                         up.onSuccess { path ->
@@ -591,6 +592,7 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
                         val dl = SupabaseClient.downloadAttachment(
                             storagePath = att.storagePath!!,
                             targetFile = targetFile,
+                            expectedDigest = att.digestSha256,
                             onRefreshed = cloudStore::saveSession
                         )
                         dl.onSuccess { savedFile ->
