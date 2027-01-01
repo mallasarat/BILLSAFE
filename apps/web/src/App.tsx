@@ -122,12 +122,13 @@ function LazyFallback() {
 }
 
 function AppShell() {
+  const location = useLocation();
   const { loading } = useBillSafe();
 
   return (
     <>
       <TopProgressBar active={loading} />
-      <SplashScreen ready={!loading} />
+      {loading && location.pathname !== '/' && <SplashScreen ready={false} />}
       <Suspense fallback={<LazyFallback />}>
         <Routes>
           {/* Public SEO & micro-tool routes (no login required) */}
