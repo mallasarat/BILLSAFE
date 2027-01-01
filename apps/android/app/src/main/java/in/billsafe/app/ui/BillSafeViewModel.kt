@@ -700,10 +700,15 @@ class BillSafeViewModel(application: Application) : AndroidViewModel(application
 
     fun generateAndShareComplaintPdf(input: ComplaintLetterInput, activityContext: Context) {
         viewModelScope.launch {
-            val file = withContext(Dispatchers.IO) {
-                ComplaintPdfGenerator.generate(getApplication(), input)
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    ComplaintPdfGenerator.generate(getApplication(), input)
+                }
+            }.onSuccess { file ->
+                shareFile(activityContext, file, "application/pdf", "Share Service Request PDF")
+            }.onFailure { err ->
+                showMessage(err.message ?: "Could not generate complaint PDF.")
             }
-            shareFile(activityContext, file, "application/pdf", "Share Service Request PDF")
         }
     }
 

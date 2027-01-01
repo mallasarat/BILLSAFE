@@ -1,5 +1,5 @@
 import type { VaultJsonBackup } from '../vaultBackup';
-import type { BundledAttachmentFile, VaultZipExportResult } from '../zipExport';
+import type { BundledAttachmentFile, ClaimEvidenceZipResult, VaultZipExportResult } from '../zipExport';
 import type {
   AssetRecord,
   AttachmentRecord,
@@ -107,6 +107,7 @@ export interface BillSafeContextValue {
   ) => Promise<void>;
   rotateInboundToken: () => Promise<{ serverEnforced: boolean }>;
   exportVaultZip: () => Promise<VaultZipExportResult>;
+  exportClaimEvidenceZip: (claimId: string) => Promise<ClaimEvidenceZipResult>;
   restoreBackup: (
     backup: VaultJsonBackup,
     bundledFiles?: readonly BundledAttachmentFile[],

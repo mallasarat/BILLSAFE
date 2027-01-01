@@ -616,7 +616,7 @@ fun AssetDetailScreen(
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Text("Something broke?", style = MaterialTheme.typography.labelLarge, color = BillSafeColors.Ink)
+                            Text("Get claim help", style = MaterialTheme.typography.labelLarge, color = BillSafeColors.Ink)
                         }
                         TextButton(
                             onClick = { showReturnDialog = true },

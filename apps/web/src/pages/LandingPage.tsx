@@ -155,10 +155,10 @@ function ReceiptVisual() {
             </div>
           </dl>
 
-          {/* Circular Vermilion Seal — sits clear above the barcode */}
+          {/* Circular Vermilion Seal — sits clear above the receipt header without covering amounts */}
           <div
             aria-hidden="true"
-            className="absolute -right-6 bottom-[102px] flex h-16 w-16 -rotate-12 flex-col items-center justify-center rounded-full border-2 border-vermilion bg-surface-pure text-vermilion-text"
+            className="absolute -right-5 -top-6 flex h-16 w-16 rotate-12 flex-col items-center justify-center rounded-full border-2 border-vermilion bg-surface-pure text-vermilion-text"
           >
             <span className="font-mono text-[8px] font-bold uppercase tracking-[0.12em]">
               Alert

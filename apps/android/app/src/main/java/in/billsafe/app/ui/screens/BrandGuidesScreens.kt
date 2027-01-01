@@ -253,7 +253,7 @@ fun BrandGuideDetailScreen(
 
             item {
                 Text(
-                    "Last checked ${guide.lastVerified}. Double-check contact details on the brand's official site if needed.",
+                    "Last recorded ${guide.lastVerified}. Re-check contact details on the brand's official site before sending.",
                     style = MaterialTheme.typography.labelSmall,
                     color = BillSafeColors.InkMuted
                 )

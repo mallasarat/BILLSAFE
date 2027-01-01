@@ -281,8 +281,15 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = when {
-                                    cloudConfig.isSyncing -> "Syncing…"
-                                    cloudConfig.isSignedIn -> "Cloud backup connected"
+                                    cloudConfig.isSyncing -> "Backing up…"
+                                    cloudConfig.isSignedIn && cloudConfig.pendingRemoteDeleteCount > 0 ->
+                                        "${cloudConfig.pendingRemoteDeleteCount} cloud update(s) pending"
+                                    cloudConfig.isSignedIn && !cloudConfig.syncStatusMessage.isNullOrBlank() &&
+                                        cloudConfig.syncStatusMessage.contains("fail", ignoreCase = true) ->
+                                        cloudConfig.syncStatusMessage
+                                    cloudConfig.isSignedIn && !cloudConfig.lastSyncIso.isNullOrBlank() ->
+                                        "Last backed up: ${cloudConfig.lastSyncIso.take(16).replace('T', ' ')}"
+                                    cloudConfig.isSignedIn -> "Cloud backup connected (not yet synced)"
                                     else -> "Your bills stay private on this device"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
@@ -290,15 +297,39 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    val syncFailed = cloudConfig.isSignedIn &&
+                        !cloudConfig.syncStatusMessage.isNullOrBlank() &&
+                        cloudConfig.syncStatusMessage.contains("fail", ignoreCase = true)
+                    val syncPending = cloudConfig.isSignedIn && cloudConfig.pendingRemoteDeleteCount > 0
+                    val syncConfirmed = cloudConfig.isSignedIn && !cloudConfig.isSyncing &&
+                        !syncFailed && !syncPending && !cloudConfig.lastSyncIso.isNullOrBlank()
                     PillBadge(
                         text = when {
                             cloudConfig.isSyncing -> "Syncing"
-                            cloudConfig.isSignedIn -> "Synced"
+                            syncFailed -> "Failed"
+                            syncPending -> "Pending"
+                            syncConfirmed -> "Backed up"
+                            cloudConfig.isSignedIn -> "Connected"
                             else -> "Offline"
                         },
-                        background = if (cloudConfig.isSignedIn) BillSafeColors.EmeraldSoft else BillSafeColors.UnknownSoft,
-                        border = if (cloudConfig.isSignedIn) BillSafeColors.EmeraldBorder else BillSafeColors.UnknownBorder,
-                        contentColor = if (cloudConfig.isSignedIn) BillSafeColors.Emerald else BillSafeColors.UnknownText
+                        background = when {
+                            syncFailed -> BillSafeColors.SignalRedSoft
+                            syncPending -> BillSafeColors.WarningSoft
+                            syncConfirmed -> BillSafeColors.EmeraldSoft
+                            else -> BillSafeColors.UnknownSoft
+                        },
+                        border = when {
+                            syncFailed -> BillSafeColors.SignalRedBorder
+                            syncPending -> BillSafeColors.WarningBorder
+                            syncConfirmed -> BillSafeColors.EmeraldBorder
+                            else -> BillSafeColors.UnknownBorder
+                        },
+                        contentColor = when {
+                            syncFailed -> BillSafeColors.SignalRed
+                            syncPending -> BillSafeColors.WarningText
+                            syncConfirmed -> BillSafeColors.Emerald
+                            else -> BillSafeColors.UnknownText
+                        }
                     )
                 }
                 if (cloudConfig.isSignedIn) {
@@ -520,7 +551,7 @@ fun SettingsScreen(
             SectionCard(contentPadding = 20.dp) {
                 Text("Tools and guides", style = MaterialTheme.typography.titleLarge, color = BillSafeColors.Ink)
                 Spacer(Modifier.height(8.dp))
-                SettingsLinkRow("Something broke?", "Warranty check and complaint draft", Icons.Rounded.Description, onOpenSomethingBroke)
+                SettingsLinkRow("Get claim help", "Warranty check and complaint draft", Icons.Rounded.Description, onOpenSomethingBroke)
                 HorizontalDivider(color = BillSafeColors.LineSoft)
                 SettingsLinkRow("Brand contacts (16)", "Support phones and emails", Icons.AutoMirrored.Rounded.MenuBook, onOpenGuides)
                 HorizontalDivider(color = BillSafeColors.LineSoft)

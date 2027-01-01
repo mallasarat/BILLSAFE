@@ -139,7 +139,7 @@ fun ClaimsScreen(
                         contentColor = Color.White,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Something broke?", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                        Text("Get claim help", style = MaterialTheme.typography.labelLarge, color = Color.White)
                     }
                 }
             }

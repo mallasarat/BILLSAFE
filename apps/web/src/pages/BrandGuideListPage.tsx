@@ -20,7 +20,7 @@ export function BrandGuideListPage() {
     <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14 sm:px-6 space-y-6">
       <div>
         <div className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-tint-mint px-3 py-1 text-xs font-bold text-brand-800">
-          <ShieldCheck className="h-3.5 w-3.5 text-brand-600" /> {BRAND_GUIDES.length} Verified Indian Brands
+          <ShieldCheck className="h-3.5 w-3.5 text-brand-600" /> {BRAND_GUIDES.length} Indian Brand Guides
         </div>
         <h1 className="mt-3 font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-ink">
           Brand Warranty &amp; Escalation Guides
@@ -60,7 +60,7 @@ export function BrandGuideListPage() {
               </p>
               <div className="mt-4 pt-3 border-t border-line/80 flex items-center justify-between text-[11px] font-semibold">
                 <span className="text-ink">Escalation ladder</span>
-                <span className="text-ink-subtle tabular-nums">Verified {b.lastVerified}</span>
+                <span className="text-ink-subtle tabular-nums">Recorded {b.lastVerified}</span>
               </div>
             </Link>
           </StaggerItem>

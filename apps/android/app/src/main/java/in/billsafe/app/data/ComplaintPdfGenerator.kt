@@ -75,6 +75,9 @@ object ComplaintPdfGenerator {
     }
 
     fun generate(context: Context, input: ComplaintLetterInput): File {
+        require(input.defectSummary.isNotBlank()) {
+            "Describe the issue in your own words before exporting a complaint PDF."
+        }
         val exportsDir = File(context.cacheDir, "exports").apply { mkdirs() }
         val safeBrand = (input.brand ?: "Service").replace(Regex("[^a-zA-Z0-9_-]"), "_").take(24)
         val stamp = System.currentTimeMillis() % 100_000L
@@ -179,11 +182,13 @@ object ComplaintPdfGenerator {
         )
         y += 10f
 
-        val amountStr = MoneyFormat.formatInrPlainFromPaise(input.amountPaise)
+        val hasAmount = input.amountPaise > 0L
+        val amountStr = if (hasAmount) MoneyFormat.formatInrPlainFromPaise(input.amountPaise) else "Not provided"
+        val purchaseDateDisplay = if (!input.purchaseDate.isNullOrBlank()) DateUtilsIst.formatDisplayDate(input.purchaseDate) else "Not provided"
 
         val rows = listOf(
             "Product / Asset" to "${input.productName}${input.brand?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""}",
-            "Purchase Date" to DateUtilsIst.formatDisplayDate(input.purchaseDate),
+            "Purchase Date" to purchaseDateDisplay,
             "Amount Paid" to amountStr,
             "Invoice Number" to (input.invoiceNumber?.ifBlank { null } ?: "Not specified"),
             "Seller GSTIN" to (input.gstin?.ifBlank { null } ?: "Not provided"),
@@ -213,10 +218,11 @@ object ComplaintPdfGenerator {
 
         drawTextBlock("Dear Sir / Madam,", regularPaint, 10.5f, inkColor)
         y += 4f
+        val purchasedClause = if (!input.purchaseDate.isNullOrBlank()) " on $purchaseDateDisplay" else ""
+        val paidClause = if (hasAmount) " for $amountStr" else ""
         drawTextBlock(
-            "I, ${input.consumerName.ifBlank { "the undersigned customer" }}, purchased the above-mentioned product on " +
-                "${DateUtilsIst.formatDisplayDate(input.purchaseDate)} for $amountStr. " +
-                "I am reaching out to request warranty support for an issue experienced with this product.",
+            "I, ${input.consumerName.ifBlank { "the undersigned customer" }}, purchased the above-mentioned product$purchasedClause$paidClause. " +
+                "I am reaching out to request warranty support for the issue described below.",
             regularPaint,
             10.2f,
             inkColor
@@ -224,12 +230,7 @@ object ComplaintPdfGenerator {
         y += 8f
 
         drawTextBlock("SUMMARY OF ISSUE:", boldPaint, 10f, emeraldColor)
-        drawTextBlock(
-            input.defectSummary.ifBlank { "The product developed a functional issue within the warranty/service period." },
-            regularPaint,
-            10.2f,
-            inkColor
-        )
+        drawTextBlock(input.defectSummary.trim(), regularPaint, 10.2f, inkColor)
         y += 8f
 
         drawTextBlock("REQUESTED RESOLUTION:", boldPaint, 10f, emeraldColor)

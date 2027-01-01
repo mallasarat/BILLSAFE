@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Download, Scale } from 'lucide-react';
+import { Archive, CalendarPlus, Download, Scale } from 'lucide-react';
 import {
   ComplaintPdfError,
   ESCALATION_LADDER,
@@ -9,6 +9,7 @@ import {
   formatDisplayDate,
   formatInrFromPaise,
   generateComplaintPdfBytes,
+  normalizeDateInput,
 } from '@billsafe/core';
 import { useBillSafe } from '../lib/store';
 import { downloadBlob } from '../components/Badges';
@@ -31,9 +32,67 @@ const STAGE_ITEMS: ReadonlyArray<{ value: ClaimStage; label: string }> = [
 ];
 
 export function ClaimsPage() {
-  const { claims, assets, profile, updateClaimStage } = useBillSafe();
+  const { claims, assets, profile, updateClaimStage, addLifecycle, exportClaimEvidenceZip } =
+    useBillSafe();
   const { showToast } = useToast();
   const [pdfStatusById, setPdfStatusById] = useState<Record<string, MorphStatus>>({});
+  const [zipLoadingId, setZipLoadingId] = useState<string | null>(null);
+  const [followUpDateById, setFollowUpDateById] = useState<Record<string, string>>({});
+
+  const handleDownloadEvidenceZip = async (claimId: string) => {
+    const claim = claims.find((c) => c.id === claimId);
+    const asset = assets.find((a) => a.id === claim?.asset_id);
+    if (!claim || !asset) return;
+    setZipLoadingId(claimId);
+    try {
+      const res = await exportClaimEvidenceZip(claimId);
+      downloadBlob(
+        res.blob,
+        `BillSafe_Evidence_${(asset.brand ?? asset.name).replace(/\s+/g, '_').slice(0, 24)}.zip`
+      );
+      if (res.missingFiles.length > 0 || res.failedFiles.length > 0) {
+        showToast({
+          message: `Evidence pack downloaded (${res.bundledFiles} file(s); ${res.missingFiles.length + res.failedFiles.length} unavailable).`,
+          tone: 'info',
+        });
+      } else {
+        showToast(`Evidence pack downloaded (${res.bundledFiles} file(s))`);
+      }
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'Could not build evidence ZIP.',
+        tone: 'error',
+      });
+    } finally {
+      setZipLoadingId(null);
+    }
+  };
+
+  const handleScheduleFollowUp = async (claimId: string, assetId: string, assetName: string) => {
+    const rawDate = followUpDateById[claimId] ?? '';
+    const due = normalizeDateInput(rawDate);
+    if (!due) {
+      showToast({ message: 'Pick a valid follow-up date first.', tone: 'error' });
+      return;
+    }
+    try {
+      await addLifecycle({
+        asset_id: assetId,
+        kind: 'maintenance',
+        title: `Follow up on claim — ${assetName}`,
+        due_date: due,
+        repeat_interval_days: null,
+        remind_days: [3, 1, 0],
+      });
+      setFollowUpDateById((prev) => ({ ...prev, [claimId]: '' }));
+      showToast(`Follow-up reminder added for ${formatDisplayDate(due)}`);
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'Could not add follow-up reminder.',
+        tone: 'error',
+      });
+    }
+  };
 
   const handleDownloadPdf = async (claimId: string) => {
     const claim = claims.find((c) => c.id === claimId);
@@ -135,15 +194,26 @@ export function ClaimsPage() {
                         {jurisdiction.filingFeeLabel}
                       </p>
                     </div>
-                    <MorphButton
-                      status={pdfStatus}
-                      idleLabel="Notice PDF"
-                      loadingLabel="Building…"
-                      successLabel="Ready"
-                      idleIcon={<Download className="h-3.5 w-3.5" />}
-                      onClick={() => handleDownloadPdf(claim.id)}
-                      className="bs-btn-primary !text-xs !py-2 !px-3.5 shrink-0"
-                    />
+                    <div className="flex flex-wrap gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={zipLoadingId === claim.id}
+                        onClick={() => void handleDownloadEvidenceZip(claim.id)}
+                        className="bs-btn-secondary !text-xs !py-2 !px-3"
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                        {zipLoadingId === claim.id ? 'Packing…' : 'Evidence ZIP'}
+                      </button>
+                      <MorphButton
+                        status={pdfStatus}
+                        idleLabel="Notice PDF"
+                        loadingLabel="Building…"
+                        successLabel="Ready"
+                        idleIcon={<Download className="h-3.5 w-3.5" />}
+                        onClick={() => handleDownloadPdf(claim.id)}
+                        className="bs-btn-primary !text-xs !py-2 !px-3.5 shrink-0"
+                      />
+                    </div>
                   </div>
 
                   <p className="text-sm text-ink leading-relaxed">{claim.defect_summary}</p>
@@ -167,6 +237,34 @@ export function ClaimsPage() {
                           });
                       }}
                     />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+                    <label className="sr-only" htmlFor={`followup-${claim.id}`}>
+                      Follow-up date
+                    </label>
+                    <input
+                      id={`followup-${claim.id}`}
+                      type="date"
+                      value={followUpDateById[claim.id] ?? ''}
+                      onChange={(e) =>
+                        setFollowUpDateById((prev) => ({ ...prev, [claim.id]: e.target.value }))
+                      }
+                      className="bs-input !py-1.5 !text-xs max-w-[170px] tabular-nums"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleScheduleFollowUp(
+                          claim.id,
+                          claim.asset_id,
+                          asset?.name ?? 'Claim'
+                        )
+                      }
+                      className="bs-btn-secondary !min-h-[36px] !py-1.5 !px-3 !text-xs"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" /> Set follow-up
+                    </button>
                   </div>
 
                   {claim.timeline_json.length > 0 && (

@@ -328,10 +328,11 @@ fun ComplaintToolScreen(
     var brand by remember { mutableStateOf("") }
     var invoiceNumber by remember { mutableStateOf("") }
     var gstin by remember { mutableStateOf("") }
-    var purchaseDate by remember { mutableStateOf(DateUtilsIst.todayIso()) }
+    var purchaseDate by remember { mutableStateOf("") }
     var amountRs by remember { mutableStateOf("") }
     var priorTicket by remember { mutableStateOf("") }
     var defectSummary by remember { mutableStateOf("") }
+    var formError by remember { mutableStateOf<String?>(null) }
     var remedy by remember { mutableStateOf(RequestedRemedy.REPAIR) }
     var selectedAssetId by remember { mutableStateOf<String?>(null) }
 
@@ -378,7 +379,7 @@ fun ComplaintToolScreen(
                                             recipientName = "${asset.brand ?: asset.sellerName ?: "Brand"} Support Team"
                                             invoiceNumber = asset.invoiceNumber.orEmpty()
                                             gstin = asset.gstin.orEmpty()
-                                            purchaseDate = asset.purchaseDate ?: DateUtilsIst.todayIso()
+                                            purchaseDate = asset.purchaseDate.orEmpty()
                                             amountRs = if (asset.amountPaise > 0L) (asset.amountPaise / 100L).toString() else ""
                                         }
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -448,28 +449,61 @@ fun ComplaintToolScreen(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(value = defectSummary, onValueChange = { defectSummary = it }, label = { Text("What went wrong?") }, minLines = 3, shape = fieldShape, colors = colors, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(
+                        value = defectSummary,
+                        onValueChange = {
+                            defectSummary = it
+                            formError = null
+                        },
+                        label = { Text("What went wrong? *") },
+                        minLines = 3,
+                        shape = fieldShape,
+                        colors = colors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (formError != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = formError!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = BillSafeColors.SignalRed
+                        )
+                    }
                 }
             }
 
             item {
                 Button(
                     onClick = {
+                        val normalizedPurchase = DateUtilsIst.normalizeDateInput(purchaseDate)
+                        if (productName.trim().isEmpty()) {
+                            formError = "Enter the product name before exporting."
+                            return@Button
+                        }
+                        if (purchaseDate.isNotBlank() && normalizedPurchase == null) {
+                            formError = "Enter a valid purchase date (DD-MM-YYYY or YYYY-MM-DD) or leave it blank."
+                            return@Button
+                        }
+                        if (defectSummary.trim().isEmpty()) {
+                            formError = "Describe what went wrong in your own words before exporting."
+                            return@Button
+                        }
+                        formError = null
                         onGeneratePdf(
                             ComplaintLetterInput(
-                                consumerName = consumerName.ifBlank { "Consumer" },
-                                consumerEmail = consumerEmail.ifBlank { null },
-                                consumerPhone = consumerPhone.ifBlank { null },
-                                recipientName = recipientName,
-                                recipientEmail = recipientEmail.ifBlank { null },
-                                productName = productName.ifBlank { "Purchased Product" },
-                                brand = brand.ifBlank { null },
-                                invoiceNumber = invoiceNumber.ifBlank { null },
-                                gstin = gstin.ifBlank { null },
-                                purchaseDate = DateUtilsIst.normalizeDateInput(purchaseDate),
+                                consumerName = consumerName.trim().ifBlank { "Consumer" },
+                                consumerEmail = consumerEmail.trim().ifBlank { null },
+                                consumerPhone = consumerPhone.trim().ifBlank { null },
+                                recipientName = recipientName.trim(),
+                                recipientEmail = recipientEmail.trim().ifBlank { null },
+                                productName = productName.trim(),
+                                brand = brand.trim().ifBlank { null },
+                                invoiceNumber = invoiceNumber.trim().ifBlank { null },
+                                gstin = gstin.trim().ifBlank { null },
+                                purchaseDate = normalizedPurchase,
                                 amountPaise = amountPaise,
-                                defectSummary = defectSummary,
-                                priorTicketId = priorTicket.ifBlank { null },
+                                defectSummary = defectSummary.trim(),
+                                priorTicketId = priorTicket.trim().ifBlank { null },
                                 requestedRemedy = remedy
                             )
                         )

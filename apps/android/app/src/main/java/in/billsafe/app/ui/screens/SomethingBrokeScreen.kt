@@ -99,7 +99,7 @@ fun SomethingBrokeScreen(
             ticketId.trim().takeIf { it.isNotEmpty() }?.let { appendLine("Prior ticket ID: $it") }
             appendLine()
             appendLine("Issue:")
-            appendLine(defectSummary.trim().ifEmpty { "Product stopped working properly during normal household use." })
+            appendLine(defectSummary.trim().ifEmpty { "[Describe the issue in your own words above before sending]" })
             appendLine()
             appendLine("Please share a written ticket ID and resolution timeline within 7 days.")
             appendLine()
@@ -108,7 +108,7 @@ fun SomethingBrokeScreen(
         }
     }
 
-    ToolScaffold(title = "Something broke", onBack = onBack) { padding ->
+    ToolScaffold(title = "Get claim help", onBack = onBack) { padding ->
         if (state.assets.isEmpty()) {
             Column(
                 modifier = Modifier

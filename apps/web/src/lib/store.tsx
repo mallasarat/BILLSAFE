@@ -29,11 +29,19 @@ import {
 } from './vaultV2Sync';
 import type { VaultJsonBackup } from './vaultBackup';
 import {
+  buildClaimEvidenceZipAsync,
   buildVaultExportZipAsync,
   bytesToDataUrl,
   type BundledAttachmentFile,
+  type ClaimEvidenceZipResult,
   type VaultZipExportResult,
 } from './zipExport';
+import {
+  deleteLocalBlob,
+  deleteOwnerLocalBlobs,
+  getLocalBlob,
+  putLocalBlob,
+} from './localBlobStore';
 import { dispatchDueWebNotifications } from './notifications';
 import type {
   AssetRecord,
@@ -340,6 +348,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         user: sbUser,
         password,
       });
+      await deleteOwnerLocalBlobs(sbUser.id);
       setSbUser(null);
       setSbVault(null);
       setSbV2Snapshot(null);
@@ -481,14 +490,32 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       let storagePath: string | undefined;
       const attId = `att-${crypto.randomUUID()}`;
       if (usingSupabase && sbUser && input.attachment) {
-        storagePath = await uploadBillToSupabase(sbUser, {
-          assetId: asset.id,
+        // Persist file bytes locally in IndexedDB BEFORE remote upload so offline failures never lose proof.
+        const rawBytes = new Uint8Array(await input.attachment.file.arrayBuffer());
+        await putLocalBlob({
+          ownerUid: sbUser.id,
           attachmentId: attId,
           fileName: input.attachment.file_name,
           mimeType: input.attachment.mime_type,
-          file: input.attachment.file,
-          sizeBytes: input.attachment.size_bytes,
+          bytes: rawBytes,
         });
+        try {
+          storagePath = await uploadBillToSupabase(sbUser, {
+            assetId: asset.id,
+            attachmentId: attId,
+            fileName: input.attachment.file_name,
+            mimeType: input.attachment.mime_type,
+            file: input.attachment.file,
+            sizeBytes: input.attachment.size_bytes,
+          });
+        } catch (err) {
+          if (!isOfflineError(err)) {
+            throw err;
+          }
+          // Offline: keep metadata + local IndexedDB blob so proof stays accessible on this device.
+          setSyncState('pending');
+          setLastSyncError('File saved on this device. Waiting for internet to back up.');
+        }
       }
 
       const newAtts: AttachmentRecord[] = input.attachment
@@ -586,6 +613,10 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           throw new Error(
             'Your cloud vault has not loaded safely yet. Please retry loading before deleting items.'
           );
+        }
+        const attIds = sbVault.attachments.filter((a) => a.asset_id === id).map((a) => a.id);
+        for (const attId of attIds) {
+          await deleteLocalBlob(sbUser.id, attId);
         }
         const paths = sbVault.attachments
           .filter(
@@ -721,12 +752,45 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       claims: activeVault.claims,
     };
     return buildVaultExportZipAsync(data, async (att) => {
-      if (usingSupabase && sbUser && att.storage_path) {
-        return downloadBillBytesFromSupabase(sbUser, att.storage_path);
+      if (usingSupabase && sbUser) {
+        if (att.storage_path) {
+          const remote = await downloadBillBytesFromSupabase(sbUser, att.storage_path);
+          if (remote) return remote;
+        }
+        const local = await getLocalBlob(sbUser.id, att.id);
+        if (local) return { bytes: local.bytes, mimeType: local.mimeType };
       }
       return null;
     });
   }, [activeVault, usingSupabase, sbUser]);
+
+  const exportClaimEvidenceZip = useCallback(
+    async (claimId: string): Promise<ClaimEvidenceZipResult> => {
+      const claim = activeVault.claims.find((c) => c.id === claimId);
+      const asset = activeVault.assets.find((a) => a.id === claim?.asset_id);
+      if (!claim || !asset) {
+        throw new Error('Claim or product record not found.');
+      }
+      const linked = activeVault.attachments.filter((a) => a.asset_id === asset.id);
+      return buildClaimEvidenceZipAsync({
+        claim,
+        asset,
+        attachments: linked,
+        resolveAttachmentBytes: async (att) => {
+          if (usingSupabase && sbUser) {
+            if (att.storage_path) {
+              const remote = await downloadBillBytesFromSupabase(sbUser, att.storage_path);
+              if (remote) return remote;
+            }
+            const local = await getLocalBlob(sbUser.id, att.id);
+            if (local) return { bytes: local.bytes, mimeType: local.mimeType };
+          }
+          return null;
+        },
+      });
+    },
+    [activeVault, usingSupabase, sbUser]
+  );
 
   const restoreBackup = useCallback(
     async (
@@ -917,6 +981,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       updateProfile,
       rotateInboundToken,
       exportVaultZip,
+      exportClaimEvidenceZip,
       restoreBackup,
       submitFeedback,
       resetAndDeleteDemo,
@@ -949,6 +1014,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       updateProfile,
       rotateInboundToken,
       exportVaultZip,
+      exportClaimEvidenceZip,
       restoreBackup,
       submitFeedback,
       resetAndDeleteDemo,

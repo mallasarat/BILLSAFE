@@ -110,7 +110,7 @@ export function HomePage() {
           : 'No overdue reminders or expiring warranties right now.';
 
   return (
-    <div className="bs-dashboard space-y-8">
+    <div className="bs-dashboard space-y-8 overflow-x-clip">
       {/* Page Header */}
       <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-ink pb-5">
         <div>
@@ -272,7 +272,7 @@ export function HomePage() {
       ) : (
         /* Side-by-side Upcoming Deadlines + Recently Filed on Desktop */
         <div className="grid gap-8 lg:grid-cols-12">
-          <section aria-labelledby="attention-heading" className="lg:col-span-7">
+          <section aria-labelledby="attention-heading" className="min-w-0 lg:col-span-7">
             <div className="flex items-baseline justify-between pb-2.5 border-b border-ink">
               <h2 id="attention-heading" className="bs-eyebrow">
                 Upcoming deadlines
@@ -314,7 +314,7 @@ export function HomePage() {
                   return (
                     <li
                       key={lc.id}
-                      className="relative flex items-start justify-between gap-4 py-4 pl-5 pr-4"
+                      className="relative flex flex-col sm:flex-row sm:items-start justify-between gap-3 py-4 pl-5 pr-4"
                     >
                       <span
                         aria-hidden="true"
@@ -324,7 +324,7 @@ export function HomePage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             to={lc.asset_id ? `/app/assets/${lc.asset_id}` : '/app/vault'}
-                            className="text-[14px] font-semibold text-ink hover:underline underline-offset-4 truncate"
+                            className="text-[14px] font-semibold text-ink hover:underline underline-offset-4 break-words"
                           >
                             {lc.title}
                           </Link>
@@ -343,7 +343,7 @@ export function HomePage() {
                       <button
                         type="button"
                         onClick={() => void handleToggle(lc.id, lc.title)}
-                        className="bs-btn-row shrink-0"
+                        className="bs-btn-row shrink-0 self-start"
                       >
                         Mark done
                       </button>
@@ -366,7 +366,7 @@ export function HomePage() {
             )}
           </section>
 
-          <section aria-labelledby="recent-heading" className="lg:col-span-5">
+          <section aria-labelledby="recent-heading" className="min-w-0 lg:col-span-5">
             <div className="flex items-baseline justify-between pb-2.5 border-b border-ink">
               <h2 id="recent-heading" className="bs-eyebrow">
                 Recently filed

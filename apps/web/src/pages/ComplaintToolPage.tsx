@@ -302,7 +302,7 @@ export function ComplaintToolPage() {
             <ol className="mt-4 space-y-3.5">
               {ESCALATION_LADDER.map((s) => (
                 <li key={s.step} className="flex gap-3 text-xs">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-primary border border-control-border text-[11px] font-extrabold text-ink">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-[3px] bg-ink text-[11px] font-extrabold text-white">
                     {s.step}
                   </span>
                   <div>

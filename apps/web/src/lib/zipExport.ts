@@ -613,3 +613,119 @@ export async function parseVaultBackupZip(
     missingFiles,
   };
 }
+
+export interface ClaimEvidenceZipResult {
+  blob: Blob;
+  bundledFiles: number;
+  missingFiles: string[];
+  failedFiles: string[];
+}
+
+/**
+ * Bundles a claim's chronological summary, structured record, and attached proof files
+ * into a single user-prepared Evidence Pack ZIP.
+ */
+export async function buildClaimEvidenceZipAsync(params: {
+  claim: ClaimRecord;
+  asset: AssetRecord;
+  attachments: readonly AttachmentRecord[];
+  resolveAttachmentBytes?: (
+    att: AttachmentRecord
+  ) => Promise<{ bytes: Uint8Array; mimeType: string } | null>;
+}): Promise<ClaimEvidenceZipResult> {
+  const { claim, asset, attachments, resolveAttachmentBytes } = params;
+  const files: Record<string, Uint8Array> = {};
+  const addedPaths = new Set<string>();
+  const missingFiles: string[] = [];
+  const failedFiles: string[] = [];
+  let bundledFiles = 0;
+
+  for (const att of attachments) {
+    let resolved: { bytes: Uint8Array; mimeType: string } | null = null;
+    if (att.data_url) {
+      resolved = dataUrlToBytes(att.data_url);
+    }
+    if (!resolved && resolveAttachmentBytes) {
+      try {
+        resolved = await resolveAttachmentBytes(att);
+      } catch {
+        failedFiles.push(att.file_name);
+        continue;
+      }
+    }
+    if (!resolved || resolved.bytes.byteLength === 0) {
+      missingFiles.push(att.file_name);
+      continue;
+    }
+    const safeName = sanitizeZipFileName(att.file_name);
+    let entryPath = `files/${sanitizeZipFileName(att.id)}-${safeName}`;
+    let counter = 1;
+    while (addedPaths.has(entryPath)) {
+      entryPath = `files/${sanitizeZipFileName(att.id)}-${counter}-${safeName}`;
+      counter += 1;
+    }
+    addedPaths.add(entryPath);
+    files[entryPath] = resolved.bytes;
+    bundledFiles += 1;
+  }
+
+  const lines = [
+    'BILLSAFE CLAIM EVIDENCE PACK (USER-PREPARED RECORD)',
+    '====================================================',
+    `Exported at: ${new Date().toISOString()}`,
+    '',
+    'PRODUCT DETAILS',
+    `Item: ${asset.name}`,
+    `Brand: ${asset.brand ?? 'Not recorded'}`,
+    `Seller: ${asset.seller_name ?? 'Not recorded'}`,
+    `Invoice #: ${asset.invoice_number ?? 'Not recorded'}`,
+    `GSTIN: ${asset.gstin ?? 'Not recorded'}`,
+    `Purchase Date: ${asset.purchase_date ?? 'Not recorded'}`,
+    `Warranty End: ${asset.warranty_expires_on ?? 'Not recorded'}`,
+    `Amount Paid: ${asset.amount_paise > 0 ? `Rs. ${(asset.amount_paise / 100).toLocaleString('en-IN')}` : 'Not provided'}`,
+    `Serial / IMEI: ${asset.serial_number ?? 'Not recorded'}`,
+    '',
+    'CLAIM SUMMARY',
+    `Stage: ${claim.stage.toUpperCase()}`,
+    `Prior Ticket ID: ${claim.prior_ticket_id ?? 'None recorded'}`,
+    `Requested Remedy: ${claim.requested_remedy.toUpperCase()}`,
+    `Issue Description: ${claim.defect_summary || 'Not provided'}`,
+    '',
+    'TIMELINE',
+    ...(claim.timeline_json.length > 0
+      ? claim.timeline_json.map((ev) => `- ${ev.date}: ${ev.note}`)
+      : ['- No timeline entries recorded yet.']),
+    '',
+    `ATTACHED PROOF FILES: ${bundledFiles}`,
+    ...(missingFiles.length > 0 ? [`MISSING FILES: ${missingFiles.join(', ')}`] : []),
+    ...(failedFiles.length > 0 ? [`FAILED TO FETCH: ${failedFiles.join(', ')}`] : []),
+    '',
+    'Review and remove any sensitive details before sharing. Informational record only — not legal advice.',
+  ];
+
+  files['claim_summary.txt'] = strToU8(lines.join('\n'));
+  files['claim.json'] = strToU8(
+    JSON.stringify(
+      {
+        exported_at: new Date().toISOString(),
+        claim,
+        asset,
+        bundled_files: bundledFiles,
+        missing_files: missingFiles,
+        failed_files: failedFiles,
+      },
+      null,
+      2
+    )
+  );
+
+  const zipped = zipSync(files, { level: 6 });
+  const copy = new Uint8Array(zipped.byteLength);
+  copy.set(zipped);
+  return {
+    blob: new Blob([copy], { type: 'application/zip' }),
+    bundledFiles,
+    missingFiles,
+    failedFiles,
+  };
+}

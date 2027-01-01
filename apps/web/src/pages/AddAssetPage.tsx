@@ -580,7 +580,7 @@ export function AddAssetPage() {
             <FieldRow
               label="Amount paid (₹)"
               uncertain={uncertainFields.includes('amount')}
-              uncertainNote="Low scan confidence"
+              uncertainNote={rawFile ? 'Low scan confidence' : 'Confirm invoice total'}
             >
               <input
                 type="number"
