@@ -37,6 +37,14 @@ import {
   type VaultZipExportResult,
 } from './zipExport';
 import {
+  clearAttachmentQueue,
+  enqueueAttachmentUpload,
+  flushAttachmentUploadQueue,
+  loadAttachmentQueue,
+  removeAttachmentFromQueue,
+} from './attachmentQueue';
+import { retrieveAttachmentDocument, type RetrievedDocument } from './documentRetrieval';
+import {
   deleteLocalBlob,
   deleteOwnerLocalBlobs,
   getLocalBlob,
@@ -92,15 +100,18 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
   const [sbV2Snapshot, setSbV2Snapshot] = useState<VaultV2Snapshot | null>(null);
   const [syncState, setSyncState] = useState<SyncState>('local_demo');
   const [pendingOutboxCount, setPendingOutboxCount] = useState(0);
+  const [pendingAttachmentCount, setPendingAttachmentCount] = useState(0);
   const [lastSyncedAtIso, setLastSyncedAtIso] = useState<string | null>(null);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
 
   const usingSupabase = Boolean(sbUser);
 
-  const syncOutboxMeta = useCallback((uid: string) => {
-    const count = loadOutbox(uid).length;
-    setPendingOutboxCount(count);
-    return count;
+  const syncPendingCounts = useCallback((uid: string) => {
+    const outboxCount = loadOutbox(uid).length;
+    const attCount = loadAttachmentQueue(uid).length;
+    setPendingOutboxCount(outboxCount);
+    setPendingAttachmentCount(attCount);
+    return { outboxCount, attCount, total: outboxCount + attCount };
   }, []);
 
   const loadCloudVault = useCallback(async (user: SupabaseUser): Promise<void> => {
@@ -116,20 +127,63 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     }
 
     try {
+      // Resume queued attachment uploads first when online so storage_path pointers stay accurate.
+      let uploadedPaths = new Map<string, string>();
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        const flushedAtts = await flushAttachmentUploadQueue({
+          uid: user.id,
+          readLocalBlob: (attId) => getLocalBlob(user.id, attId),
+          uploadBlob: async (item, blob) => {
+            const file = new Blob([blob.bytes.slice()], { type: blob.mimeType || item.mimeType });
+            return uploadBillToSupabase(user, {
+              assetId: item.assetId,
+              attachmentId: item.attachmentId,
+              fileName: item.fileName,
+              mimeType: blob.mimeType || item.mimeType,
+              file,
+              sizeBytes: blob.bytes.byteLength,
+            });
+          },
+        });
+        uploadedPaths = flushedAtts.uploadedPaths;
+      }
+
       const v2 = await loadV2VaultFromSupabase({
         supabase,
         uid: user.id,
         email: user.email ?? '',
         generateInboundToken: generateInboundEmailToken,
       });
-      setSbV2Snapshot(v2.snapshot);
-      setSbVault(v2ToWebView(v2.snapshot));
+
+      let finalSnap = v2.snapshot;
+      if (uploadedPaths.size > 0) {
+        const patchedAtts = finalSnap.attachments.map((att) => {
+          const uploadedPath = uploadedPaths.get(att.id);
+          return uploadedPath ? { ...att, storagePath: uploadedPath } : att;
+        });
+        const { nextWithMeta, mutations } = diffV2Snapshots(finalSnap, {
+          ...finalSnap,
+          attachments: patchedAtts,
+        });
+        if (mutations.length > 0) {
+          await writeV2Mutations(supabase, user.id, mutations).catch(() => {
+            enqueueOutboxMutations(user.id, mutations);
+          });
+        }
+        finalSnap = nextWithMeta;
+        saveLocalV2Cache(user.id, finalSnap);
+      }
+
+      setSbV2Snapshot(finalSnap);
+      setSbVault(v2ToWebView(finalSnap));
       setVaultLoaded(true);
       setVaultLoadError(null);
-      const remaining = syncOutboxMeta(user.id);
-      if (remaining > 0) {
+      const counts = syncPendingCounts(user.id);
+      if (counts.total > 0) {
         setSyncState('pending');
-        setLastSyncError(`${remaining} change${remaining === 1 ? '' : 's'} waiting for internet.`);
+        setLastSyncError(
+          `${counts.total} pending backup item${counts.total === 1 ? '' : 's'} waiting for internet.`
+        );
       } else {
         setSyncState('synced');
         setLastSyncedAtIso(new Date().toISOString());
@@ -141,12 +195,12 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           ? err.message
           : 'Could not load your cloud vault. Check your connection and retry.';
       setVaultLoaded(false);
-      syncOutboxMeta(user.id);
+      syncPendingCounts(user.id);
       setSyncState('error');
       setLastSyncError(message);
       setVaultLoadError(`${message} Saving is paused so existing cloud data cannot be overwritten.`);
     }
-  }, [syncOutboxMeta]);
+  }, [syncPendingCounts]);
 
   useEffect(() => {
     const supabase = getSupabaseClient();
@@ -180,6 +234,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         setVaultLoaded(false);
         setVaultLoadError(null);
         setPendingOutboxCount(0);
+        setPendingAttachmentCount(0);
         setLastSyncedAtIso(null);
         setLastSyncError(null);
         setSyncState('local_demo');
@@ -200,31 +255,67 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     setSyncState('syncing');
     setLastSyncError(null);
     try {
+      const attResult = await flushAttachmentUploadQueue({
+        uid: sbUser.id,
+        forceAll: true,
+        readLocalBlob: (attId) => getLocalBlob(sbUser.id, attId),
+        uploadBlob: async (item, blob) => {
+          const file = new Blob([blob.bytes.slice()], { type: blob.mimeType || item.mimeType });
+          return uploadBillToSupabase(sbUser, {
+            assetId: item.assetId,
+            attachmentId: item.attachmentId,
+            fileName: item.fileName,
+            mimeType: blob.mimeType || item.mimeType,
+            file,
+            sizeBytes: blob.bytes.byteLength,
+          });
+        },
+      });
+      if (attResult.uploadedPaths.size > 0 && sbV2Snapshot) {
+        const patchedAtts = sbV2Snapshot.attachments.map((att) => {
+          const uploadedPath = attResult.uploadedPaths.get(att.id);
+          return uploadedPath ? { ...att, storagePath: uploadedPath } : att;
+        });
+        const { nextWithMeta, mutations } = diffV2Snapshots(sbV2Snapshot, {
+          ...sbV2Snapshot,
+          attachments: patchedAtts,
+        });
+        if (mutations.length > 0) {
+          await writeV2Mutations(supabase, sbUser.id, mutations).catch(() => {
+            enqueueOutboxMutations(sbUser.id, mutations);
+          });
+        }
+        saveLocalV2Cache(sbUser.id, nextWithMeta);
+        setSbV2Snapshot(nextWithMeta);
+        setSbVault(v2ToWebView(nextWithMeta));
+      }
       await flushOutbox(supabase, sbUser.id);
-      const remaining = syncOutboxMeta(sbUser.id);
-      if (remaining > 0) {
+      const counts = syncPendingCounts(sbUser.id);
+      if (counts.total > 0) {
         setSyncState('pending');
-        setLastSyncError(`${remaining} change${remaining === 1 ? '' : 's'} still queued.`);
+        setLastSyncError(
+          `${counts.total} item${counts.total === 1 ? '' : 's'} still waiting to back up.`
+        );
       } else {
         await loadCloudVault(sbUser);
       }
     } catch (err) {
-      const remaining = syncOutboxMeta(sbUser.id);
+      const counts = syncPendingCounts(sbUser.id);
       const msg = err instanceof Error ? err.message : 'Backup failed. Retry when online.';
-      setSyncState(isOfflineError(err) || remaining > 0 ? 'pending' : 'error');
+      setSyncState(isOfflineError(err) || counts.total > 0 ? 'pending' : 'error');
       setLastSyncError(msg);
     }
-  }, [sbUser, syncOutboxMeta, loadCloudVault]);
+  }, [sbUser, sbV2Snapshot, syncPendingCounts, loadCloudVault]);
 
-  // Flush owner-scoped offline outbox automatically when connectivity returns.
+  // Flush owner-scoped offline outbox & attachment queue automatically when connectivity returns.
   useEffect(() => {
     if (!sbUser) return;
     const onOnline = () => {
       void retrySync();
     };
     const onOffline = () => {
-      const count = syncOutboxMeta(sbUser.id);
-      setSyncState(count > 0 ? 'pending' : 'saved_local');
+      const counts = syncPendingCounts(sbUser.id);
+      setSyncState(counts.total > 0 ? 'pending' : 'saved_local');
     };
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
@@ -232,7 +323,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
     };
-  }, [sbUser, retrySync, syncOutboxMeta]);
+  }, [sbUser, retrySync, syncPendingCounts]);
 
   const enterDemoMode = useCallback(() => {
     setDemoState((prev) => {
@@ -349,6 +440,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         password,
       });
       await deleteOwnerLocalBlobs(sbUser.id);
+      clearAttachmentQueue(sbUser.id);
       setSbUser(null);
       setSbVault(null);
       setSbV2Snapshot(null);
@@ -385,10 +477,12 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           setSyncState('syncing');
           try {
             await writeV2Mutations(supabase, sbUser.id, mutations);
-            const remaining = syncOutboxMeta(sbUser.id);
-            if (remaining > 0) {
+            const counts = syncPendingCounts(sbUser.id);
+            if (counts.total > 0) {
               setSyncState('pending');
-              setLastSyncError(`${remaining} earlier change${remaining === 1 ? '' : 's'} waiting for internet.`);
+              setLastSyncError(
+                `${counts.total} pending backup item${counts.total === 1 ? '' : 's'} waiting for internet.`
+              );
             } else {
               setSyncState('synced');
               setLastSyncedAtIso(new Date().toISOString());
@@ -397,9 +491,11 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           } catch (err) {
             if (isOfflineError(err)) {
               enqueueOutboxMutations(sbUser.id, mutations);
-              const count = syncOutboxMeta(sbUser.id);
+              const counts = syncPendingCounts(sbUser.id);
               setSyncState('pending');
-              setLastSyncError(`Saved on this device. ${count} change${count === 1 ? '' : 's'} waiting for internet.`);
+              setLastSyncError(
+                `Saved on this device. ${counts.total} item${counts.total === 1 ? '' : 's'} waiting for internet.`
+              );
             } else {
               setSyncState('error');
               setLastSyncError(err instanceof Error ? err.message : 'Backup failed. Retry.');
@@ -490,15 +586,20 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       let storagePath: string | undefined;
       const attId = `att-${crypto.randomUUID()}`;
       if (usingSupabase && sbUser && input.attachment) {
-        // Persist file bytes locally in IndexedDB BEFORE remote upload so offline failures never lose proof.
+        // Persist file bytes locally in IndexedDB BEFORE remote upload and CHECK boolean result.
         const rawBytes = new Uint8Array(await input.attachment.file.arrayBuffer());
-        await putLocalBlob({
+        const savedLocally = await putLocalBlob({
           ownerUid: sbUser.id,
           attachmentId: attId,
           fileName: input.attachment.file_name,
           mimeType: input.attachment.mime_type,
           bytes: rawBytes,
         });
+        if (!savedLocally) {
+          throw new Error(
+            'Could not save this invoice file on your device storage. Free up browser space and try again.'
+          );
+        }
         try {
           storagePath = await uploadBillToSupabase(sbUser, {
             assetId: asset.id,
@@ -509,12 +610,25 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
             sizeBytes: input.attachment.size_bytes,
           });
         } catch (err) {
-          if (!isOfflineError(err)) {
-            throw err;
-          }
-          // Offline: keep metadata + local IndexedDB blob so proof stays accessible on this device.
+          const reason = err instanceof Error ? err.message : 'Upload interrupted';
+          enqueueAttachmentUpload(
+            {
+              ownerUid: sbUser.id,
+              assetId: asset.id,
+              attachmentId: attId,
+              fileName: input.attachment.file_name,
+              mimeType: input.attachment.mime_type,
+              sizeBytes: rawBytes.byteLength,
+            },
+            reason
+          );
+          syncPendingCounts(sbUser.id);
           setSyncState('pending');
-          setLastSyncError('File saved on this device. Waiting for internet to back up.');
+          setLastSyncError(
+            isOfflineError(err)
+              ? 'File saved on this device. Waiting for internet to back up.'
+              : `File saved locally. Backup queued to retry (${reason}).`
+          );
         }
       }
 
@@ -593,17 +707,24 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
           lifecycles: [...newLcs, ...prev.lifecycles],
         }));
       } catch (err) {
-        if (usingSupabase && sbUser && storagePath) {
-          await deleteBillFromSupabase(sbUser, storagePath).catch(() => {
-            // Best-effort cleanup if database persistence fails after file upload.
-          });
+        if (usingSupabase && sbUser) {
+          if (storagePath) {
+            await deleteBillFromSupabase(sbUser, storagePath).catch(() => {
+              // Best-effort cleanup if database persistence fails after file upload.
+            });
+          }
+          if (input.attachment) {
+            await deleteLocalBlob(sbUser.id, attId);
+            removeAttachmentFromQueue(sbUser.id, [attId]);
+            syncPendingCounts(sbUser.id);
+          }
         }
         throw err;
       }
 
       return { asset, duplicateWarning };
     },
-    [activeVault, usingSupabase, sbUser, demoState.profile.user_id, updateVault]
+    [activeVault, usingSupabase, sbUser, demoState.profile.user_id, updateVault, syncPendingCounts]
   );
 
   const deleteAsset = useCallback(
@@ -618,6 +739,8 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
         for (const attId of attIds) {
           await deleteLocalBlob(sbUser.id, attId);
         }
+        removeAttachmentFromQueue(sbUser.id, attIds);
+        syncPendingCounts(sbUser.id);
         const paths = sbVault.attachments
           .filter(
             (a) => a.asset_id === id && typeof a.storage_path === 'string' && a.storage_path.trim()
@@ -742,6 +865,16 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
     }));
     return { serverEnforced };
   }, [usingSupabase, sbUser, updateVault]);
+
+  const retrieveDocument = useCallback(
+    async (attachment: AttachmentRecord): Promise<RetrievedDocument | null> =>
+      retrieveAttachmentDocument({
+        attachment,
+        ownerUid: usingSupabase && sbUser ? sbUser.id : null,
+        supabaseUser: usingSupabase && sbUser ? sbUser : null,
+      }),
+    [usingSupabase, sbUser]
+  );
 
   const exportVaultZip = useCallback(async (): Promise<VaultZipExportResult> => {
     const data = {
@@ -947,6 +1080,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       syncProtocol: usingSupabase ? 'v2' : 'demo',
       syncState: usingSupabase ? syncState : 'local_demo',
       pendingOutboxCount: usingSupabase ? pendingOutboxCount : 0,
+      pendingAttachmentCount: usingSupabase ? pendingAttachmentCount : 0,
       lastSyncedAtIso: usingSupabase ? lastSyncedAtIso : null,
       lastSyncError: usingSupabase ? lastSyncError : null,
       loading,
@@ -982,6 +1116,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       rotateInboundToken,
       exportVaultZip,
       exportClaimEvidenceZip,
+      retrieveDocument,
       restoreBackup,
       submitFeedback,
       resetAndDeleteDemo,
@@ -990,6 +1125,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       usingSupabase,
       syncState,
       pendingOutboxCount,
+      pendingAttachmentCount,
       lastSyncedAtIso,
       lastSyncError,
       loading,
@@ -1015,6 +1151,7 @@ export function BillSafeProvider({ children }: { children: React.ReactNode }) {
       rotateInboundToken,
       exportVaultZip,
       exportClaimEvidenceZip,
+      retrieveDocument,
       restoreBackup,
       submitFeedback,
       resetAndDeleteDemo,

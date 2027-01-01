@@ -1,11 +1,10 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Download, Globe, Lock, LogOut, Mail, RefreshCw, Send, Trash2, Upload, Users } from 'lucide-react';
+import { Bell, Download, Globe, Lock, LogOut, Moon, RefreshCw, Send, Sun, Trash2, Upload, Users } from 'lucide-react';
 import { IST_TIMEZONE, getTodayIso, resolveTimezone } from '@billsafe/core';
 import { REAUTH_REQUIRED_CODE, useBillSafe } from '../lib/store';
-import { INBOUND_EMAIL_DOMAIN } from '../lib/config';
-import { parseVaultBackupZip } from '../lib/zipExport';
-import { buildVaultJsonBackup, parseVaultJsonBackup } from '../lib/vaultBackup';
+import { parseVaultBackupZip, type BundledAttachmentFile } from '../lib/zipExport';
+import { buildVaultJsonBackup, parseVaultJsonBackup, type VaultJsonBackup } from '../lib/vaultBackup';
 import { disableAppLock, enableAppLock, isAppLockEnabled } from '../lib/appLock';
 import { LOCALE_LABELS, useI18n, type AppLocale } from '../lib/i18n';
 import {
@@ -50,17 +49,34 @@ export function SettingsPage() {
     deleteAccountAndData,
     syncState,
     pendingOutboxCount,
+    pendingAttachmentCount,
     lastSyncedAtIso,
     lastSyncError,
     retrySync,
     mode,
   } = useBillSafe();
 
+  const totalPending = pendingOutboxCount + pendingAttachmentCount;
   const [fbCategory, setFbCategory] = useState<FbCategory>('idea');
   const [fbMessage, setFbMessage] = useState('');
   const [fbStatus, setFbStatus] = useState<MorphStatus>('idle');
   const [exportStatus, setExportStatus] = useState<MorphStatus>('idle');
   const [restoringZip, setRestoringZip] = useState(false);
+  const [pendingRestore, setPendingRestore] = useState<{
+    sourceLabel: string;
+    backup: VaultJsonBackup;
+    bundledFiles: BundledAttachmentFile[];
+    missingFiles: string[];
+    newAssetsCount: number;
+    skippedDuplicatesCount: number;
+  } | null>(null);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
   const [notifStatus, setNotifStatus] = useState(() => getWebNotificationStatus());
   const activeTimezone = resolveTimezone(profile?.timezone);
   const deviceTimezone =
@@ -76,7 +92,19 @@ export function SettingsPage() {
   const [newPin, setNewPin] = useState('');
   const [householdEmail, setHouseholdEmail] = useState('');
 
-  const inboundAddress = `${profile?.inbound_email_token ?? 'bs-demo'}@${INBOUND_EMAIL_DOMAIN}`;
+  const applyTheme = (next: 'light' | 'dark') => {
+    setTheme(next);
+    if (next === 'dark') {
+      document.documentElement.dataset.theme = 'dark';
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+    try {
+      localStorage.setItem('billsafe_theme', next);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const handleExportZip = async () => {
     setExportStatus('loading');
@@ -104,11 +132,46 @@ export function SettingsPage() {
     }
   };
 
+  const stageRestorePreview = (
+    sourceLabel: string,
+    backup: VaultJsonBackup,
+    bundledFiles: BundledAttachmentFile[],
+    missingFiles: string[]
+  ) => {
+    const existingIds = new Set(assets.map((a) => a.id));
+    const newAssetsCount = backup.assets.filter((a) => !existingIds.has(a.id)).length;
+    const skippedDuplicatesCount = backup.assets.length - newAssetsCount;
+    setPendingRestore({
+      sourceLabel,
+      backup,
+      bundledFiles,
+      missingFiles,
+      newAssetsCount,
+      skippedDuplicatesCount,
+    });
+  };
+
   const handleRestoreZip = async (file: File) => {
-    setRestoringZip(true);
     try {
       const parsed = await parseVaultBackupZip(file);
-      const res = await restoreBackup(parsed.backup, parsed.bundledFiles, parsed.missingFiles);
+      stageRestorePreview(file.name, parsed.backup, parsed.bundledFiles, parsed.missingFiles);
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'ZIP restore failed',
+        tone: 'error',
+      });
+    }
+  };
+
+  const confirmStagedRestore = async () => {
+    if (!pendingRestore) return;
+    setRestoringZip(true);
+    try {
+      const res = await restoreBackup(
+        pendingRestore.backup,
+        pendingRestore.bundledFiles,
+        pendingRestore.missingFiles
+      );
       const notes: string[] = [
         `Restored ${res.addedAssets} item(s), ${res.restoredFiles} document(s), ${res.addedLifecycles} reminder(s), ${res.addedClaims} claim(s)`,
       ];
@@ -119,9 +182,10 @@ export function SettingsPage() {
         message: notes.join(' · '),
         tone: res.failedFiles > 0 || res.missingFiles > 0 ? 'info' : 'success',
       });
+      setPendingRestore(null);
     } catch (err) {
       showToast({
-        message: err instanceof Error ? err.message : 'ZIP restore failed',
+        message: err instanceof Error ? err.message : 'Restore failed',
         tone: 'error',
       });
     } finally {
@@ -247,7 +311,7 @@ export function SettingsPage() {
         open={showSignOutWarn}
         onClose={() => setShowSignOutWarn(false)}
         title="Unsynced changes waiting to back up"
-        description={`You have ${pendingOutboxCount} offline change${pendingOutboxCount === 1 ? '' : 's'} not yet confirmed in cloud storage. Try backing up first or sign out anyway (queued edits stay on this device for this account).`}
+        description={`You have ${totalPending} offline item${totalPending === 1 ? '' : 's'} (records or invoice files) not yet confirmed in cloud storage. Try backing up first or sign out anyway (queued items stay scoped to this account on this device).`}
         footer={
           <>
             <button
@@ -276,30 +340,92 @@ export function SettingsPage() {
         }
       />
 
+      <Modal
+        open={Boolean(pendingRestore)}
+        onClose={() => {
+          if (!restoringZip) setPendingRestore(null);
+        }}
+        title="Preview backup restore"
+        description={
+          pendingRestore
+            ? `From "${pendingRestore.sourceLabel}". Existing records will never be overwritten.`
+            : undefined
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={restoringZip}
+              onClick={() => setPendingRestore(null)}
+              className="bs-btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={restoringZip}
+              onClick={() => void confirmStagedRestore()}
+              className="bs-btn-primary"
+            >
+              {restoringZip ? 'Restoring…' : 'Confirm restore'}
+            </button>
+          </>
+        }
+      >
+        {pendingRestore && (
+          <dl className="divide-y divide-line border border-line rounded-[4px] bg-surface-subtle text-xs">
+            <div className="flex justify-between px-3 py-2">
+              <dt className="text-ink-muted">New purchases to add</dt>
+              <dd className="font-bold text-ink tabular-nums">{pendingRestore.newAssetsCount}</dd>
+            </div>
+            <div className="flex justify-between px-3 py-2">
+              <dt className="text-ink-muted">Existing duplicates skipped</dt>
+              <dd className="font-semibold text-ink tabular-nums">{pendingRestore.skippedDuplicatesCount}</dd>
+            </div>
+            <div className="flex justify-between px-3 py-2">
+              <dt className="text-ink-muted">Invoice documents bundled</dt>
+              <dd className="font-bold text-ink tabular-nums">{pendingRestore.bundledFiles.length}</dd>
+            </div>
+            <div className="flex justify-between px-3 py-2">
+              <dt className="text-ink-muted">Missing files reported</dt>
+              <dd className={`font-semibold tabular-nums ${pendingRestore.missingFiles.length > 0 ? 'text-status-warn-text' : 'text-ink'}`}>
+                {pendingRestore.missingFiles.length}
+              </dd>
+            </div>
+            <div className="flex justify-between px-3 py-2">
+              <dt className="text-ink-muted">Reminders / Claims in backup</dt>
+              <dd className="font-semibold text-ink tabular-nums">
+                {pendingRestore.backup.lifecycles.length} / {pendingRestore.backup.claims.length}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </Modal>
+
       <div className="border-b border-ink pb-5">
         <p className="bs-eyebrow">Preferences &amp; Portability</p>
         <h1 className="mt-1.5 font-display text-3xl font-bold tracking-[-0.03em] text-ink">
           Settings &amp; privacy
         </h1>
         <p className="mt-1 text-sm text-ink-muted">
-          Account &amp; security, notifications &amp; display, storage &amp; privacy, and support.
+          Free for Indian households — no subscriptions, ads, or paid tiers.
         </p>
       </div>
 
-      {/* Group 1: Storage & Backup Status + Inactive Forwarding Preview */}
+      {/* Group 1: Storage and Backup */}
       <div className="space-y-4">
-        <h2 className="bs-eyebrow border-b border-line pb-2">Storage &amp; privacy</h2>
+        <h2 className="bs-eyebrow border-b border-line pb-2">Storage and backup</h2>
 
-        {mode === 'supabase' && (
+        {mode === 'supabase' ? (
           <section className="bento-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-bold text-ink">
-                {syncState === 'synced'
+                {syncState === 'synced' && totalPending === 0
                   ? 'Backed up successfully'
                   : syncState === 'syncing'
-                    ? 'Backing up…'
-                    : syncState === 'pending'
-                      ? `Waiting for internet (${pendingOutboxCount} pending)`
+                    ? 'Backup in progress…'
+                    : syncState === 'pending' || totalPending > 0
+                      ? `Waiting for internet (${totalPending} pending)`
                       : syncState === 'error'
                         ? 'Backup failed. Retry'
                         : 'Saved on this device'}
@@ -309,10 +435,10 @@ export function SettingsPage() {
                   ? lastSyncError
                   : lastSyncedAtIso
                     ? `Last backed up ${new Date(lastSyncedAtIso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`
-                    : 'Keep your vault safe with regular backups.'}
+                    : 'Keep your vault safe with regular ZIP backups.'}
               </p>
             </div>
-            {(syncState === 'pending' || syncState === 'error') && (
+            {(syncState === 'pending' || syncState === 'error' || totalPending > 0) && (
               <button
                 type="button"
                 onClick={() => void retrySync()}
@@ -322,39 +448,37 @@ export function SettingsPage() {
               </button>
             )}
           </section>
+        ) : (
+          <section className="bento-card p-5 text-xs text-ink-muted">
+            <strong className="text-ink">Local demo storage:</strong> Saved in this browser only. Sign in for optional cloud backup or export a ZIP archive below.
+          </section>
         )}
-
-        <section className="bento-card-dark p-5 sm:p-6 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2 font-display font-extrabold text-ink">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-header border border-line text-ink">
-                <Mail className="h-4 w-4" />
-              </span>
-              Forwarding Address (Preview — not active yet)
-            </div>
-            <span className="rounded-[3px] border border-status-warn-border bg-status-warn-bg px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-status-warn-text">
-              Coming later
-            </span>
-          </div>
-
-          <div className="rounded-xl bg-white border border-line px-4 py-3 font-mono text-xs sm:text-sm font-semibold text-ink-muted break-all">
-            {inboundAddress}
-          </div>
-
-          {profile?.last_verification_code && (
-            <div className="rounded-xl bg-status-ok-bg border border-status-ok-border px-4 py-3 text-xs text-status-ok-text">
-              <strong>Last recorded verification code:</strong> {profile.last_verification_code}
-            </div>
-          )}
-
-          <p className="text-xs text-ink-muted leading-relaxed">
-            <strong className="text-ink">Status:</strong> Live inbound email receiving is not enabled yet. Copy and rotate controls are hidden until incoming mail can be processed and confirmed.
-          </p>
-        </section>
       </div>
 
-      {/* Group 2: Notifications & display */}
-      <h2 className="bs-eyebrow border-b border-line pb-2 pt-2">Notifications &amp; display</h2>
+      {/* Group 2: Notifications & Appearance */}
+      <h2 className="bs-eyebrow border-b border-line pb-2 pt-2">Notifications &amp; appearance</h2>
+      <section className="bento-card p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold text-ink">Appearance</p>
+          <p className="text-xs text-ink-muted">Switch between warm paper light and charcoal dark mode.</p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => applyTheme('light')}
+            className={theme === 'light' ? 'bs-btn-primary !min-h-[38px] !px-3 !text-xs' : 'bs-btn-secondary !min-h-[38px] !px-3 !text-xs'}
+          >
+            <Sun className="h-3.5 w-3.5" /> Light
+          </button>
+          <button
+            type="button"
+            onClick={() => applyTheme('dark')}
+            className={theme === 'dark' ? 'bs-btn-primary !min-h-[38px] !px-3 !text-xs' : 'bs-btn-secondary !min-h-[38px] !px-3 !text-xs'}
+          >
+            <Moon className="h-3.5 w-3.5" /> Dark
+          </button>
+        </div>
+      </section>
       {/* Alerts with Tactile Switches */}
       <section className="bento-card p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -666,14 +790,10 @@ export function SettingsPage() {
               const file = e.target.files?.[0];
               e.target.value = '';
               if (!file) return;
-              void file.text().then(async (text) => {
+              void file.text().then((text) => {
                 try {
                   const backup = parseVaultJsonBackup(text);
-                  const res = await restoreBackup(backup);
-                  showToast(
-                    `Restored ${res.addedAssets} item(s), ${res.addedLifecycles} reminder(s), ${res.addedClaims} claim(s)` +
-                      (res.skippedDuplicates > 0 ? ` (${res.skippedDuplicates} duplicate(s) skipped)` : '')
-                  );
+                  stageRestorePreview(file.name, backup, [], []);
                 } catch (err) {
                   showToast({ message: err instanceof Error ? err.message : 'Restore failed', tone: 'error' });
                 }
@@ -690,7 +810,7 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={async () => {
-              if (pendingOutboxCount > 0) {
+              if (totalPending > 0) {
                 setShowSignOutWarn(true);
                 return;
               }

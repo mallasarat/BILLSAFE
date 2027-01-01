@@ -1,8 +1,8 @@
-# BillSafe — Protect What You Buy. Win Every Claim.
+# BillSafe — Every bill. Every warranty. One safe place.
 
-**Household Ownership & Warranty OS for India** (Clean-Slate PRD v1.0).
+**Free consumer invoice vault, warranty tracker, and claim-help app for India.**
 
-Save invoices offline-first, track verified warranties & brand-specific extended-cover cutoffs, measure **Cost-Per-Day (₹/day)** and **Repair vs. Replace** scores, check GSTIN checksums, browse **16 Indian Brand Warranty & Escalation Guides**, export **complete ZIP backups with invoice files**, and generate **Escalation Notice PDFs**.
+Store your invoices offline-first, track verified warranties & brand-specific extended-cover cutoffs, check GSTIN checksums, browse **16 Indian Brand Warranty & Escalation Guides**, export **complete ZIP backups with invoice files**, and generate **Escalation Notice PDFs** — completely free with no subscriptions or paid tiers.
 
 *(Note: Automatic inbound email forwarding `@in.billsafe.in` and scheduled email reminders are planned and not active in this build. Web photo OCR is not enabled on web; photo details are confirmed manually.)*
 

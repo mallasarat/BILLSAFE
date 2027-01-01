@@ -22,7 +22,10 @@ import { useToast } from '../components/ui/Toast';
 
 type AddStep = 1 | 2 | 3;
 
-const ADD_DRAFT_STORAGE_KEY = 'billsafe_add_draft_v1';
+function getAddDraftStorageKey(mode: 'supabase' | 'demo', userId: string | undefined): string {
+  const scope = mode === 'demo' ? 'demo' : userId || 'signed-out';
+  return `billsafe_add_draft_v2_${scope}`;
+}
 
 interface SavedAddDraft {
   step?: AddStep;
@@ -39,9 +42,9 @@ interface SavedAddDraft {
   notes?: string;
 }
 
-function loadAddDraft(): SavedAddDraft | null {
+function loadAddDraft(storageKey: string): SavedAddDraft | null {
   try {
-    const raw = sessionStorage.getItem(ADD_DRAFT_STORAGE_KEY);
+    const raw = sessionStorage.getItem(storageKey);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
     return parsed && typeof parsed === 'object' ? (parsed as SavedAddDraft) : null;
@@ -50,9 +53,9 @@ function loadAddDraft(): SavedAddDraft | null {
   }
 }
 
-function clearAddDraft(): void {
+function clearAddDraft(storageKey: string): void {
   try {
-    sessionStorage.removeItem(ADD_DRAFT_STORAGE_KEY);
+    sessionStorage.removeItem(storageKey);
   } catch {
     // ignore storage errors
   }
@@ -61,15 +64,22 @@ function clearAddDraft(): void {
 export function AddAssetPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { addAsset, assets, profile } = useBillSafe();
+  const { addAsset, assets, profile, mode } = useBillSafe();
   const { showToast } = useToast();
   const activeTimezone = profile?.timezone;
+  const draftStorageKey = useMemo(
+    () => getAddDraftStorageKey(mode, profile?.user_id),
+    [mode, profile?.user_id]
+  );
 
   const isFromShare = params.get('source') === 'share';
   const sharedTitle = params.get('title') ?? '';
   const sharedText = params.get('text') ?? '';
 
-  const initialDraft = useMemo(() => (isFromShare ? null : loadAddDraft()), [isFromShare]);
+  const initialDraft = useMemo(
+    () => (isFromShare ? null : loadAddDraft(draftStorageKey)),
+    [isFromShare, draftStorageKey]
+  );
 
   const [step, setStep] = useState<AddStep>(
     isFromShare ? 2 : initialDraft?.step === 2 || initialDraft?.step === 3 ? initialDraft.step : 1
@@ -117,7 +127,7 @@ export function AddAssetPage() {
         notes
     );
     if (!hasContent) {
-      clearAddDraft();
+      clearAddDraft(draftStorageKey);
       return;
     }
     try {
@@ -135,11 +145,12 @@ export function AddAssetPage() {
         serialNumber,
         notes,
       };
-      sessionStorage.setItem(ADD_DRAFT_STORAGE_KEY, JSON.stringify(payload));
+      sessionStorage.setItem(draftStorageKey, JSON.stringify(payload));
     } catch {
       // ignore storage errors
     }
   }, [
+    draftStorageKey,
     step,
     name,
     brand,
@@ -202,7 +213,7 @@ export function AddAssetPage() {
   };
 
   const resetDraft = () => {
-    clearAddDraft();
+    clearAddDraft(draftStorageKey);
     setStep(1);
     setName('');
     setBrand('');
@@ -389,7 +400,7 @@ export function AddAssetPage() {
         extraLifecycles,
       });
 
-      clearAddDraft();
+      clearAddDraft(draftStorageKey);
       showToast(duplicateWarning ? 'Saved (duplicate confirmed)' : 'Saved to your file');
       navigate(`/app/assets/${asset.id}${duplicateWarning ? '?dup=1' : ''}`);
     } catch {

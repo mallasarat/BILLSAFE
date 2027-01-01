@@ -121,6 +121,50 @@
   }
 }
 
+/* Warm charcoal dark theme (opt-in via Settings -> Appearance) */
+:root[data-theme="dark"] {
+  --color-canvas: #121110;
+  --color-surface: #1B1A18;
+  --color-surface-pure: #22201D;
+  --color-surface-muted: #262420;
+  --color-surface-subtle: #1F1D1A;
+  --color-line: #34312C;
+  --color-line-strong: #4B463F;
+  --color-control-border: #6B655D;
+  --color-ink: #F3F1EB;
+  --color-ink-hover: #FFFFFF;
+  --color-ink-muted: #B7B2A8;
+  --color-ink-subtle: #9A958B;
+  --color-ink-on-dark: #F3F1EB;
+  --color-header: #121110;
+  --color-secondary: #1B1A18;
+  --color-secondary-hover: #262420;
+  --color-secondary-text: #F3F1EB;
+  --color-status-ok-bg: #24221E;
+  --color-status-ok-border: #4B463F;
+  --color-status-ok-text: #F3F1EB;
+  --color-status-warn-bg: #2B2214;
+  --color-status-warn-row: #241D12;
+  --color-status-warn-border: #6B5326;
+  --color-status-warn-text: #E9BA6C;
+  --color-status-error-bg: #2E1915;
+  --color-status-error-border: #7C3526;
+  --color-status-error-text: #F79A84;
+  --color-vermilion-soft: #2E1915;
+  --color-vermilion-border: #7C3526;
+  --color-vermilion-text: #F79A84;
+  --color-disabled-bg: #262420;
+  --color-disabled-text: #7A756D;
+}
+
+:root[data-theme="dark"] .bs-btn-primary,
+:root[data-theme="dark"] .bs-btn-dark,
+:root[data-theme="dark"] .bs-btn-lime {
+  background-color: #F3F1EB;
+  border-color: #F3F1EB;
+  color: #171614;
+}
+
 @layer components {
   /* Editorial hairline chrome */
   .bs-header-band {

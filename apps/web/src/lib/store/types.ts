@@ -1,4 +1,5 @@
 import type { VaultJsonBackup } from '../vaultBackup';
+import type { RetrievedDocument } from '../documentRetrieval';
 import type { BundledAttachmentFile, ClaimEvidenceZipResult, VaultZipExportResult } from '../zipExport';
 import type {
   AssetRecord,
@@ -77,6 +78,7 @@ export interface BillSafeContextValue {
   syncProtocol: 'v2' | 'demo';
   syncState: SyncState;
   pendingOutboxCount: number;
+  pendingAttachmentCount: number;
   lastSyncedAtIso: string | null;
   lastSyncError: string | null;
   loading: boolean;
@@ -108,6 +110,7 @@ export interface BillSafeContextValue {
   rotateInboundToken: () => Promise<{ serverEnforced: boolean }>;
   exportVaultZip: () => Promise<VaultZipExportResult>;
   exportClaimEvidenceZip: (claimId: string) => Promise<ClaimEvidenceZipResult>;
+  retrieveDocument: (attachment: AttachmentRecord) => Promise<RetrievedDocument | null>;
   restoreBackup: (
     backup: VaultJsonBackup,
     bundledFiles?: readonly BundledAttachmentFile[],

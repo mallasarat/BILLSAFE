@@ -2,7 +2,7 @@
   "name": "billsafe",
   "private": true,
   "version": "1.0.0",
-  "description": "BillSafe: Protect What You Buy. Win Every Claim. — Consumer Protection & Household Ownership OS for India",
+  "description": "BillSafe: Every bill. Every warranty. One safe place. — Free consumer invoice vault, warranty tracker, and claim-help app for India",
   "workspaces": [
     "packages/*",
     "apps/*"

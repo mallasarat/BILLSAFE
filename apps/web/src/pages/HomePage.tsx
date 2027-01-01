@@ -23,10 +23,12 @@ export function HomePage() {
     mode,
     syncState,
     pendingOutboxCount,
+    pendingAttachmentCount,
     lastSyncedAtIso,
     lastSyncError,
     retrySync,
   } = useBillSafe();
+  const totalPending = pendingOutboxCount + pendingAttachmentCount;
   const { showToast } = useToast();
   const [showAllDeadlines, setShowAllDeadlines] = useState(false);
 
@@ -478,9 +480,9 @@ export function HomePage() {
               {mode === 'demo'
                 ? 'Saved on this device (local demo)'
                 : syncState === 'syncing'
-                  ? 'Backing up…'
-                  : syncState === 'pending'
-                    ? `Waiting for internet (${pendingOutboxCount} queued)`
+                  ? 'Backup in progress…'
+                  : syncState === 'pending' || totalPending > 0
+                    ? `Waiting for internet (${totalPending} pending)`
                     : syncState === 'error'
                       ? 'Backup failed. Retry'
                       : syncState === 'synced'
@@ -498,7 +500,7 @@ export function HomePage() {
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {mode === 'supabase' && (syncState === 'pending' || syncState === 'error') && (
+          {mode === 'supabase' && (syncState === 'pending' || syncState === 'error' || totalPending > 0) && (
             <button
               type="button"
               onClick={() => void retrySync()}

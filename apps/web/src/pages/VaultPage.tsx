@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowUpDown, PackageOpen, Plus, Search, X } from 'lucide-react';
+import { ArrowUpDown, LayoutGrid, List, PackageOpen, Plus, Search, X } from 'lucide-react';
 import {
   ASSET_BENCHMARKS,
   assessClaimReadiness,
@@ -43,7 +43,22 @@ export function VaultPage() {
   };
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('date_desc');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [brandFilter, setBrandFilter] = useState<string>('all');
   const today = getTodayIso(new Date(), profile?.timezone);
+
+  const availableCategories = useMemo(
+    () => Array.from(new Set(assets.map((a) => a.category))).sort(),
+    [assets]
+  );
+  const availableBrands = useMemo(
+    () =>
+      Array.from(
+        new Set(assets.map((a) => a.brand?.trim()).filter((b): b is string => Boolean(b)))
+      ).sort((a, b) => a.localeCompare(b)),
+    [assets]
+  );
 
   const enriched = useMemo(
     () =>
@@ -90,6 +105,8 @@ export function VaultPage() {
       if (filter === 'expired' && ws.status !== 'expired') return false;
       if (filter === 'needs_review' && readiness.status === 'ready') return false;
       if (filter === 'missing_file' && hasAttachment) return false;
+      if (categoryFilter !== 'all' && asset.category !== categoryFilter) return false;
+      if (brandFilter !== 'all' && (asset.brand ?? '').trim() !== brandFilter) return false;
 
       if (!q) return true;
       const categoryLabel = ASSET_BENCHMARKS[asset.category]?.label?.toLowerCase() ?? '';
@@ -116,7 +133,7 @@ export function VaultPage() {
       }
       return (b.asset.purchase_date ?? '').localeCompare(a.asset.purchase_date ?? '');
     });
-  }, [enriched, query, filter, sortBy]);
+  }, [enriched, query, filter, sortBy, categoryFilter, brandFilter]);
 
   const filterItems: ReadonlyArray<{ value: FilterChip; label: string; count: number }> = [
     { value: 'all', label: 'All', count: counts.all },
@@ -181,7 +198,62 @@ export function VaultPage() {
               <option value="name_asc">Name (A–Z)</option>
             </select>
           </label>
+          <div className="hidden md:inline-flex rounded-[4px] border border-control-border bg-surface p-0.5 shrink-0" role="group" aria-label="View layout">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-pressed={viewMode === 'list'}
+              className={`px-2.5 py-1.5 rounded-[2px] ${viewMode === 'list' ? 'bg-ink text-white' : 'text-ink-muted hover:text-ink'}`}
+              aria-label="List view"
+            >
+              <List className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('grid')}
+              aria-pressed={viewMode === 'grid'}
+              className={`px-2.5 py-1.5 rounded-[2px] ${viewMode === 'grid' ? 'bg-ink text-white' : 'text-ink-muted hover:text-ink'}`}
+              aria-label="Grid view"
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+          </div>
         </div>
+
+        {(availableCategories.length > 1 || availableBrands.length > 1) && (
+          <div className="flex flex-wrap gap-2">
+            {availableCategories.length > 1 && (
+              <select
+                aria-label="Filter by category"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="bs-input !py-1.5 !min-h-[38px] !text-xs font-semibold w-auto"
+              >
+                <option value="all">All categories</option>
+                {availableCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {ASSET_BENCHMARKS[cat]?.label ?? cat}
+                  </option>
+                ))}
+              </select>
+            )}
+            {availableBrands.length > 1 && (
+              <select
+                aria-label="Filter by brand"
+                value={brandFilter}
+                onChange={(e) => setBrandFilter(e.target.value)}
+                className="bs-input !py-1.5 !min-h-[38px] !text-xs font-semibold w-auto"
+              >
+                <option value="all">All brands</option>
+                {availableBrands.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
 
         <div className="overflow-x-auto no-scrollbar">
           <SlidingPillGroup
@@ -222,8 +294,47 @@ export function VaultPage() {
         </div>
       ) : (
         <>
-          {/* Desktop Swiss Data Table (Moodboard Bill Vault) */}
-          <div className="hidden md:block rounded-[6px] border border-line bg-surface overflow-x-auto">
+          {/* Desktop Swiss Data Table OR Grid Cards */}
+          {viewMode === 'grid' ? (
+            <div className="hidden md:grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {filtered.map(({ asset, ws, hasAttachment }) => (
+                <Link
+                  key={asset.id}
+                  to={`/app/assets/${asset.id}`}
+                  className="bento-card bento-interactive p-5 flex flex-col justify-between gap-4"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <CategoryIcon category={asset.category} size="sm" />
+                    <div className="min-w-0">
+                      <h2 className="font-display text-sm font-bold text-ink truncate">
+                        {asset.name}
+                      </h2>
+                      <p className="text-xs text-ink-muted truncate">
+                        {asset.brand ?? asset.seller_name ?? 'Unknown seller'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="space-y-2 border-t border-line pt-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="font-display text-base font-bold text-ink tabular-nums">
+                        {formatInrFromPaise(asset.amount_paise)}
+                      </span>
+                      <span className="font-mono text-[11px] text-ink-muted">
+                        {hasAttachment ? 'File saved' : 'No file'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <WarrantyBadge status={ws.status} label={ws.label} />
+                      <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+                        {asset.warranty_expires_on ? formatDisplayDate(asset.warranty_expires_on) : 'No end date'}
+                      </span>
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="hidden md:block rounded-[6px] border border-line bg-surface overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-ink bg-surface-subtle">
@@ -283,6 +394,7 @@ export function VaultPage() {
               </tbody>
             </table>
           </div>
+          )}
 
           {/* Mobile Editorial List Rows */}
           <div className="md:hidden bg-surface border border-line rounded-[6px] divide-y divide-line overflow-hidden">

@@ -1,6 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, FileText, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  FileText,
+  Loader2,
+  RotateCw,
+  Share2,
+  Trash2,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import {
   ASSET_BENCHMARKS,
   BRAND_GUIDES,
@@ -15,26 +26,44 @@ import {
   rupeesToPaise,
 } from '@billsafe/core';
 import { useBillSafe } from '../lib/store';
+import {
+  createDocumentBlobUrl,
+  downloadDocumentFile,
+  shareDocumentFile,
+  type RetrievedDocument,
+} from '../lib/documentRetrieval';
 import { ReadinessBadge, WarrantyBadge } from '../components/Badges';
 import { ConfirmModal } from '../components/ui/Modal';
 import { ScaleBar, SlidingPillGroup } from '../components/ui/MotionPrimitives';
 import { useToast } from '../components/ui/Toast';
 
-type DetailTab = 'overview' | 'documents' | 'warranty';
+type DetailTab = 'overview' | 'documents' | 'warranty' | 'maintenance' | 'claims';
 
 export function AssetDetailPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { assets, attachments, lifecycles, profile, deleteAsset, toggleLifecycleDone, createClaim } =
-    useBillSafe();
+  const {
+    assets,
+    attachments,
+    lifecycles,
+    claims,
+    profile,
+    deleteAsset,
+    toggleLifecycleDone,
+    createClaim,
+    retrieveDocument,
+  } = useBillSafe();
 
   const asset = assets.find((a) => a.id === id);
   const [tab, setTab] = useState<DetailTab>('overview');
   const [repairQuoteRs, setRepairQuoteRs] = useState('8500');
   const [repeatFailure, setRepeatFailure] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [docsById, setDocsById] = useState<Record<string, { url: string; doc: RetrievedDocument } | 'missing' | 'loading'>>({});
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
 
   const today = getTodayIso(new Date(), profile?.timezone);
 
@@ -46,6 +75,47 @@ export function AssetDetailPage() {
     () => lifecycles.filter((l) => l.asset_id === id),
     [lifecycles, id]
   );
+  const assetClaims = useMemo(
+    () => claims.filter((c) => c.asset_id === id),
+    [claims, id]
+  );
+  const maintenanceLifecycles = useMemo(
+    () => assetLifecycles.filter((l) => l.kind === 'maintenance' || l.kind === 'consumable'),
+    [assetLifecycles]
+  );
+
+  // Retrieve real documents from inline data_url, IndexedDB, or Supabase Storage when Documents tab opens.
+  useEffect(() => {
+    if (tab !== 'documents' || assetAttachments.length === 0) return;
+    let cancelled = false;
+    const createdUrls: string[] = [];
+
+    for (const att of assetAttachments) {
+      if (docsById[att.id]) continue;
+      setDocsById((prev) => ({ ...prev, [att.id]: 'loading' }));
+      void retrieveDocument(att)
+        .then((doc) => {
+          if (cancelled) return;
+          if (!doc) {
+            setDocsById((prev) => ({ ...prev, [att.id]: 'missing' }));
+            return;
+          }
+          const url = createDocumentBlobUrl(doc);
+          createdUrls.push(url);
+          setDocsById((prev) => ({ ...prev, [att.id]: { url, doc } }));
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setDocsById((prev) => ({ ...prev, [att.id]: 'missing' }));
+          }
+        });
+    }
+
+    return () => {
+      cancelled = true;
+      for (const u of createdUrls) URL.revokeObjectURL(u);
+    };
+  }, [tab, assetAttachments, retrieveDocument]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!asset) {
     return (
@@ -145,8 +215,10 @@ export function AssetDetailPage() {
 
   const tabItems: ReadonlyArray<{ value: DetailTab; label: string; count?: number }> = [
     { value: 'overview', label: 'Overview' },
-    { value: 'documents', label: 'Documents', count: assetAttachments.length },
     { value: 'warranty', label: 'Warranty', count: assetLifecycles.length },
+    { value: 'documents', label: 'Documents', count: assetAttachments.length },
+    { value: 'maintenance', label: 'Maintenance', count: maintenanceLifecycles.length },
+    { value: 'claims', label: 'Claims', count: assetClaims.length },
   ];
 
   const timelineNodes = [
@@ -382,53 +454,194 @@ export function AssetDetailPage() {
       {tab === 'documents' && (
         <section className="bento-card overflow-hidden">
           <div className="h-[2px] w-full bg-dark" aria-hidden="true" />
-          <div className="p-6">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="bs-eyebrow">Tax invoice · Stored copy</span>
-              <ReadinessBadge status={readiness.status} score={readiness.score} />
+          <div className="p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="bs-eyebrow">Tax invoice &amp; proof documents</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
+                  aria-label="Zoom out"
+                  className="bs-btn-row !px-2"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                </button>
+                <span className="font-mono text-[11px] text-ink-muted tabular-nums w-11 text-center">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
+                  aria-label="Zoom in"
+                  className="bs-btn-row !px-2"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRotation((r) => (r + 90) % 360)}
+                  aria-label="Rotate preview"
+                  className="bs-btn-row !px-2"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
 
-            {assetAttachments.some((a) => a.data_url) ? (
-              <div className="mt-4 space-y-3">
-                {assetAttachments
-                  .filter((a) => a.data_url)
-                  .map((att) => (
-                    <figure key={att.id} className="space-y-2">
-                      <img
-                        src={att.data_url}
-                        alt={att.file_name}
-                        className="max-h-96 w-full rounded-[4px] border border-line bg-canvas object-contain"
-                      />
-                      <figcaption className="text-xs text-ink-muted tabular-nums">
-                        {att.file_name} · {(att.size_bytes / 1024).toFixed(0)} KB
-                      </figcaption>
-                    </figure>
-                  ))}
+            {assetAttachments.length === 0 ? (
+              <div className="rounded-[4px] border border-dashed border-line-strong bg-canvas p-6 text-center space-y-2">
+                <p className="text-sm font-semibold text-ink">No invoice file attached yet</p>
+                <p className="text-xs text-ink-muted">
+                  Seller: {asset.seller_name ?? 'Not recorded'} · {formatInrFromPaise(asset.amount_paise)}
+                </p>
               </div>
             ) : (
-              <div className="mt-4 rounded-[4px] border border-line bg-canvas p-5">
-                <p className="text-sm font-semibold text-ink">
-                  {asset.seller_name ?? 'Seller not recorded'}
-                </p>
-                <p className="mt-1 font-mono text-xs text-ink-muted">
-                  {asset.gstin
-                    ? `GSTIN: ${asset.gstin} (${asset.gstin_valid ? 'Format valid' : 'Check digits'})`
-                    : 'GSTIN not recorded'}
-                </p>
-                <div className="mt-3 pt-3 border-t border-line flex items-baseline justify-between gap-2 text-sm">
-                  <span className="text-ink-muted truncate">{asset.name}</span>
-                  <span className="font-bold text-ink tabular-nums shrink-0">
-                    {formatInrFromPaise(asset.amount_paise)}
-                  </span>
-                </div>
-                <p className="mt-2 text-xs text-ink-muted">
-                  {assetAttachments.length > 0
-                    ? `${assetAttachments.length} attachment(s) on file${assetAttachments[0]?.file_name ? ` (${assetAttachments[0].file_name})` : ''}.`
-                    : 'No photo or PDF attached yet.'}
-                </p>
+              <div className="space-y-5">
+                {assetAttachments.map((att) => {
+                  const state = docsById[att.id];
+                  const isPdf = att.mime_type === 'application/pdf' || att.file_name.toLowerCase().endsWith('.pdf');
+                  return (
+                    <div key={att.id} className="rounded-[4px] border border-line bg-canvas p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-ink truncate">{att.file_name}</p>
+                          <p className="text-[11px] text-ink-muted tabular-nums">
+                            {(att.size_bytes / 1024).toFixed(0)} KB
+                            {state && typeof state === 'object'
+                              ? ` · Source: ${state.doc.source === 'indexeddb' ? 'Device offline cache' : state.doc.source === 'cloud' ? 'Cloud storage' : 'Local'}`
+                              : ''}
+                          </p>
+                        </div>
+                        {state && typeof state === 'object' && (
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => downloadDocumentFile(state.doc)}
+                              className="bs-btn-row gap-1.5 inline-flex items-center"
+                            >
+                              <Download className="h-3.5 w-3.5" /> Download
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void shareDocumentFile(state.doc).then((outcome) => {
+                                  showToast(outcome === 'shared' ? 'Shared document' : 'Downloaded document');
+                                });
+                              }}
+                              className="bs-btn-row gap-1.5 inline-flex items-center"
+                            >
+                              <Share2 className="h-3.5 w-3.5" /> Share
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {!state || state === 'loading' ? (
+                        <div className="flex items-center justify-center gap-2 py-8 text-xs text-ink-muted">
+                          <Loader2 className="h-4 w-4 animate-spin" /> Loading document…
+                        </div>
+                      ) : state === 'missing' ? (
+                        <div className="rounded-[4px] border border-status-warn-border bg-status-warn-bg p-4 text-xs text-status-warn-text">
+                          Document bytes are unavailable on this device right now. Connect to the internet to fetch from cloud storage, or restore from your ZIP backup.
+                        </div>
+                      ) : isPdf ? (
+                        <iframe
+                          src={state.url}
+                          title={att.file_name}
+                          className="h-[460px] w-full rounded-[4px] border border-line bg-white"
+                        />
+                      ) : (
+                        <div className="overflow-auto max-h-[480px] rounded-[4px] border border-line bg-white p-2 flex items-center justify-center">
+                          <img
+                            src={state.url}
+                            alt={att.file_name}
+                            style={{
+                              transform: `scale(${zoom}) rotate(${rotation}deg)`,
+                              transformOrigin: 'center center',
+                              transition: 'transform 160ms ease',
+                            }}
+                            className="max-h-96 object-contain"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
+        </section>
+      )}
+
+      {tab === 'maintenance' && (
+        <section className="bento-card p-6 space-y-4">
+          <div className="border-b border-line pb-3">
+            <h2 className="bs-eyebrow">Maintenance &amp; service schedules</h2>
+          </div>
+          {maintenanceLifecycles.length === 0 ? (
+            <p className="text-sm text-ink-muted">
+              No maintenance reminders recorded for this product yet. Add them during bill capture or track follow-ups from Claims.
+            </p>
+          ) : (
+            <ul className="divide-y divide-line border border-line rounded-[4px]">
+              {maintenanceLifecycles.map((lc) => (
+                <li key={lc.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <div className={lc.done_at ? 'line-through text-ink-muted' : 'text-ink'}>
+                    <p className="font-semibold">{lc.title}</p>
+                    <p className="text-xs text-ink-muted tabular-nums">
+                      Due {formatDisplayDate(lc.due_date)}
+                      {lc.repeat_interval_days ? ` · every ${lc.repeat_interval_days}d` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void toggleLifecycleDone(lc.id)}
+                    className="bs-btn-row shrink-0"
+                  >
+                    {lc.done_at ? 'Undo' : 'Done'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {tab === 'claims' && (
+        <section className="bento-card p-6 space-y-4">
+          <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
+            <h2 className="bs-eyebrow">Claims &amp; support history</h2>
+            <Link
+              to={`/app/something-broke?assetId=${encodeURIComponent(asset.id)}`}
+              className="text-xs font-semibold text-vermilion-text underline underline-offset-4"
+            >
+              Get claim help →
+            </Link>
+          </div>
+          {assetClaims.length === 0 ? (
+            <p className="text-sm text-ink-muted">
+              No claims logged for this product yet.
+            </p>
+          ) : (
+            <ul className="divide-y divide-line border border-line rounded-[4px]">
+              {assetClaims.map((claim) => (
+                <li key={claim.id} className="p-4 space-y-1.5 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-ink uppercase text-xs tracking-wider">
+                      Stage: {claim.stage}
+                    </span>
+                    <span className="font-mono text-xs text-ink-muted">
+                      Ticket: {claim.prior_ticket_id ?? 'None'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-ink-muted leading-relaxed">{claim.defect_summary}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link to="/app/claims" className="bs-btn-secondary !text-xs inline-flex">
+            Open Claims tracker
+          </Link>
         </section>
       )}
 

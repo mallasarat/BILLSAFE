@@ -192,7 +192,7 @@ const APP_NAV = [
 ];
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
-  const { mode, syncState, pendingOutboxCount, assets, profile } = useBillSafe();
+  const { mode, syncState, pendingOutboxCount, pendingAttachmentCount, assets, profile } = useBillSafe();
   const location = useLocation();
   const [online, setOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine
@@ -209,25 +209,26 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  const totalPending = pendingOutboxCount + pendingAttachmentCount;
   const tzLabel = profile?.timezone === 'Asia/Kolkata' || !profile?.timezone ? 'IST' : profile.timezone;
   const syncDotClass =
     !online || syncState === 'error'
       ? 'bg-vermilion'
-      : syncState === 'pending' || syncState === 'syncing'
+      : syncState === 'pending' || syncState === 'syncing' || totalPending > 0
         ? 'bg-status-warn-text'
         : mode === 'demo'
           ? 'bg-warm-grey'
           : 'bg-ink';
   const syncStatusLabel = !online
-    ? pendingOutboxCount > 0
-      ? `Waiting (${pendingOutboxCount}) · Offline`
+    ? totalPending > 0
+      ? `Waiting (${totalPending}) · Offline`
       : 'Offline · Local copy'
     : mode === 'demo'
       ? `Local demo · ${tzLabel}`
       : syncState === 'syncing'
-        ? 'Backing up…'
-        : syncState === 'pending'
-          ? `Waiting (${pendingOutboxCount})`
+        ? 'Backup in progress…'
+        : syncState === 'pending' || totalPending > 0
+          ? `Waiting (${totalPending})`
           : syncState === 'error'
             ? 'Backup failed'
             : syncState === 'synced'
