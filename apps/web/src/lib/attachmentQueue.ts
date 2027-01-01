@@ -104,7 +104,7 @@ export interface FlushAttachmentQueueResult {
  * Uploads all due queued attachments using injectable blob lookup and uploader functions
  * so the retry/backoff/dedupe logic is 100% unit-testable.
  */
-export async function flushAttachmentUploadQueue(params: {
+async function drainQueue(params: {
   uid: string;
   nowMs?: number;
   forceAll?: boolean;
@@ -153,11 +153,32 @@ export async function flushAttachmentUploadQueue(params: {
     }
   }
 
-  saveAttachmentQueue(uid, nextQueue);
+  // A save or deletion may have happened while the remote write was pending.
+  const original = new Map(queue.map(i => [i.attachmentId, i]));
+  const retries = new Map(nextQueue.map(i => [i.attachmentId, i]));
+  const merged = loadAttachmentQueue(uid).flatMap(current => {
+    const id = current.attachmentId;
+    if (JSON.stringify(original.get(id)) !== JSON.stringify(current)) {
+      uploadedPaths.delete(id);
+      return [current];
+    }
+    const retry = retries.get(id);
+    return retry ? [retry] : [];
+  });
+  saveAttachmentQueue(uid, merged);
   return {
     uploadedPaths,
     missingLocalIds,
     failedCount,
-    remainingCount: nextQueue.length,
+    remainingCount: merged.length,
   };
+}
+
+const inFlight = new Map<string, Promise<FlushAttachmentQueueResult>>();
+export function flushAttachmentUploadQueue(params: Parameters<typeof drainQueue>[0]) {
+  const active = inFlight.get(params.uid);
+  if (active) return active;
+  const task = drainQueue(params).finally(() => inFlight.delete(params.uid));
+  inFlight.set(params.uid, task);
+  return task;
 }
